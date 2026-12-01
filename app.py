@@ -1,7 +1,11 @@
+import io
 import re
 import time
 import uuid
+import zipfile
 from datetime import date, datetime
+from urllib.parse import quote
+from xml.sax.saxutils import escape
 import pandas as pd
 import requests
 import streamlit as st
@@ -22,116 +26,64 @@ SECRET_KEY = "SUPERAPP2026"
 AUTO_SYNC_SECONDS = 60
 # =================================================
 
-st.markdown(
-    """
-    <style>
-    .block-container { padding-top: 1.15rem; padding-bottom: 1.4rem; max-width: 98%; }
-    .topbar-shell {
-        background: linear-gradient(90deg, #0f172a 0%, #1e293b 65%, #1d4ed8 100%);
-        color: #ffffff;
-        padding: 14px 20px;
-        border-radius: 10px;
-        margin-bottom: 14px;
-        border-bottom: 4px solid #38bdf8;
-    }
-    .brand-title { font-size: 1.28rem; font-weight: 700; color: #ffffff; letter-spacing: 0.4px; }
-    .brand-sub { font-size: 0.80rem; color: #bfdbfe; margin-top: 2px; }
-    .kpi-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 14px;
-        margin: 12px 0 18px 0;
-    }
-    .kpi-card {
-        border-radius: 10px;
-        padding: 15px 17px;
-        color: #ffffff;
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
-    }
-    .kpi-blue { background: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%); }
-    .kpi-emerald { background: linear-gradient(135deg, #065f46 0%, #10b981 100%); }
-    .kpi-amber { background: linear-gradient(135deg, #92400e 0%, #f59e0b 100%); }
-    .kpi-purple { background: linear-gradient(135deg, #5b21b6 0%, #8b5cf6 100%); }
-    .kpi-label { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.95; font-weight: 700; }
-    .kpi-val { font-size: 1.6rem; font-weight: 800; margin: 5px 0 3px 0; }
-    .kpi-detail { font-size: 0.78rem; opacity: 0.94; }
-    .screen-heading {
-        font-size: 1.05rem;
-        font-weight: 700;
-        color: #0f172a;
-        border-left: 4px solid #2563eb;
-        padding-left: 10px;
-        margin: 14px 0 10px 0;
-    }
-    @media (max-width: 900px) {
-        .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
 DEPARTMENTS = {
-    "Command Center": ["__DASHBOARD__", "__SO_360__"],
-    "Sales & Dispatch": [
-        "SO_Master",
-        "SO_Items",
-        "Live_Tracking",
-        "Invoice_Master",
-        "Invoice_Items",
+    "Live Center": ["__DASHBOARD__", "__SO_360__"],
+    "Masters": [
         "Customer_Master",
-        "History",
-    ],
-    "Store & BOM": [
-        "BOM_Header",
-        "BOM_Details",
         "Items_Master",
         "Motor_Master",
+        "Supplier Master",
+        "Process_Master",
+        "LIST OF MACHINERIES",
+        "Employee_Master",
+        "Quality_Objectives_Master",
+    ],
+    "Design": [
+        "BOM_Header",
+        "ENGINEERING CHANGE REQUEST",
+        "ECR_Affected_Items",
+        "ECR_Sub_Items",
+    ],
+    "Sales & Dispatch": [
+        "SO_Master",
+        "Invoice_Master",
+        "History",
+    ],
+    "Store": [
+        "GRN_Master",
         "Shortage_Master",
-        "Shortage_Items",
         "Inward_Master",
         "Inward_Items",
         "Stock_Adjustment_Master",
     ],
-    "Purchase & GRN": [
+    "Purchase": [
         "PO_Master",
         "PO_Items",
-        "GRN_Master",
-        "GRN_Items",
         "Purchase_Master",
-        "Purchase_Items",
-        "Supplier Master",
     ],
     "Production": [
         "Work_Order_Master",
         "WO_Material_Issue",
         "Job_Order_Master",
         "Job_Work_DC",
-        "Job_Work_DC_Items",
         "Production_Plan",
         "Production_Actual",
-        "Process_Master",
     ],
-    "Quality & ECR": [
-        "ENGINEERING CHANGE REQUEST",
-        "ECR_Affected_Items",
-        "ECR_Sub_Items",
+    "Quality": [
         "CAPA_Log",
         "QA_Inward_Inspection",
         "QA_Inprocess_Inspection",
         "QA_Final_Inspection",
-        "Quality_Objectives_Master",
     ],
-    "Maintenance & HR": [
+    "Maintenance": [
         "Breakdown Register",
-        "LIST OF MACHINERIES",
-        "Employee_Master",
+    ],
+    "HR": [
         "Manpower Requirments",
         "Leave_Requests",
         "Kaizen_Master",
         "Kaizen_Approval",
         "MoM_Master",
-        "MoM_Items",
         "MoM_Attendees",
         "Projects_Master",
         "Project_Time_Plan",
@@ -140,34 +92,919 @@ DEPARTMENTS = {
 }
 
 PARENT_CHILD_MAP = {
-    "SO_Master": ("SO_Items", ["SO Number", "SO_Number", "SO No", "SO Master ID"], "Order & SO Items"),
+    "SO_Master": ("SO_Items", ["SO Number", "SO_Number", "SO No", "SO Master ID"], "Sale Order"),
+    "Invoice_Master": ("Invoice_Items", ["Invoice No", "Invoice_No", "Invoice Number", "Invoice ID", "Invoice_ID", "SO Number"], "Invoice"),
+    "GRN_Master": ("GRN_Items", ["GRN_ID", "GRN ID", "GRN No", "GRN Number", "PO_ID", "PO ID"], "GRN"),
+    "Shortage_Master": ("Shortage_Items", ["Shortage ID", "Shortage_ID", "Shortage Master ID", "SO Number", "SO_Number"], "Shortage"),
+    "Purchase_Master": ("Purchase_Items", ["PO Number", "PO_ID", "PO ID", "Purchase ID", "Purchase_ID"], "Purchase"),
     "BOM_Header": ("BOM_Details", ["BOM ID", "BOM_ID"], "BOM & Details"),
     "PO_Master": ("PO_Items", ["PO_ID", "PO ID", "PO Number"], "Purchase & PO Items"),
-    "GRN_Master": ("GRN_Items", ["GRN_ID", "GRN ID"], "Receipt & GRN Items"),
-    "Purchase_Master": ("Purchase_Items", ["PO Number", "PO_ID", "Purchase ID"], "Purchase & Items"),
     "Inward_Master": ("Inward_Items", ["Inward ID", "Inward_ID"], "Inward & Items"),
-    "Shortage_Master": ("Shortage_Items", ["Shortage ID", "Shortage_ID", "SO Number"], "Shortage & Items"),
     "Work_Order_Master": ("WO_Material_Issue", ["WO_ID", "WO ID", "Work Order"], "Work Order & Issues"),
     "Job_Order_Master": ("Job_Work_DC", ["JO_ID", "Job Order", "Vendor"], "Job Order & DC"),
-    "Job_Work_DC": ("Job_Work_DC_Items", ["DC_ID", "DC No", "DC Number"], "DC & DC Items"),
+    "Job_Work_DC": ("Job_Work_DC_Items", ["DC_ID", "DC No", "DC Number"], "Job Work DC"),
     "ENGINEERING CHANGE REQUEST": ("ECR_Affected_Items", ["ECR_ID", "ECR ID"], "ECR & Affected Items"),
     "Kaizen_Master": ("Kaizen_Approval", ["Kaizen_ID", "Kaizen ID"], "Kaizen & Approval"),
-    "MoM_Master": ("MoM_Items", ["MoM_ID", "MoM ID"], "MoM & Items"),
+    "MoM_Master": ("MoM_Items", ["MoM_ID", "MoM ID"], "MoM"),
 }
 
 PAGE_LABELS = {
-    "__DASHBOARD__": "Executive Dashboard",
+    "__DASHBOARD__": "Live Dashboard",
     "__SO_360__": "360 Order Tracker",
+    "SO_Master": "Sale Order",
+    "Invoice_Master": "Invoice",
+    "GRN_Master": "GRN",
+    "Shortage_Master": "Shortage",
+    "Purchase_Master": "Purchase",
+    "Job_Work_DC": "Job Work DC",
+    "MoM_Master": "MoM",
 }
 
 MASTER_TABS_PRELOAD = [
     "Customer_Master",
-    "Motor_Master",
     "Items_Master",
+    "Motor_Master",
     "Supplier Master",
-    "SO_Master",
-    "SO_Items",
 ]
+
+PROFESSIONAL_COLUMN_MAP = {
+    "id": "Sl.No",
+    "so_master_id": "SO Master ID",
+    "so_number": "Sale Order Number",
+    "so_no": "Sale Order Number",
+    "sale_order_no": "Sale Order Number",
+    "so_date": "Sale Order Date",
+    "customer_name": "Customer Name",
+    "customer_id": "Customer ID",
+    "customer_code": "Customer Code",
+    "so_status": "Sale Order Status",
+    "overall_status": "Overall Status",
+    "status": "Status",
+    "order_recived_by": "Order Received By",
+    "order_received_by": "Order Received By",
+    "mail_ref": "Mail Reference",
+    "so_items_count": "Total Items",
+    "combined_items_count": "Total Items",
+    "combined_item_code": "Item Code",
+    "combined_item_name": "Part Name",
+    "combined_item_details": "Item Code - Part Name & Qty",
+    "combined_qty": "Shortage Qty",
+    "combined_rate": "Unit Rate",
+    "combined_amount": "Total Amount",
+    "combined_delivery_date": "Delivery Date",
+    "combined_motor_part_number": "Motor Part Number",
+    "combined_motor_name": "Motor Name",
+    "combined_order_qty": "Order Qty",
+    "combined_cust_delivery_date": "Customer Delivery Date",
+    "combined_total_amount": "Total Amount",
+    "combined_rev_no": "Revision No",
+    "motor_part_number": "Motor Part Number",
+    "part_number": "Part Number",
+    "part_no": "Part Number",
+    "motor_name": "Motor Name",
+    "order_qty": "Order Qty",
+    "qty": "Shortage Qty",
+    "req_qty": "Required Qty",
+    "po_qty": "PO Qty",
+    "received_qty": "Received Qty",
+    "balance_qty": "Balance Qty",
+    "pending_qty": "Pending Qty",
+    "cust_delivery_date": "Customer Delivery Date",
+    "delivery_date": "Delivery Date",
+    "rate": "Unit Rate",
+    "unit_price": "Unit Price",
+    "total_amount": "Total Amount",
+    "line_total": "Line Total",
+    "rev_no": "Revision No",
+    "shortage_master_id": "Shortage Master ID",
+    "shortage_items": "Shortage Items",
+    "shortage_item": "Part Name",
+    "shortage_qty_nos": "Shortage Qty",
+    "shortage_updated_by": "Shortage Updated By",
+    "total_orders": "Total Sale Orders",
+    "total_lines": "Total Line Items",
+    "open_lines": "Open Line Items",
+    "po_id": "PO Number",
+    "po_number": "PO Number",
+    "po_date": "PO Date",
+    "grn_id": "GRN Number",
+    "grn_date": "GRN Date",
+    "wo_id": "Work Order Number",
+    "bom_id": "BOM ID",
+    "ecr_id": "ECR Number",
+    "capa_id": "CAPA Number",
+    "kaizen_id": "Kaizen ID",
+    "mom_id": "MoM ID",
+    "dc_id": "DC Number",
+    "dc_no": "DC Number",
+    "invoice_no": "Invoice Number",
+    "invoice_date": "Invoice Date",
+    "supplier_name": "Supplier Name",
+    "vendor_name": "Vendor Name",
+    "item_code": "Item Code",
+    "item_name": "Part Name",
+    "date_time": "Date Time",
+    "uom": "UOM",
+    "remarks": "Remarks",
+    "created_by": "Created By",
+    "updated_by": "Updated By",
+}
+
+st.markdown(
+    """
+    <style>
+    [data-testid="stHeader"] {
+        background: transparent !important;
+        height: 0px !important;
+        min-height: 0px !important;
+    }
+    [data-testid="stToolbar"], [data-testid="stDecoration"] {
+        display: none !important;
+    }
+
+    .block-container {
+        padding-top: 0.45rem !important;
+        padding-bottom: 1.4rem !important;
+        max-width: 99.5% !important;
+        font-size: 0.82rem !important;
+    }
+
+    .erp-banner {
+        background: linear-gradient(90deg, #091e3a 0%, #163a70 55%, #0284c7 100%);
+        color: #ffffff;
+        padding: 9px 15px;
+        border-radius: 7px;
+        margin-bottom: 7px;
+        border-bottom: 3px solid #38bdf8;
+        box-shadow: 0 3px 10px rgba(9, 30, 58, 0.22);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .erp-banner-title {
+        font-size: 1.05rem;
+        font-weight: 800;
+        letter-spacing: 0.5px;
+        color: #ffffff;
+    }
+    .erp-banner-sub {
+        font-size: 0.72rem;
+        color: #e0f2fe;
+        font-weight: 500;
+    }
+
+    .freedom-menubar {
+        position: relative;
+        z-index: 999;
+        background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+        border: 1px solid #94a3b8;
+        border-left: 4px solid #1d4ed8;
+        border-radius: 6px;
+        padding: 4px 8px;
+        margin-bottom: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .dept-hover-item {
+        position: relative;
+        display: inline-block;
+    }
+    .dept-trigger {
+        display: inline-block;
+        padding: 5px 10px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #0f172a;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 4px;
+        cursor: pointer;
+        user-select: none;
+        transition: all 0.15s ease;
+    }
+    .dept-trigger.active-dept {
+        background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%);
+        color: #ffffff;
+        border-color: #1d4ed8;
+    }
+    .dept-hover-item:hover .dept-trigger {
+        background: linear-gradient(135deg, #0f766e 0%, #0284c7 100%);
+        color: #ffffff;
+        border-color: #0f766e;
+    }
+    .dept-submenu {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        min-width: 225px;
+        max-height: 360px;
+        overflow-y: auto;
+        background: #ffffff;
+        border: 1px solid #64748b;
+        border-top: 3px solid #0284c7;
+        border-radius: 0 6px 6px 6px;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.20);
+        z-index: 1000;
+        padding: 4px 0;
+    }
+    .dept-hover-item:hover .dept-submenu {
+        display: block;
+    }
+    .dept-sublink {
+        display: block;
+        padding: 6px 12px;
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: #1e293b !important;
+        text-decoration: none !important;
+        border-bottom: 1px solid #f1f5f9;
+        transition: background 0.12s ease;
+    }
+    .dept-sublink:last-child { border-bottom: none; }
+    .dept-sublink:hover {
+        background: #e0f2fe;
+        color: #0369a1 !important;
+        padding-left: 15px;
+    }
+    .dept-sublink.active-page {
+        background: #dbeafe;
+        color: #1d4ed8 !important;
+        font-weight: 700;
+    }
+
+    .erp-toolbar {
+        background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+        border: 1px solid #93c5fd;
+        border-left: 4px solid #0284c7;
+        border-radius: 6px;
+        padding: 5px 10px;
+        margin: 6px 0 8px 0;
+    }
+    .erp-screen-title {
+        font-size: 0.84rem;
+        font-weight: 700;
+        color: #0f172a;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+        padding-top: 6px;
+    }
+
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+        margin: 6px 0 6px 0;
+    }
+    .kpi-card {
+        border-radius: 7px;
+        padding: 9px 12px;
+        color: #ffffff;
+        box-shadow: 0 3px 8px rgba(15, 23, 42, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .kpi-blue { background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%); }
+    .kpi-crimson { background: linear-gradient(135deg, #b91c1c 0%, #e11d48 100%); }
+    .kpi-emerald { background: linear-gradient(135deg, #047857 0%, #10b981 100%); }
+    .kpi-amber { background: linear-gradient(135deg, #b45309 0%, #f59e0b 100%); }
+    .kpi-label { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.45px; font-weight: 800; opacity: 0.96; }
+    .kpi-val { font-size: 1.18rem; font-weight: 900; margin: 2px 0; line-height: 1.15; }
+    .kpi-detail { font-size: 0.68rem; font-weight: 600; opacity: 0.96; }
+
+    .highlights-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        background: linear-gradient(90deg, #f0f9ff 0%, #fefce8 50%, #fdf2f8 100%);
+        border: 1px solid #bae6fd;
+        border-left: 4px solid #0ea5e9;
+        border-radius: 6px;
+        padding: 7px 11px;
+        margin: 6px 0 8px 0;
+        font-size: 0.74rem;
+        color: #0f172a;
+    }
+    .hl-pill {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-weight: 700;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+    .hl-pill.alert-pill {
+        background: #fee2e2;
+        border-color: #fca5a5;
+        color: #991b1b;
+    }
+    .hl-pill.ok-pill {
+        background: #dcfce7;
+        border-color: #86efac;
+        color: #166534;
+    }
+
+    .screen-heading {
+        font-size: 0.85rem;
+        font-weight: 800;
+        color: #1e3a8a;
+        border-left: 4px solid #2563eb;
+        background: #f8fafc;
+        padding: 5px 10px;
+        border-radius: 0 5px 5px 0;
+        margin: 10px 0 6px 0;
+    }
+    .shortage-heading {
+        font-size: 0.86rem;
+        font-weight: 800;
+        color: #991b1b;
+        border-left: 4px solid #dc2626;
+        background: #fef2f2;
+        padding: 6px 10px;
+        border-radius: 0 5px 5px 0;
+        margin: 8px 0 6px 0;
+    }
+
+    .color-legend {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 6px 10px;
+        margin: 4px 0 8px 0;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #1e293b;
+    }
+    .legend-title {
+        font-weight: 800;
+        color: #0f172a;
+        margin-right: 4px;
+    }
+    .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+    .legend-swatch {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        border: 1px solid rgba(15, 23, 42, 0.2);
+        display: inline-block;
+    }
+    .sw-id { background: #e0f2fe; }
+    .sw-code { background: #dcfce7; }
+    .sw-shortage { background: #fee2e2; }
+    .sw-open { background: #fef3c7; }
+    .sw-closed { background: #d1fae5; }
+
+    [data-testid="stDataFrame"] td,
+    [data-testid="stDataFrame"] th {
+        white-space: normal !important;
+        word-wrap: break-word !important;
+        overflow-wrap: anywhere !important;
+        line-height: 1.35 !important;
+    }
+
+    button[kind="primary"], button[kind="secondary"], .stDownloadButton > button {
+        min-height: 34px !important;
+        padding: 0.24rem 0.55rem !important;
+        font-size: 0.76rem !important;
+        border-radius: 5px !important;
+        font-weight: 700 !important;
+        touch-action: manipulation;
+    }
+    .stTextInput label, .stSelectbox label, .stDateInput label {
+        font-size: 0.74rem !important;
+        font-weight: 600 !important;
+        margin-bottom: 2px !important;
+    }
+    .stTextInput input, .stSelectbox > div > div, .stDateInput input {
+        min-height: 34px !important;
+        font-size: 0.80rem !important;
+    }
+    .stTabs [data-baseweb="tab"] {
+        min-height: 34px !important;
+        padding: 4px 10px !important;
+        font-size: 0.77rem !important;
+        font-weight: 600 !important;
+    }
+
+    @media (max-width: 768px) {
+        .block-container {
+            padding-top: 0.40rem !important;
+            padding-left: 0.45rem !important;
+            padding-right: 0.45rem !important;
+        }
+        .dept-hover-item:hover .dept-submenu {
+            position: static;
+            display: block;
+            box-shadow: none;
+            margin-top: 4px;
+            max-height: 220px;
+        }
+        .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+        .kpi-val { font-size: 1.05rem; }
+        button[kind="primary"], button[kind="secondary"], .stDownloadButton > button {
+            min-height: 38px !important;
+            font-size: 0.78rem !important;
+            width: 100%;
+        }
+        [data-testid="column"] {
+            width: 100% !important;
+            flex: 1 1 100% !important;
+            min-width: 100% !important;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+def normalize_text_key(val: str) -> str:
+    return " ".join(str(val or "").split()).strip().lower()
+
+
+def normalize_text_display(val: str) -> str:
+    return " ".join(str(val or "").split()).strip()
+
+
+def _looks_like_hex_id(val: str) -> bool:
+    s = normalize_text_display(val)
+    if not s:
+        return False
+    return bool(re.fullmatch(r"[0-9a-fA-F]{6,16}", s))
+
+
+def format_professional_header(col_name: str, tab_name: str = "") -> str:
+    raw = str(col_name or "").strip()
+    low = raw.lower()
+    if low == "id":
+        return "Sl.No"
+    if low in PROFESSIONAL_COLUMN_MAP:
+        return PROFESSIONAL_COLUMN_MAP[low]
+    clean = re.sub(r"^combined_", "", low)
+    if clean in PROFESSIONAL_COLUMN_MAP:
+        return PROFESSIONAL_COLUMN_MAP[clean]
+    words = [w for w in clean.split("_") if w]
+    acronyms = {"so", "po", "grn", "wo", "bom", "ecr", "capa", "mom", "dc", "id", "uom", "qty", "no", "hr", "qa", "gst", "pan"}
+    formatted = [w.upper() if w in acronyms else w.capitalize() for w in words]
+    return " ".join(formatted) if formatted else raw
+
+
+def resolve_item_code_and_part_name(raw_code: str, raw_name: str, lookups: dict):
+    code_to_part = (lookups or {}).get("item_key_to_code", {})
+    code_to_name = (lookups or {}).get("code_to_name", {})
+    key_to_name = (lookups or {}).get("item_key_to_name", {})
+
+    c_disp = normalize_text_display(raw_code)
+    n_disp = normalize_text_display(raw_name)
+
+    if _looks_like_hex_id(c_disp) and normalize_text_key(c_disp) in code_to_part:
+        c_disp = code_to_part[normalize_text_key(c_disp)]
+    elif normalize_text_key(c_disp) in code_to_part:
+        c_disp = code_to_part[normalize_text_key(c_disp)]
+
+    if _looks_like_hex_id(n_disp):
+        n_disp = ""
+
+    if not n_disp or normalize_text_key(n_disp) == normalize_text_key(c_disp) or normalize_text_key(n_disp) in key_to_name:
+        nk = normalize_text_key(n_disp)
+        ck = normalize_text_key(c_disp)
+        if nk and nk in key_to_name and not _looks_like_hex_id(key_to_name[nk]):
+            n_disp = key_to_name[nk]
+        elif c_disp in code_to_name and code_to_name[c_disp] and not _looks_like_hex_id(code_to_name[c_disp]):
+            n_disp = code_to_name[c_disp]
+        elif ck in code_to_name and code_to_name[ck] and not _looks_like_hex_id(code_to_name[ck]):
+            n_disp = code_to_name[ck]
+        elif ck in key_to_name and key_to_name[ck] and not _looks_like_hex_id(key_to_name[ck]):
+            n_disp = key_to_name[ck]
+        elif normalize_text_key(raw_code) in key_to_name and not _looks_like_hex_id(key_to_name[normalize_text_key(raw_code)]):
+            n_disp = key_to_name[normalize_text_key(raw_code)]
+        else:
+            n_disp = ""
+
+    return c_disp or "-", n_disp or "-"
+
+
+def apply_customer_name_mapping(df: pd.DataFrame, lookups: dict) -> pd.DataFrame:
+    if df.empty or not lookups:
+        return df
+    code_to_cust = lookups.get("customer_code_to_name", {})
+    if not code_to_cust:
+        return df
+    out = df.copy()
+    for col in out.columns:
+        cl = str(col).lower()
+        if "customer" in cl and "name" in cl:
+            out[col] = out[col].apply(
+                lambda x: code_to_cust.get(normalize_text_key(x), normalize_text_display(x))
+            )
+    return out
+
+
+def prepare_display_dataframe(df: pd.DataFrame, lookups: dict, tab_name: str = "") -> pd.DataFrame:
+    if df.empty:
+        return df
+    clean_df = df.drop(columns=["synced_at"], errors="ignore").copy()
+    clean_df = apply_customer_name_mapping(clean_df, lookups)
+    rename_map = {}
+    used_names = set()
+    for c in clean_df.columns:
+        nice = format_professional_header(c, tab_name)
+        if nice in used_names:
+            nice = f"{nice} ({c})"
+        used_names.add(nice)
+        rename_map[c] = nice
+    return clean_df.rename(columns=rename_map)
+
+
+def is_meaningful_shortage(val) -> bool:
+    s = normalize_text_display(val).upper()
+    return s not in ("", "-", "NONE", "0", "0.0", "NAN", "NA", "NIL")
+
+
+def extract_nos_from_text(text: str) -> float:
+    s = str(text or "").strip()
+    if not s:
+        return 0.0
+    m_unit = re.search(r"(\d+(?:\.\d+)?)\s*(?:nos|no\.?|pcs|pc|qty)\b", s, flags=re.IGNORECASE)
+    if m_unit:
+        try:
+            return float(m_unit.group(1))
+        except ValueError:
+            pass
+    m_end = re.search(r"(?:[-–:]|\s)\s*(\d+(?:\.\d+)?)\s*\)?\s*$", s)
+    if m_end:
+        try:
+            return float(m_end.group(1))
+        except ValueError:
+            pass
+    return 0.0
+
+
+def split_shortage_entries(raw_shortage: str):
+    txt = str(raw_shortage or "").strip()
+    if not is_meaningful_shortage(txt):
+        return []
+    parts = [normalize_text_display(p) for p in re.split(r"[\r\n]+|\s*;\s*|\s*\|\s*", txt) if normalize_text_display(p)]
+    results = []
+    for part in parts:
+        qty_val = extract_nos_from_text(part)
+        results.append((part, qty_val))
+    return results
+
+
+def build_individual_shortage_df(df_source: pd.DataFrame, cust_col: str, so_col: str, sh_col: str, lookups: dict = None) -> pd.DataFrame:
+    if df_source.empty or not sh_col:
+        return pd.DataFrame(
+            columns=[
+                "id",
+                "customer_name",
+                "so_number",
+                "motor_name",
+                "shortage_item",
+                "shortage_qty_nos",
+                "cust_delivery_date",
+                "shortage_updated_by",
+            ]
+        )
+
+    code_to_cust = (lookups or {}).get("customer_code_to_name", {})
+    rows = []
+    seq = 1
+    for _, r in df_source.iterrows():
+        entries = split_shortage_entries(r.get(sh_col, ""))
+        if not entries:
+            continue
+        raw_c = normalize_text_display(r.get(cust_col, "")) if cust_col else "-"
+        c_disp = code_to_cust.get(normalize_text_key(raw_c), raw_c) if raw_c and raw_c != "-" else "-"
+        so_disp = normalize_text_display(r.get(so_col, "")) if so_col else "-"
+        motor_disp = normalize_text_display(r.get("motor_name", ""))
+        del_disp = normalize_text_display(r.get("cust_delivery_date", ""))
+        upd_disp = normalize_text_display(r.get("shortage_updated_by", ""))
+
+        for item_txt, qty_num in entries:
+            c_part, n_part = resolve_item_code_and_part_name(item_txt, item_txt, lookups)
+            resolved_item = f"{c_part} - {n_part}" if (c_part != "-" and n_part != "-") else (c_part if c_part != "-" else n_part)
+            qty_str = f"{qty_num:g}" if qty_num > 0 else "-"
+            rows.append(
+                {
+                    "id": str(seq),
+                    "customer_name": c_disp,
+                    "so_number": so_disp,
+                    "motor_name": motor_disp,
+                    "shortage_item": resolved_item,
+                    "shortage_qty_nos": qty_str,
+                    "cust_delivery_date": del_disp,
+                    "shortage_updated_by": upd_disp,
+                }
+            )
+            seq += 1
+
+    return pd.DataFrame(rows)
+
+
+def _pick_first_non_empty_col(df: pd.DataFrame, candidates: list):
+    if df is None or df.empty:
+        return None
+    for cand in candidates:
+        if cand in df.columns:
+            has_val = df[cand].apply(lambda x: normalize_text_display(x) not in ("", "-", "NAN", "NONE"))
+            if has_val.any():
+                return cand
+    for cand in candidates:
+        if cand in df.columns:
+            return cand
+    return None
+
+
+def _extract_field_from_row(row_obj, candidates: list) -> str:
+    if row_obj is None:
+        return ""
+    for c in candidates:
+        if c in row_obj.index:
+            val = normalize_text_display(row_obj.get(c, ""))
+            if val and val != "-":
+                return val
+    return ""
+
+
+def _extract_datetime_from_row(row_obj, work_df: pd.DataFrame) -> str:
+    if row_obj is None or work_df is None or work_df.empty:
+        return ""
+    dt_candidates = [c for c in work_df.columns if any(k in c for k in ("date_time", "datetime", "timestamp", "created_at", "date", "time"))]
+    dt_val = _extract_field_from_row(row_obj, dt_candidates)
+    if dt_val:
+        return dt_val
+    d_col = next((c for c in work_df.columns if c == "date" or c.endswith("_date")), None)
+    t_col = next((c for c in work_df.columns if c == "time" or c.endswith("_time")), None)
+    d_str = normalize_text_display(row_obj.get(d_col, "")) if d_col else ""
+    t_str = normalize_text_display(row_obj.get(t_col, "")) if t_col else ""
+    if d_str and t_str:
+        return f"{d_str} {t_str}"
+    return d_str or t_str
+
+
+def build_shortage_single_row_by_row_df(df_master: pd.DataFrame, df_items: pd.DataFrame, lookups: dict) -> pd.DataFrame:
+    if df_items.empty:
+        if df_master.empty:
+            return pd.DataFrame()
+        out_m = df_master.drop(columns=["synced_at"], errors="ignore").copy()
+        out_m["id"] = [str(i + 1) for i in range(len(out_m))]
+        return out_m
+
+    i_work = df_items.drop(columns=["synced_at"], errors="ignore").copy()
+    m_work = df_master.drop(columns=["synced_at"], errors="ignore").copy() if not df_master.empty else pd.DataFrame()
+
+    m_by_key = {}
+    default_m_so = ""
+    default_m_dt = ""
+    default_m_by = ""
+
+    if not m_work.empty:
+        so_candidates_m = [c for c in m_work.columns if any(k in c for k in ("so_number", "so_no", "sale_order", "order_no", "so_id"))]
+        by_candidates_m = [c for c in m_work.columns if any(k in c for k in ("created_by", "updated_by", "user", "email", "author", "by"))]
+
+        m_key_cols = [
+            c for c in m_work.columns
+            if c != "id" and any(k in c for k in ("shortage", "master", "_id", "key", "ref"))
+        ]
+        if not m_key_cols:
+            m_key_cols = [c for c in m_work.columns if c != "id"]
+
+        for m_idx, mr in m_work.iterrows():
+            if not default_m_so:
+                default_m_so = _extract_field_from_row(mr, so_candidates_m)
+            if not default_m_dt:
+                default_m_dt = _extract_datetime_from_row(mr, m_work)
+            if not default_m_by:
+                default_m_by = _extract_field_from_row(mr, by_candidates_m)
+
+            for kc in m_key_cols:
+                kv = normalize_text_key(mr.get(kc, ""))
+                if kv and kv not in m_by_key:
+                    m_by_key[kv] = mr
+            row_id_k = normalize_text_key(mr.get("id", ""))
+            if row_id_k and row_id_k not in m_by_key:
+                m_by_key[row_id_k] = mr
+            seq_k = normalize_text_key(m_idx + 1)
+            if seq_k not in m_by_key:
+                m_by_key[seq_k] = mr
+    else:
+        so_candidates_m = []
+        by_candidates_m = []
+
+    ref_col_i = _pick_first_non_empty_col(
+        i_work,
+        [c for c in i_work.columns if any(k in c for k in ("shortage", "master", "_id", "key", "ref"))],
+    )
+
+    so_candidates_i = [c for c in i_work.columns if any(k in c for k in ("so_number", "so_no", "sale_order", "order_no", "so_id"))]
+    by_candidates_i = [c for c in i_work.columns if any(k in c for k in ("created_by", "updated_by", "user", "email", "author", "by"))]
+
+    code_col_i = next((c for c in i_work.columns if any(k in c for k in ("part_number", "part_no", "item_code", "material_code")) or ("item" in c and "code" in c)), None)
+    name_col_i = next((c for c in i_work.columns if any(k in c for k in ("item_name", "shortage_item", "part_name", "material_name", "desc")) or ("item" in c and "name" in c)), None)
+    qty_col_i = next((c for c in i_work.columns if any(k in c for k in ("qty", "nos", "quantity"))), None)
+    uom_col_i = next((c for c in i_work.columns if any(k in c for k in ("uom", "unit"))), None)
+
+    so_by_item_code = {}
+    for fallback_tab in ("Live_Tracking", "SO_Master", "SO_Items"):
+        df_fb = load_local_df(fallback_tab, auto_pull_if_missing=False)
+        if not df_fb.empty:
+            fb_so = next((c for c in df_fb.columns if any(k in c for k in ("so_number", "so_no", "sale_order"))), None)
+            fb_ic = next((c for c in df_fb.columns if any(k in c for k in ("part_number", "part_no", "item_code", "shortage"))), None)
+            if fb_so and fb_ic:
+                for _, fbr in df_fb.iterrows():
+                    s_num = normalize_text_display(fbr.get(fb_so, ""))
+                    ic_raw = normalize_text_display(fbr.get(fb_ic, ""))
+                    if s_num and ic_raw:
+                        for tok in re.split(r"[\s,|;]+", ic_raw):
+                            tk = normalize_text_key(tok)
+                            if tk and tk not in so_by_item_code:
+                                so_by_item_code[tk] = s_num
+
+    rows = []
+    seq = 1
+    for _, ir in i_work.iterrows():
+        ref_val = normalize_text_display(ir.get(ref_col_i, "")) if ref_col_i else ""
+        matched_m = None
+        if ref_val:
+            matched_m = m_by_key.get(normalize_text_key(ref_val))
+            if matched_m is None:
+                for part_ref in re.split(r"[\s,|;]+", ref_val):
+                    pk = normalize_text_key(part_ref)
+                    if pk in m_by_key:
+                        matched_m = m_by_key[pk]
+                        break
+
+        raw_c = normalize_text_display(ir.get(code_col_i, "")) if code_col_i else ""
+        raw_n = normalize_text_display(ir.get(name_col_i, "")) if name_col_i else ""
+        c_part, n_part = resolve_item_code_and_part_name(raw_c, raw_n, lookups)
+
+        so_val = (
+            _extract_field_from_row(ir, so_candidates_i)
+            or _extract_field_from_row(matched_m, so_candidates_m)
+            or so_by_item_code.get(normalize_text_key(c_part), "")
+            or so_by_item_code.get(normalize_text_key(raw_c), "")
+            or default_m_so
+        )
+
+        q_num = parse_float(ir.get(qty_col_i, 0)) if qty_col_i else 0.0
+        q_disp = f"{q_num:g}" if q_num > 0 else (normalize_text_display(ir.get(qty_col_i, "-")) if qty_col_i else "-")
+        uom_disp = normalize_text_display(ir.get(uom_col_i, "NOS")) if uom_col_i else "NOS"
+
+        dt_val = (
+            _extract_datetime_from_row(ir, i_work)
+            or _extract_datetime_from_row(matched_m, m_work)
+            or default_m_dt
+        )
+        by_val = (
+            _extract_field_from_row(ir, by_candidates_i)
+            or _extract_field_from_row(matched_m, by_candidates_m)
+            or default_m_by
+        )
+
+        rows.append(
+            {
+                "id": str(seq),
+                "shortage_master_id": ref_val or "-",
+                "so_number": so_val or "-",
+                "item_code": c_part,
+                "item_name": n_part,
+                "qty": q_disp,
+                "uom": uom_disp or "NOS",
+                "date_time": dt_val or "-",
+                "created_by": by_val or "-",
+            }
+        )
+        seq += 1
+
+    return pd.DataFrame(rows)
+
+
+def _col_letter(col_idx_1based: int) -> str:
+    letters = ""
+    n = col_idx_1based
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        letters = chr(65 + rem) + letters
+    return letters
+
+
+def dataframe_to_xlsx_bytes(df: pd.DataFrame, sheet_name: str = "Shortage_Items") -> bytes:
+    if df.empty:
+        df = pd.DataFrame({"Info": ["No records"]})
+
+    try:
+        buf_io = io.BytesIO()
+        with pd.ExcelWriter(buf_io, engine="openpyxl") as writer:
+            df.to_excel(writer, index=False, sheet_name=sheet_name[:31])
+        return buf_io.getvalue()
+    except Exception:
+        pass
+
+    safe_sheet = re.sub(r"[\\/*?:\[\]]", "_", sheet_name)[:31] or "Sheet1"
+    cols = list(df.columns)
+    num_cols = len(cols)
+    num_rows = len(df) + 1
+    last_col = _col_letter(max(1, num_cols))
+
+    sheet_rows_xml = []
+    header_cells = [
+        f'<c r="{_col_letter(c_i + 1)}1" t="inlineStr"><is><t>{escape(str(c))}</t></is></c>'
+        for c_i, c in enumerate(cols)
+    ]
+    sheet_rows_xml.append(f'<row r="1">{"".join(header_cells)}</row>')
+
+    for r_i, (_, row) in enumerate(df.iterrows(), start=2):
+        cells = []
+        for c_i, col in enumerate(cols):
+            val = row[col]
+            ref = f"{_col_letter(c_i + 1)}{r_i}"
+            if str(col).lower() in ("shortage_qty_nos", "shortage qty (nos)", "qty", "quantity", "shortage qty"):
+                try:
+                    num_v = float(str(val).strip())
+                    cells.append(f'<c r="{ref}"><v>{num_v:g}</v></c>')
+                    continue
+                except Exception:
+                    pass
+            cells.append(f'<c r="{ref}" t="inlineStr"><is><t>{escape(str(val if val is not None else ""))}</t></is></c>')
+        sheet_rows_xml.append(f'<row r="{r_i}">{"".join(cells)}</row>')
+
+    sheet_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f'<dimension ref="A1:{last_col}{num_rows}"/>'
+        '<sheetViews><sheetView workbookViewId="0"/></sheetViews>'
+        '<sheetFormatPr defaultRowHeight="18"/>'
+        f'<sheetData>{"".join(sheet_rows_xml)}</sheetData>'
+        '</worksheet>'
+    )
+
+    workbook_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        f'<sheets><sheet name="{escape(safe_sheet)}" sheetId="1" r:id="rId1"/></sheets>'
+        '</workbook>'
+    )
+
+    wb_rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        '</Relationships>'
+    )
+
+    root_rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        '</Relationships>'
+    )
+
+    content_types_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '</Types>'
+    )
+
+    mem_zip = io.BytesIO()
+    with zipfile.ZipFile(mem_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types_xml)
+        zf.writestr("_rels/.rels", root_rels_xml)
+        zf.writestr("xl/workbook.xml", workbook_xml)
+        zf.writestr("xl/_rels/workbook.xml.rels", wb_rels_xml)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+    return mem_zip.getvalue()
+
+
+def render_color_legend():
+    st.markdown(
+        """
+        <div class="color-legend">
+            <span class="legend-title">Colour Code Meaning:</span>
+            <span class="legend-item"><span class="legend-swatch sw-id"></span>Sl.No / Serial ID</span>
+            <span class="legend-item"><span class="legend-swatch sw-code"></span>Sale Order / Part Code</span>
+            <span class="legend-item"><span class="legend-swatch sw-shortage"></span>Shortage / Material Alert</span>
+            <span class="legend-item"><span class="legend-swatch sw-open"></span>Open / Pending / Active</span>
+            <span class="legend-item"><span class="legend-swatch sw-closed"></span>Closed / Approved / Completed</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def get_financial_year_suffix(ref_date: date = None) -> str:
@@ -208,6 +1045,18 @@ def parse_to_date(val: str) -> date:
     return date.today()
 
 
+def try_parse_date(val: str):
+    s = (val or "").strip()
+    if not s or s == "-":
+        return None
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(s[:10], fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
 def parse_float(val) -> float:
     try:
         cleaned = re.sub(r"[^0-9.\-]", "", str(val or ""))
@@ -216,24 +1065,114 @@ def parse_float(val) -> float:
         return 0.0
 
 
-def fetch_google_tabs():
-    resp = requests.get(WEB_APP_URL, params={"key": SECRET_KEY}, timeout=20, verify=False)
+def style_erp_dataframe(df: pd.DataFrame):
+    if df.empty:
+        return df
+
+    if len(df) > 600:
+        return df
+
+    def highlight_row(row):
+        styles = [""] * len(row)
+        has_shortage = False
+        for col_name, val in row.items():
+            c_low = str(col_name).lower()
+            if "shortage" in c_low and is_meaningful_shortage(val):
+                has_shortage = True
+
+        for i, (col_name, val) in enumerate(row.items()):
+            s_val = str(val).strip().upper()
+            c_low = str(col_name).lower()
+            base_wrap = "white-space: normal; word-wrap: break-word; overflow-wrap: break-word; vertical-align: middle;"
+            if i == 0 or c_low in ("id", "sl.no", "total_lines", "total line items", "total_orders", "total sale orders", "shortage_qty_nos", "shortage qty (nos)", "shortage qty"):
+                styles[i] = f"background-color: #e0f2fe; color: #0c4a6e; font-weight: 700; text-align: center; {base_wrap}"
+            elif "customer" in c_low and "name" in c_low:
+                styles[i] = f"background-color: #f8fafc; color: #0f172a; font-weight: 700; {base_wrap}"
+            elif "code" in c_low or "number" in c_low or c_low in ("no", "revision no"):
+                styles[i] = f"background-color: #ecfdf5; color: #047857; font-weight: 700; {base_wrap}"
+            elif "status" in c_low:
+                if s_val in ("OPEN", "PENDING", "SHORTAGE", "REJECTED", "BREAKDOWN"):
+                    styles[i] = f"background-color: #fef3c7; color: #92400e; font-weight: 700; text-align: center; {base_wrap}"
+                elif s_val in ("CLOSE", "CLOSED", "COMPLETED", "APPROVED", "OK"):
+                    styles[i] = f"background-color: #dcfce7; color: #166534; font-weight: 700; text-align: center; {base_wrap}"
+                elif s_val in ("PARTIAL", "IN PROGRESS"):
+                    styles[i] = f"background-color: #e0f2fe; color: #075985; font-weight: 700; text-align: center; {base_wrap}"
+                else:
+                    styles[i] = base_wrap
+            elif "shortage" in c_low and is_meaningful_shortage(val):
+                styles[i] = f"background-color: #fee2e2; color: #991b1b; font-weight: 700; {base_wrap}"
+            elif has_shortage and i in (1, 2):
+                styles[i] = f"background-color: #fff1f2; color: #881337; font-weight: 600; {base_wrap}"
+            else:
+                styles[i] = base_wrap
+        return styles
+
+    return (
+        df.style.apply(highlight_row, axis=1)
+        .set_table_styles(
+            [
+                {
+                    "selector": "th",
+                    "props": [
+                        ("background-color", "#1e3a5f"),
+                        ("color", "#ffffff"),
+                        ("font-weight", "700"),
+                        ("font-size", "12px"),
+                        ("border", "1px solid #cbd5e1"),
+                        ("padding", "6px 9px"),
+                        ("white-space", "normal"),
+                        ("word-wrap", "break-word"),
+                        ("text-align", "left"),
+                    ],
+                },
+                {
+                    "selector": "td",
+                    "props": [
+                        ("font-size", "12px"),
+                        ("border-bottom", "1px solid #e2e8f0"),
+                        ("padding", "5px 9px"),
+                        ("white-space", "normal"),
+                        ("word-wrap", "break-word"),
+                        ("line-height", "1.35"),
+                    ],
+                },
+            ]
+        )
+    )
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def cached_fetch_tabs():
+    resp = requests.get(WEB_APP_URL, params={"key": SECRET_KEY}, timeout=15, verify=False)
     res = resp.json()
     return res.get("sheets", []) if res.get("ok") else []
 
 
-def pull_sheet_to_store(tab_name: str):
+@st.cache_data(ttl=120, show_spinner=False)
+def cached_fetch_sheet_rows(tab_name: str, cache_bust: int = 0):
     resp = requests.get(
         WEB_APP_URL,
         params={"key": SECRET_KEY, "sheet": tab_name},
-        timeout=30,
+        timeout=25,
         verify=False,
     )
     res = resp.json()
     if not res.get("ok"):
         raise RuntimeError(res.get("error", f"Failed to sync {tab_name}"))
+    return res.get("rows", [])
 
-    rows = res.get("rows", [])
+
+def fetch_google_tabs():
+    return cached_fetch_tabs()
+
+
+def pull_sheet_to_store(tab_name: str, force_refresh: bool = False):
+    bust = int(st.session_state.get("cache_bust", 0))
+    if force_refresh:
+        bust += 1
+        st.session_state["cache_bust"] = bust
+
+    rows = cached_fetch_sheet_rows(tab_name, bust)
     if not rows:
         st.session_state[f"headers_{tab_name}"] = []
         st.session_state[f"last_sync_{tab_name}"] = time.time()
@@ -295,6 +1234,152 @@ def load_local_df(tab_name: str, auto_pull_if_missing: bool = True) -> pd.DataFr
     return st.session_state.get(mem_key, pd.DataFrame())
 
 
+def _join_unique_item_values(items_list: list, col_name: str, is_numeric: bool = False, is_currency: bool = False) -> str:
+    if not col_name:
+        return "-"
+    if is_numeric:
+        tot = sum(parse_float(it.get(col_name, 0)) for it in items_list)
+        if is_currency:
+            return f"{tot:.2f}" if tot > 0 else "0.00"
+        return f"{tot:g}" if tot > 0 else "0"
+    vals = []
+    seen = set()
+    for it in items_list:
+        disp = normalize_text_display(it.get(col_name, ""))
+        if not disp or disp in ("-", "Nil", "Nill"):
+            continue
+        k = normalize_text_key(disp)
+        if k not in seen:
+            seen.add(k)
+            vals.append(disp)
+    return " | ".join(vals) if vals else "-"
+
+
+def _detect_link_columns(df_m: pd.DataFrame, df_i: pd.DataFrame, hint_keys: list):
+    m_cols = []
+    i_cols = []
+    for hk in hint_keys:
+        c_db = to_col_name(hk, 0)
+        if c_db in df_m.columns and c_db not in m_cols:
+            m_cols.append(c_db)
+        if c_db in df_i.columns and c_db not in i_cols:
+            i_cols.append(c_db)
+    for c in df_m.columns:
+        if c != "id" and any(k in c for k in ("_id", "_no", "number")) and c not in m_cols:
+            m_cols.append(c)
+    for c in df_i.columns:
+        if c != "id" and any(k in c for k in ("_id", "_no", "number")) and c not in i_cols:
+            i_cols.append(c)
+    return m_cols, i_cols
+
+
+def build_combined_master_items_df(parent_tab: str, df_master: pd.DataFrame, df_items: pd.DataFrame, link_keys: list = None, lookups: dict = None) -> pd.DataFrame:
+    if df_master.empty:
+        return pd.DataFrame()
+
+    m_work = df_master.drop(columns=["synced_at"], errors="ignore").copy()
+    if df_items.empty:
+        m_work["combined_items_count"] = "0"
+        return m_work
+
+    i_work = df_items.drop(columns=["synced_at"], errors="ignore").copy()
+    m_link_cols, i_link_cols = _detect_link_columns(m_work, i_work, link_keys or [])
+
+    items_by_key = {}
+    for _, ir in i_work.iterrows():
+        for ic in i_link_cols:
+            kv = normalize_text_key(ir.get(ic, ""))
+            if kv:
+                items_by_key.setdefault(kv, []).append(ir)
+
+    if parent_tab == "SO_Master":
+        part_no_col = next((c for c in i_work.columns if "part_number" in c or "part_no" in c or ("item" in c and "code" in c)), None)
+        motor_name_col = next((c for c in i_work.columns if "motor_name" in c or ("motor" in c and "name" in c) or ("item" in c and "name" in c)), None)
+        if not motor_name_col:
+            motor_name_col = next((c for c in i_work.columns if "name" in c or "desc" in c or "part" in c), None)
+        qty_col = next((c for c in i_work.columns if "order_qty" in c or "qty" in c), None)
+        del_date_col = next((c for c in i_work.columns if "delivery" in c and "date" in c), None)
+        rate_col = next((c for c in i_work.columns if "rate" in c or "price" in c), None)
+        amt_col = next((c for c in i_work.columns if "total_amount" in c or "amount" in c or "total" in c), None)
+        rev_col = next((c for c in i_work.columns if "rev" in c), None)
+
+        combined_rows = []
+        for _, mr in m_work.iterrows():
+            row_dict = mr.to_dict()
+            matched_items = []
+            for mc in m_link_cols:
+                kv = normalize_text_key(mr.get(mc, ""))
+                if kv and kv in items_by_key:
+                    matched_items = items_by_key[kv]
+                    break
+            row_dict["so_items_count"] = str(len(matched_items))
+            row_dict["combined_motor_part_number"] = _join_unique_item_values(matched_items, part_no_col)
+            row_dict["combined_motor_name"] = _join_unique_item_values(matched_items, motor_name_col)
+            row_dict["combined_order_qty"] = _join_unique_item_values(matched_items, qty_col, is_numeric=True)
+            row_dict["combined_cust_delivery_date"] = _join_unique_item_values(matched_items, del_date_col)
+            row_dict["combined_rate"] = _join_unique_item_values(matched_items, rate_col)
+            row_dict["combined_total_amount"] = _join_unique_item_values(matched_items, amt_col, is_numeric=True, is_currency=True)
+            row_dict["combined_rev_no"] = _join_unique_item_values(matched_items, rev_col)
+            combined_rows.append(row_dict)
+        return pd.DataFrame(combined_rows)
+
+    item_code_col = next((c for c in i_work.columns if "part_number" in c or "part_no" in c or "item_code" in c or ("item" in c and "code" in c)), None)
+    item_name_col = next((c for c in i_work.columns if "item_name" in c or "shortage_item" in c or "motor_name" in c or ("item" in c and "name" in c) or "desc" in c), None)
+    qty_col = next((c for c in i_work.columns if "qty" in c or "nos" in c), None)
+    uom_col = next((c for c in i_work.columns if "uom" in c or "unit" in c), None)
+    rate_col = next((c for c in i_work.columns if "rate" in c or "price" in c), None)
+    amt_col = next((c for c in i_work.columns if "total_amount" in c or "line_total" in c or "amount" in c or "total" in c), None)
+    del_col = next((c for c in i_work.columns if "delivery" in c and "date" in c), None)
+
+    combined_rows = []
+    for _, mr in m_work.iterrows():
+        row_dict = mr.to_dict()
+        matched_items = []
+        for mc in m_link_cols:
+            kv = normalize_text_key(mr.get(mc, ""))
+            if kv and kv in items_by_key:
+                matched_items = items_by_key[kv]
+                break
+
+        resolved_codes = []
+        resolved_names = []
+        seen_c = set()
+        seen_n = set()
+
+        for it in matched_items:
+            rc = normalize_text_display(it.get(item_code_col, "")) if item_code_col else ""
+            rn = normalize_text_display(it.get(item_name_col, "")) if item_name_col else ""
+            c_part, n_part = resolve_item_code_and_part_name(rc, rn, lookups)
+
+            if c_part and c_part != "-" and normalize_text_key(c_part) not in seen_c:
+                seen_c.add(normalize_text_key(c_part))
+                resolved_codes.append(c_part)
+            if n_part and n_part != "-" and normalize_text_key(n_part) not in seen_n:
+                seen_n.add(normalize_text_key(n_part))
+                resolved_names.append(n_part)
+
+        row_dict["combined_items_count"] = str(len(matched_items))
+        if item_code_col:
+            row_dict[item_code_col] = " | ".join(resolved_codes) if resolved_codes else "-"
+        if item_name_col:
+            row_dict[item_name_col] = " | ".join(resolved_names) if resolved_names else "-"
+        if qty_col and qty_col not in row_dict:
+            row_dict["combined_qty"] = _join_unique_item_values(matched_items, qty_col, is_numeric=True)
+        if rate_col and rate_col not in row_dict:
+            row_dict["combined_rate"] = _join_unique_item_values(matched_items, rate_col)
+        if amt_col and amt_col not in row_dict:
+            row_dict["combined_amount"] = _join_unique_item_values(matched_items, amt_col, is_numeric=True, is_currency=True)
+        if del_col and del_col not in row_dict:
+            row_dict["combined_delivery_date"] = _join_unique_item_values(matched_items, del_col)
+        combined_rows.append(row_dict)
+
+    return pd.DataFrame(combined_rows)
+
+
+def build_combined_sale_order_df(df_master: pd.DataFrame, df_items: pd.DataFrame) -> pd.DataFrame:
+    return build_combined_master_items_df("SO_Master", df_master, df_items, ["SO Number", "SO_Number", "SO No", "SO Master ID"], {})
+
+
 def generate_next_serial_number(tab_name: str, header_label: str) -> str:
     hl = header_label.strip().lower()
     fy = get_financial_year_suffix()
@@ -354,12 +1439,16 @@ def ensure_masters_loaded(available_tabs):
 def build_reference_lookups():
     lookups = {
         "customers": [],
+        "customer_code_to_name": {},
+        "customer_name_to_code": {},
         "motors": [],
         "motor_uom_map": {},
         "item_codes": [],
         "item_names": [],
         "code_to_name": {},
         "code_to_uom": {},
+        "item_key_to_code": {},
+        "item_key_to_name": {},
         "suppliers": [],
     }
     df_c = load_local_df("Customer_Master", auto_pull_if_missing=False)
@@ -367,46 +1456,127 @@ def build_reference_lookups():
         name_col = next((c for c in df_c.columns if "customer" in c and "name" in c), None) or (
             df_c.columns[2] if len(df_c.columns) > 2 else df_c.columns[1]
         )
-        lookups["customers"] = sorted(list(set([x.strip() for x in df_c[name_col].tolist() if x.strip()])))
+        code_cols = [
+            c for c in df_c.columns
+            if c not in ("id", "synced_at", name_col)
+            and any(k in c for k in ("id", "code", "key", "ref", "no"))
+        ]
+        if not code_cols and len(df_c.columns) > 1:
+            fallback_c = df_c.columns[1]
+            if fallback_c != name_col:
+                code_cols = [fallback_c]
+
+        uniq_c = {}
+        for _, r in df_c.iterrows():
+            disp = normalize_text_display(r.get(name_col, ""))
+            if not disp:
+                continue
+            disp_key = normalize_text_key(disp)
+            if disp_key not in uniq_c:
+                uniq_c[disp_key] = disp
+            primary_code = ""
+            for cc in code_cols:
+                c_val = normalize_text_display(r.get(cc, ""))
+                if c_val:
+                    lookups["customer_code_to_name"][normalize_text_key(c_val)] = disp
+                    if not primary_code:
+                        primary_code = c_val
+            if primary_code and disp_key not in lookups["customer_name_to_code"]:
+                lookups["customer_name_to_code"][disp_key] = primary_code
+        lookups["customers"] = sorted(uniq_c.values(), key=str.lower)
 
     df_m = load_local_df("Motor_Master", auto_pull_if_missing=False)
     if not df_m.empty:
         m_col = next((c for c in df_m.columns if "motor" in c and "name" in c), None) or df_m.columns[1]
         u_col = next((c for c in df_m.columns if "uom" in c or "unit" in c), None)
-        lookups["motors"] = sorted(list(set([x.strip() for x in df_m[m_col].tolist() if x.strip()])))
-        if u_col:
-            for _, r in df_m.iterrows():
-                if r[m_col].strip():
-                    lookups["motor_uom_map"][r[m_col].strip()] = r[u_col].strip()
+        uniq_m = {}
+        for _, r in df_m.iterrows():
+            m_disp = normalize_text_display(r[m_col])
+            if m_disp and normalize_text_key(m_disp) not in uniq_m:
+                uniq_m[normalize_text_key(m_disp)] = m_disp
+                if u_col:
+                    lookups["motor_uom_map"][m_disp] = normalize_text_display(r[u_col])
+        lookups["motors"] = sorted(uniq_m.values(), key=str.lower)
 
     df_i = load_local_df("Items_Master", auto_pull_if_missing=False)
     if not df_i.empty:
-        c_col = next((c for c in df_i.columns if "code" in c or "part" in c), None) or df_i.columns[1]
-        n_col = next((c for c in df_i.columns if "name" in c or "desc" in c), None) or (
-            df_i.columns[2] if len(df_i.columns) > 2 else df_i.columns[1]
+        c_col = next(
+            (c for c in df_i.columns if any(k in c for k in ("part_number", "part_no", "item_code", "material_code")) or ("item" in c and "code" in c)),
+            None,
+        ) or (df_i.columns[1] if len(df_i.columns) > 1 else df_i.columns[0])
+
+        n_col = next(
+            (c for c in df_i.columns if c != c_col and any(k in c for k in ("part_name", "item_name", "material_name", "description", "desc", "item_desc", "spec"))),
+            None,
         )
+        if not n_col:
+            for cand in df_i.columns:
+                if cand not in ("id", "synced_at", c_col) and not any(k in cand for k in ("_id", "qty", "rate", "price", "uom", "unit", "date", "time", "by", "status")):
+                    n_col = cand
+                    break
+
         u_col = next((c for c in df_i.columns if "uom" in c or "unit" in c), None)
+        key_cols = [
+            c for c in df_i.columns
+            if c not in ("id", "synced_at", c_col, n_col)
+            and any(k in c for k in ("id", "key", "ref", "no", "code"))
+        ]
+
         codes, names = [], []
-        for _, r in df_i.iterrows():
-            ic = r[c_col].strip()
-            iname = r[n_col].strip()
-            iuom = r[u_col].strip() if u_col else ""
+        for idx_r, r in df_i.iterrows():
+            ic = normalize_text_display(r.get(c_col, ""))
+            iname = ""
+            if n_col:
+                cand_name = normalize_text_display(r.get(n_col, ""))
+                if cand_name and not _looks_like_hex_id(cand_name):
+                    iname = cand_name
+            if not iname:
+                for other_c in df_i.columns:
+                    if other_c in ("id", "synced_at", c_col, n_col) or other_c in key_cols:
+                        continue
+                    ov = normalize_text_display(r.get(other_c, ""))
+                    if ov and not _looks_like_hex_id(ov) and normalize_text_key(ov) != normalize_text_key(ic):
+                        iname = ov
+                        break
+
+            iuom = normalize_text_display(r.get(u_col, "")) if u_col else ""
             if ic:
                 codes.append(ic)
-                lookups["code_to_name"][ic] = iname
+                if iname:
+                    lookups["code_to_name"][ic] = iname
+                    lookups["code_to_name"][normalize_text_key(ic)] = iname
                 if iuom:
                     lookups["code_to_uom"][ic] = iuom
             if iname:
                 names.append(iname)
-        lookups["item_codes"] = sorted(list(set(codes)))
-        lookups["item_names"] = sorted(list(set(names)))
+
+            for kc in key_cols:
+                kv = normalize_text_key(r.get(kc, ""))
+                if kv:
+                    if ic:
+                        lookups["item_key_to_code"][kv] = ic
+                    if iname:
+                        lookups["item_key_to_name"][kv] = iname
+            row_serial_key = normalize_text_key(idx_r + 1)
+            if ic and row_serial_key not in lookups["item_key_to_code"]:
+                lookups["item_key_to_code"][row_serial_key] = ic
+            if iname and row_serial_key not in lookups["item_key_to_name"]:
+                lookups["item_key_to_name"][row_serial_key] = iname
+
+        lookups["item_codes"] = sorted(list(set(codes)), key=str.lower)
+        lookups["item_names"] = sorted(list(set(names)), key=str.lower)
 
     df_s = load_local_df("Supplier Master", auto_pull_if_missing=False)
     if not df_s.empty:
         s_col = next((c for c in df_s.columns if "supplier" in c and "name" in c), None) or (
             df_s.columns[2] if len(df_s.columns) > 2 else df_s.columns[1]
         )
-        lookups["suppliers"] = sorted(list(set([x.strip() for x in df_s[s_col].tolist() if x.strip()])))
+        uniq_s = {}
+        for x in df_s[s_col].tolist():
+            s_disp = normalize_text_display(x)
+            if s_disp and normalize_text_key(s_disp) not in uniq_s:
+                uniq_s[normalize_text_key(s_disp)] = s_disp
+        lookups["suppliers"] = sorted(uniq_s.values(), key=str.lower)
 
     return lookups
 
@@ -462,6 +1632,11 @@ def render_smart_input(col_ui, header: str, default_val: str, key_prefix: str, l
     hl = header.strip().lower()
     widget_key = f"{key_prefix}_{header}"
     is_add = key_prefix.startswith("add_") or key_prefix.startswith("md_p_") or key_prefix.startswith("md_c_")
+    display_label = format_professional_header(to_col_name(header, 0), tab_name) if to_col_name(header, 0) in PROFESSIONAL_COLUMN_MAP else header
+
+    if "customer" in hl and "name" in hl and default_val:
+        code_map = lookups.get("customer_code_to_name", {})
+        default_val = code_map.get(normalize_text_key(default_val), default_val)
 
     formula_val = compute_appsheet_formula_value(header, form_state.get("values_so_far", {}))
     if formula_val is not None and (is_add or not default_val):
@@ -488,7 +1663,7 @@ def render_smart_input(col_ui, header: str, default_val: str, key_prefix: str, l
         default_val = lookups["motor_uom_map"].get(selected_motor, "NOS")
 
     if "date" in hl and "updated" not in hl:
-        chosen_date = col_ui.date_input(header, value=parse_to_date(default_val), format="DD/MM/YYYY", key=widget_key)
+        chosen_date = col_ui.date_input(display_label, value=parse_to_date(default_val), format="DD/MM/YYYY", key=widget_key)
         formatted_dt = chosen_date.strftime("%d/%m/%Y") if isinstance(chosen_date, date) else str(chosen_date)
         form_state.setdefault("values_so_far", {})[header] = formatted_dt
         return formatted_dt
@@ -499,7 +1674,7 @@ def render_smart_input(col_ui, header: str, default_val: str, key_prefix: str, l
         if default_val and default_val not in opts:
             opts.insert(1, default_val)
         idx = opts.index(default_val) if default_val in opts else 0
-        chosen = col_ui.selectbox(header, options=opts, index=idx, key=widget_key)
+        chosen = col_ui.selectbox(display_label, options=opts, index=idx, key=widget_key)
         if ("item" in hl and ("code" in hl or "part" in hl)) or hl == "child item code":
             form_state["selected_item_code"] = chosen
         if "motor" in hl and "name" in hl:
@@ -507,51 +1682,120 @@ def render_smart_input(col_ui, header: str, default_val: str, key_prefix: str, l
         form_state.setdefault("values_so_far", {})[header] = chosen
         return chosen
 
-    val = col_ui.text_input(header, value=default_val, key=widget_key)
+    val = col_ui.text_input(display_label, value=default_val, key=widget_key)
     form_state.setdefault("values_so_far", {})[header] = val
     return val
 
 
+def normalize_outgoing_payload(tab_name: str, row_dict: dict, lookups: dict, existing_row: pd.Series = None) -> dict:
+    if tab_name == "Customer_Master":
+        return dict(row_dict)
+    name_to_code = lookups.get("customer_name_to_code", {})
+    code_to_name = lookups.get("customer_code_to_name", {})
+    if not name_to_code:
+        return dict(row_dict)
+
+    uses_code_in_sheet = False
+    if existing_row is not None:
+        for k, v in existing_row.items():
+            if "customer" in str(k).lower() and "name" in str(k).lower():
+                if normalize_text_key(v) in code_to_name:
+                    uses_code_in_sheet = True
+                    break
+    else:
+        df_existing = load_local_df(tab_name, auto_pull_if_missing=False)
+        if not df_existing.empty:
+            c_col = next((c for c in df_existing.columns if "customer" in c and "name" in c), None)
+            if c_col:
+                sample_vals = [normalize_text_key(x) for x in df_existing[c_col].dropna().tolist() if str(x).strip()]
+                if sample_vals and any(sv in code_to_name for sv in sample_vals[:25]):
+                    uses_code_in_sheet = True
+
+    cleaned = dict(row_dict)
+    if uses_code_in_sheet:
+        for h_key, val in cleaned.items():
+            if "customer" in str(h_key).lower() and "name" in str(h_key).lower() and val:
+                mapped_code = name_to_code.get(normalize_text_key(val))
+                if mapped_code:
+                    cleaned[h_key] = mapped_code
+    return cleaned
+
+
 def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: dict):
+    display_key = PAGE_LABELS.get(page_key, page_key.replace("_", " "))
     total_rows = len(df)
     open_cnt = 0
+    closed_cnt = 0
     if not df.empty:
         status_col = "overall_status" if "overall_status" in df.columns else next((c for c in df.columns if "status" in c), None)
         if status_col:
-            open_cnt = int(df[status_col].str.upper().isin(["OPEN", "PARTIAL", "PENDING"]).sum())
+            st_upper = df[status_col].astype(str).str.strip().str.upper()
+            open_cnt = int(st_upper.isin(["OPEN", "PARTIAL", "PENDING"]).sum())
+            closed_cnt = int(st_upper.isin(["CLOSE", "CLOSED", "COMPLETED", "APPROVED"]).sum())
 
-    alert_cnt = 0
-    if not df.empty and "shortage_items" in df.columns:
-        alert_cnt = int((~df["shortage_items"].isin(["", "-", "None", "NONE"])).sum())
-    elif page_key in PARENT_CHILD_MAP:
-        alert_cnt = len(load_local_df(PARENT_CHILD_MAP[page_key][0], auto_pull_if_missing=False))
+    open_pct = round((open_cnt / total_rows) * 100, 1) if total_rows > 0 else 0.0
+    closed_pct = round((closed_cnt / total_rows) * 100, 1) if total_rows > 0 else 0.0
 
-    master_summary = f"Customers: {len(lookups['customers'])} | Items: {len(lookups['item_codes'])} | Vendors: {len(lookups['suppliers'])}"
+    date_cross_cnt = 0
+    today_dt = date.today()
+    if page_key == "SO_Master" and not df.empty:
+        df_items_so = load_local_df("SO_Items", auto_pull_if_missing=True)
+        df_so_eval = build_combined_sale_order_df(df, df_items_so)
+        del_col = next((c for c in df_so_eval.columns if "delivery" in c and "date" in c), None)
+        st_col_so = next((c for c in df_so_eval.columns if "status" in c), None)
+        if del_col:
+            for _, r in df_so_eval.iterrows():
+                st_val = str(r.get(st_col_so, "")).strip().upper() if st_col_so else ""
+                if st_val in ("CLOSE", "CLOSED", "COMPLETED"):
+                    continue
+                raw_del = str(r.get(del_col, "")).strip()
+                if not raw_del or raw_del == "-":
+                    continue
+                is_past = False
+                for part_d in raw_del.split("|"):
+                    pd_dt = try_parse_date(part_d.strip())
+                    if pd_dt and pd_dt < today_dt:
+                        is_past = True
+                        break
+                if is_past:
+                    date_cross_cnt += 1
+    elif not df.empty:
+        date_cols = [c for c in df.columns if "date" in c and "updated" not in c and "synced" not in c]
+        del_col = next((c for c in date_cols if "delivery" in c or "due" in c or "target" in c or "plan" in c), None)
+        target_d_col = del_col or (date_cols[0] if date_cols else None)
+        if target_d_col:
+            for raw_d in df[target_d_col].tolist():
+                pd_dt = try_parse_date(raw_d)
+                if pd_dt and pd_dt < today_dt:
+                    date_cross_cnt += 1
+
+    date_cross_pct = round((date_cross_cnt / total_rows) * 100, 1) if total_rows > 0 else 0.0
     sync_time = time.strftime("%I:%M:%S %p")
-    third_label = "Shortage / Alert Count" if not df.empty and "shortage_items" in df.columns else "Linked Line Items"
+    third_label = "Date Cross Sale Order" if page_key == "SO_Master" else "Date Cross Records"
+    fourth_label = "Closed Sale Order" if page_key == "SO_Master" else "Closed / Completed"
 
     st.markdown(
         f"""
         <div class="kpi-grid">
             <div class="kpi-card kpi-blue">
-                <div class="kpi-label">Total Records ({page_key.replace('_', ' ')})</div>
+                <div class="kpi-label">Total ({display_key})</div>
                 <div class="kpi-val">{total_rows:,}</div>
-                <div class="kpi-detail">Cloud & Google Sheet Live Sync</div>
+                <div class="kpi-detail">All Records: {total_rows:,} (100%) • Live Sheet</div>
             </div>
             <div class="kpi-card kpi-emerald">
-                <div class="kpi-label">Open / Active Status</div>
-                <div class="kpi-val">{open_cnt:,}</div>
-                <div class="kpi-detail">Last Refreshed: {sync_time}</div>
+                <div class="kpi-label">Open / Active</div>
+                <div class="kpi-val">{open_cnt:,} / {total_rows:,} ({open_pct}%)</div>
+                <div class="kpi-detail">Open: {open_cnt:,} of {total_rows:,} ({open_pct}%) • {sync_time}</div>
+            </div>
+            <div class="kpi-card kpi-crimson">
+                <div class="kpi-label">{third_label}</div>
+                <div class="kpi-val">{date_cross_cnt:,} / {total_rows:,} ({date_cross_pct}%)</div>
+                <div class="kpi-detail">Crossed: {date_cross_cnt:,} of {total_rows:,} ({date_cross_pct}%)</div>
             </div>
             <div class="kpi-card kpi-amber">
-                <div class="kpi-label">{third_label}</div>
-                <div class="kpi-val">{alert_cnt:,}</div>
-                <div class="kpi-detail">Operational Tracking Metric</div>
-            </div>
-            <div class="kpi-card kpi-purple">
-                <div class="kpi-label">Master Directory</div>
-                <div class="kpi-val">{len(lookups['customers']) + len(lookups['item_codes']):,}</div>
-                <div class="kpi-detail">{master_summary}</div>
+                <div class="kpi-label">{fourth_label}</div>
+                <div class="kpi-val">{closed_cnt:,} / {total_rows:,} ({closed_pct}%)</div>
+                <div class="kpi-detail">Closed: {closed_cnt:,} of {total_rows:,} ({closed_pct}%)</div>
             </div>
         </div>
         """,
@@ -560,14 +1804,15 @@ def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: d
 
 
 def render_master_detail_add_section(parent_tab: str, child_tab: str, link_keys: list, lookups: dict, mode_tag: str = "md"):
-    st.markdown(f'<div class="screen-heading">{parent_tab.replace("_", " ")} & {child_tab.replace("_", " ")}</div>', unsafe_allow_html=True)
+    custom_title = PARENT_CHILD_MAP[parent_tab][2] if parent_tab in PARENT_CHILD_MAP else f'{parent_tab.replace("_", " ")} & {child_tab.replace("_", " ")}'
+    st.markdown(f'<div class="screen-heading">{custom_title}</div>', unsafe_allow_html=True)
     parent_headers = st.session_state.get(f"headers_{parent_tab}") or pull_sheet_to_store(parent_tab)[1]
     child_headers = st.session_state.get(f"headers_{child_tab}") or pull_sheet_to_store(child_tab)[1]
     if not parent_headers or not child_headers:
         st.warning(f"{parent_tab} or {child_tab} headers not found.")
         return
 
-    st.markdown("**Main Record Details**")
+    st.markdown(f"**{custom_title} Details**")
     p_state = {"values_so_far": {}}
     parent_row = {}
     p_cols = st.columns(2)
@@ -579,16 +1824,16 @@ def render_master_detail_add_section(parent_tab: str, child_tab: str, link_keys:
     if not parent_link_val:
         parent_link_val = next((str(v).strip() for h, v in parent_row.items() if any(x in h.lower() for x in ("number", "no", "id")) and str(v).strip()), "")
 
-    st.markdown(f"**{child_tab.replace('_', ' ')} (Linked Ref: {parent_link_val})**")
+    st.markdown(f"**{custom_title} Items (Ref: {parent_link_val})**")
     item_count_key = f"md_count_{parent_tab}_{child_tab}"
     if item_count_key not in st.session_state:
         st.session_state[item_count_key] = 1
 
-    b1, b2, _ = st.columns([1.2, 1.4, 5.4])
-    if b1.button("Add Item Row", key=f"add_row_{mode_tag}_{parent_tab}_{child_tab}"):
+    b1, b2, _ = st.columns([1.2, 1.3, 5.5])
+    if b1.button("+ Add Row", key=f"add_row_{mode_tag}_{parent_tab}_{child_tab}"):
         st.session_state[item_count_key] += 1
         st.rerun()
-    if b2.button("Remove Item Row", key=f"rm_row_{mode_tag}_{parent_tab}_{child_tab}") and st.session_state[item_count_key] > 1:
+    if b2.button("- Remove Row", key=f"rm_row_{mode_tag}_{parent_tab}_{child_tab}") and st.session_state[item_count_key] > 1:
         st.session_state[item_count_key] -= 1
         st.rerun()
 
@@ -603,13 +1848,19 @@ def render_master_detail_add_section(parent_tab: str, child_tab: str, link_keys:
                 if not str(ch).strip():
                     continue
                 chl = ch.strip().lower()
-                def_v = parent_link_val if chl in ("so number", "so_number", "so no", "po_id", "po id", "bom id", "bom_id", "grn_id", "mom_id") else ""
+                link_match = any(lk.strip().lower() == chl for lk in link_keys) or chl in (
+                    "so number", "so_number", "so no", "po_id", "po id", "bom id", "bom_id",
+                    "grn_id", "grn id", "invoice_no", "invoice no", "shortage_id", "shortage id", "mom_id"
+                )
+                def_v = parent_link_val if link_match else ""
                 c_row[ch] = render_smart_input(c_cols[c_i % 3], ch, def_v, f"{mode_tag}_c_{parent_tab}_{r_idx}", lookups, c_state, tab_name=child_tab)
             child_rows.append(c_row)
 
-    if st.button(f"Save {parent_tab.replace('_', ' ')} & {len(child_rows)} Item(s)", type="primary", key=f"save_{mode_tag}_{parent_tab}"):
+    save_btn_label = f"Save {custom_title} & {len(child_rows)} Item(s)"
+    if st.button(save_btn_label, type="primary", key=f"save_{mode_tag}_{parent_tab}"):
         with st.spinner("Saving records live..."):
-            res_p = push_row_to_google(parent_tab, "add", parent_row)
+            parent_payload = normalize_outgoing_payload(parent_tab, parent_row, lookups)
+            res_p = push_row_to_google(parent_tab, "add", parent_payload)
             if not res_p.get("ok"):
                 st.error(f"{parent_tab} save failed: {res_p.get('error')}")
                 return
@@ -619,15 +1870,130 @@ def render_master_detail_add_section(parent_tab: str, child_tab: str, link_keys:
                     if any(lk.lower() == ch_k.lower() for lk in link_keys) and not str(cr[ch_k]).strip():
                         cr[ch_k] = parent_link_val
                 if any(str(v).strip() for v in cr.values()):
-                    if push_row_to_google(child_tab, "add", cr).get("ok"):
+                    child_payload = normalize_outgoing_payload(child_tab, cr, lookups)
+                    if push_row_to_google(child_tab, "add", child_payload).get("ok"):
                         saved_children += 1
-            pull_sheet_to_store(parent_tab)
-            pull_sheet_to_store(child_tab)
+            pull_sheet_to_store(parent_tab, force_refresh=True)
+            pull_sheet_to_store(child_tab, force_refresh=True)
             st.session_state[item_count_key] = 1
-            st.success(f"Saved {parent_tab} and {saved_children} {child_tab} item(s).")
+            st.success(f"Saved {custom_title} and {saved_children} item(s).")
             st.rerun()
 
 
+def render_edit_record_section(selected_page: str, df: pd.DataFrame, lookups: dict, mode_tag: str = "edit"):
+    if df.empty:
+        st.info("No records available to edit in this module.")
+        return
+
+    row_ids = df["id"].tolist()
+    chosen_id = st.selectbox("Select Sl.No to Edit", row_ids, key=f"{mode_tag}_id_{selected_page}")
+    row_idx = df.index[df["id"] == chosen_id][0]
+    existing_row_series = df.loc[row_idx]
+    sheet_row_number = int(row_idx) + 2
+    real_headers = st.session_state.get(f"headers_{selected_page}")
+    if real_headers is None:
+        _, real_headers = pull_sheet_to_store(selected_page)
+
+    custom_title = PARENT_CHILD_MAP[selected_page][2] if selected_page in PARENT_CHILD_MAP else "Record"
+    st.markdown(f"**{custom_title} Details**")
+    form_state_edit = {"values_so_far": {}}
+    updated_data = {}
+    cols_ui = st.columns(2)
+    for idx, h in enumerate(real_headers):
+        if str(h).strip():
+            col_db = to_col_name(h, idx)
+            cur_val = df.loc[row_idx, col_db] if col_db in df.columns else ""
+            updated_data[h] = render_smart_input(
+                cols_ui[idx % 2], h, cur_val, f"{mode_tag}_{selected_page}_{chosen_id}", lookups, form_state_edit, tab_name=selected_page
+            )
+
+    matched_child_entries = []
+    child_tab = ""
+    child_headers = []
+    if selected_page in PARENT_CHILD_MAP:
+        child_tab, link_keys, _ = PARENT_CHILD_MAP[selected_page]
+        df_child = load_local_df(child_tab)
+        child_headers = st.session_state.get(f"headers_{child_tab}") or pull_sheet_to_store(child_tab)[1]
+        link_vals = set()
+        for lk in link_keys:
+            lk_col = to_col_name(lk, 0)
+            if lk_col in df.columns:
+                v = normalize_text_key(df.loc[row_idx, lk_col])
+                if v:
+                    link_vals.add(v)
+        if not df_child.empty and link_vals and child_headers:
+            for c_idx, cr in df_child.iterrows():
+                is_match = False
+                for lk in link_keys:
+                    lk_col = to_col_name(lk, 0)
+                    if lk_col in df_child.columns and normalize_text_key(cr.get(lk_col, "")) in link_vals:
+                        is_match = True
+                        break
+                if is_match:
+                    c_sheet_row = int(c_idx) + 2
+                    matched_child_entries.append((c_sheet_row, cr))
+
+        if matched_child_entries:
+            st.markdown(f"**{child_tab.replace('_', ' ')} ({len(matched_child_entries)} Item(s))**")
+            edited_children = []
+            for item_i, (c_sheet_row, cr_row) in enumerate(matched_child_entries):
+                with st.container(border=True):
+                    st.markdown(f"**Item #{item_i + 1} (Sl.No {c_sheet_row - 1})**")
+                    c_state_e = {"values_so_far": {}}
+                    c_upd = {}
+                    c_cols = st.columns(3)
+                    for c_h_i, ch in enumerate(child_headers):
+                        if str(ch).strip():
+                            c_col_db = to_col_name(ch, c_h_i)
+                            c_cur_val = cr_row.get(c_col_db, "")
+                            c_upd[ch] = render_smart_input(
+                                c_cols[c_h_i % 3],
+                                ch,
+                                c_cur_val,
+                                f"{mode_tag}_c_{selected_page}_{chosen_id}_{c_sheet_row}",
+                                lookups,
+                                c_state_e,
+                                tab_name=child_tab,
+                            )
+                    edited_children.append((c_sheet_row, cr_row, c_upd))
+        else:
+            edited_children = []
+    else:
+        edited_children = []
+
+    btn_c1, btn_c2, _ = st.columns([1.6, 1.2, 5.2])
+    update_label = f"Update {custom_title} & Items" if (selected_page in PARENT_CHILD_MAP and edited_children) else "Update Entry"
+    if btn_c1.button(update_label, type="primary", key=f"update_btn_{mode_tag}_{selected_page}"):
+        with st.spinner("Updating record live..."):
+            outgoing_parent = normalize_outgoing_payload(selected_page, updated_data, lookups, existing_row=existing_row_series)
+            r = push_row_to_google(selected_page, "update", outgoing_parent, row_number=sheet_row_number)
+            if r.get("ok"):
+                upd_child_cnt = 0
+                for c_row_num, orig_cr, c_payload in edited_children:
+                    outgoing_child = normalize_outgoing_payload(child_tab, c_payload, lookups, existing_row=orig_cr)
+                    if push_row_to_google(child_tab, "update", outgoing_child, row_number=c_row_num).get("ok"):
+                        upd_child_cnt += 1
+                pull_sheet_to_store(selected_page, force_refresh=True)
+                if child_tab:
+                    pull_sheet_to_store(child_tab, force_refresh=True)
+                if mode_tag == "quick_edit":
+                    st.session_state["quick_action_mode"] = ""
+                st.success(
+                    f"Updated {custom_title} and {upd_child_cnt} item(s)."
+                    if upd_child_cnt > 0
+                    else "Record updated across AppSheet and live sheet."
+                )
+                st.rerun()
+            else:
+                st.error(f"Update failed: {r.get('error')}")
+
+    if mode_tag == "quick_edit":
+        if btn_c2.button("Close Edit", key=f"close_edit_{selected_page}"):
+            st.session_state["quick_action_mode"] = ""
+            st.rerun()
+
+
+# ================= APP INITIALIZATION =================
 if "tabs" not in st.session_state or not st.session_state["tabs"]:
     try:
         st.session_state["tabs"] = fetch_google_tabs()
@@ -646,151 +2012,442 @@ dept_list = list(DEPARTMENTS.keys())
 if "active_dept" not in st.session_state or st.session_state["active_dept"] not in dept_list:
     st.session_state["active_dept"] = "Sales & Dispatch"
 
-st.markdown(
-    """
-    <div class="topbar-shell">
-        <div class="brand-title">KALPANA SUPER ERP</div>
-        <div class="brand-sub">Enterprise Resource Planning • Cloud & Mobile Ready • Live Google Sheet & AppSheet Sync</div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+qp = st.query_params
+qp_dept = qp.get("dept")
+qp_page = qp.get("page")
+if qp_dept in DEPARTMENTS:
+    st.session_state["active_dept"] = qp_dept
+    avail = [p for p in DEPARTMENTS[qp_dept] if p.startswith("__") or p in all_tabs] or ["__DASHBOARD__"]
+    if qp_page in avail:
+        st.session_state[f"active_page_{qp_dept}"] = qp_page
+    st.query_params.clear()
 
-nav_col1, nav_col2, nav_col3 = st.columns([2.2, 1.2, 1.0])
-selected_dept = nav_col1.selectbox("Department", dept_list, index=dept_list.index(st.session_state["active_dept"]), key="top_dept_select")
-st.session_state["active_dept"] = selected_dept
-
+selected_dept = st.session_state["active_dept"]
 dept_pages = [p for p in DEPARTMENTS[selected_dept] if p.startswith("__") or p in all_tabs] or ["__DASHBOARD__"]
 page_state_key = f"active_page_{selected_dept}"
 if page_state_key not in st.session_state or st.session_state[page_state_key] not in dept_pages:
     st.session_state[page_state_key] = dept_pages[0]
 
-live_sync = nav_col2.toggle("Auto-Sync (60s)", value=False, key="top_live_sync")
-if nav_col3.button("Sync Now", use_container_width=True, key="top_sync_now"):
-    st.session_state["masters_initialized"] = False
-    cur_p = st.session_state[page_state_key]
-    if not cur_p.startswith("__"):
-        pull_sheet_to_store(cur_p)
+selected_page = st.session_state[page_state_key]
+screen_label = PAGE_LABELS.get(selected_page, selected_page.replace("_", " "))
+
+# ================= APP NAME BANNER =================
+st.markdown(
+    """
+    <div class="erp-banner">
+        <div class="erp-banner-title">KALPANA SUPER ERP</div>
+        <div class="erp-banner-sub">Hover any department to pick a screen • Fast Cached Sync</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ================= FREEDOM-STYLE HOVER SUB-TITLE MENU =================
+menu_html_parts = ['<div class="freedom-menubar">']
+for d_name in dept_list:
+    d_pages = [p for p in DEPARTMENTS[d_name] if p.startswith("__") or p in all_tabs] or ["__DASHBOARD__"]
+    active_cls = " active-dept" if d_name == selected_dept else ""
+    menu_html_parts.append('<div class="dept-hover-item">')
+    menu_html_parts.append(f'<span class="dept-trigger{active_cls}">{d_name} ▾</span>')
+    menu_html_parts.append('<div class="dept-submenu">')
+    for idx, p_code in enumerate(d_pages, start=1):
+        p_label = PAGE_LABELS.get(p_code, p_code.replace("_", " "))
+        is_sel = " active-page" if (d_name == selected_dept and p_code == selected_page) else ""
+        href = f"?dept={quote(d_name)}&page={quote(p_code)}"
+        menu_html_parts.append(
+            f'<a class="dept-sublink{is_sel}" href="{href}" target="_self">{idx}. {p_label}</a>'
+        )
+    menu_html_parts.append("</div></div>")
+menu_html_parts.append("</div>")
+st.markdown("".join(menu_html_parts), unsafe_allow_html=True)
+
+# ================= ACTION TOOLBAR =================
+st.markdown('<div class="erp-toolbar">', unsafe_allow_html=True)
+tb1, tb2, tb3, tb4, tb5 = st.columns([2.6, 0.9, 0.9, 1.0, 1.2])
+tb1.markdown(f'<div class="erp-screen-title">{selected_dept} ➔ {screen_label}</div>', unsafe_allow_html=True)
+
+if tb2.button("+ New", key="tb_new_btn", type="primary", use_container_width=True):
+    st.session_state["quick_action_mode"] = "add"
     st.rerun()
 
-st.caption(f"Pages in {selected_dept} — click any page to open:")
-page_btn_cols = st.columns(min(len(dept_pages), 7))
-for idx, p_code in enumerate(dept_pages):
-    col_slot = page_btn_cols[idx % len(page_btn_cols)]
-    p_label = PAGE_LABELS.get(p_code, p_code.replace("_", " "))
-    is_active = st.session_state[page_state_key] == p_code
-    if col_slot.button(p_label, key=f"btn_page_{selected_dept}_{p_code}", type="primary" if is_active else "secondary", use_container_width=True):
-        st.session_state[page_state_key] = p_code
-        st.rerun()
+if tb3.button("Edit", key="tb_edit_btn", type="secondary", use_container_width=True):
+    st.session_state["quick_action_mode"] = "edit"
+    st.rerun()
 
-selected_page = st.session_state[page_state_key]
-st.divider()
+if tb4.button("Refresh", key="tb_refresh_btn", type="secondary", use_container_width=True):
+    st.session_state["masters_initialized"] = False
+    if not selected_page.startswith("__"):
+        pull_sheet_to_store(selected_page, force_refresh=True)
+        if selected_page in PARENT_CHILD_MAP:
+            pull_sheet_to_store(PARENT_CHILD_MAP[selected_page][0], force_refresh=True)
+    else:
+        st.session_state["cache_bust"] = int(st.session_state.get("cache_bust", 0)) + 1
+    st.rerun()
 
+live_sync = tb5.toggle("Auto-Sync", value=False, key="top_live_sync")
+st.markdown("</div>", unsafe_allow_html=True)
+
+# ================= MAIN VIEWS =================
 if selected_page == "__DASHBOARD__":
-    df_live = load_local_df("Live_Tracking")
-    df_items = load_local_df("Items_Master")
-    df_cust = load_local_df("Customer_Master")
-    df_supp = load_local_df("Supplier Master")
-    df_bd = load_local_df("Breakdown Register")
+    df_live = apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups)
 
-    open_so = len(df_live[df_live["overall_status"].str.upper().isin(["OPEN", "PARTIAL"])]) if not df_live.empty and "overall_status" in df_live.columns else len(df_live)
-    shortage_cnt = len(df_live[~df_live["shortage_items"].isin(["", "-", "None"])]) if not df_live.empty and "shortage_items" in df_live.columns else 0
+    cust_col = next((c for c in df_live.columns if "customer" in c and "name" in c), None) if not df_live.empty else None
+    so_col = next((c for c in df_live.columns if "so_number" in c or "so_no" in c), None) if not df_live.empty else None
+    st_col = ("overall_status" if "overall_status" in df_live.columns else next((c for c in df_live.columns if "status" in c), None)) if not df_live.empty else None
+    sh_col = ("shortage_items" if "shortage_items" in df_live.columns else next((c for c in df_live.columns if "shortage" in c), None)) if not df_live.empty else None
+    del_col = next((c for c in df_live.columns if "delivery" in c and "date" in c), None) if not df_live.empty else None
+
+    total_lines = len(df_live)
+    open_so = (
+        int(df_live[st_col].str.upper().isin(["OPEN", "PARTIAL", "PENDING"]).sum())
+        if not df_live.empty and st_col
+        else total_lines
+    )
+
+    shortage_order_lines = (
+        int(df_live[sh_col].apply(is_meaningful_shortage).sum())
+        if not df_live.empty and sh_col
+        else 0
+    )
+    order_shortage_pct = round((shortage_order_lines / total_lines) * 100, 1) if total_lines > 0 else 0.0
+
+    df_all_individual_shortage = build_individual_shortage_df(df_live, cust_col, so_col, sh_col, lookups=lookups)
+    total_individual_shortage_items = len(df_all_individual_shortage)
+    total_shortage_nos = (
+        sum(parse_float(x) for x in df_all_individual_shortage["shortage_qty_nos"].tolist())
+        if not df_all_individual_shortage.empty and "shortage_qty_nos" in df_all_individual_shortage.columns
+        else 0.0
+    )
+
+    unique_so_cnt = (
+        int(df_live[so_col].apply(normalize_text_key).replace("", pd.NA).dropna().nunique())
+        if not df_live.empty and so_col
+        else total_lines
+    )
+
+    today_dt = date.today()
+    overdue_cnt = 0
+    if not df_live.empty and del_col:
+        for raw_d in df_live[del_col].tolist():
+            parsed_d = try_parse_date(raw_d)
+            if parsed_d and parsed_d < today_dt:
+                overdue_cnt += 1
+    overdue_pct = round((overdue_cnt / total_lines) * 100, 1) if total_lines > 0 else 0.0
+
+    top_short_cust = "-"
+    if not df_all_individual_shortage.empty and "customer_name" in df_all_individual_shortage.columns:
+        sh_grp = df_all_individual_shortage[df_all_individual_shortage["customer_name"] != "-"]
+        if not sh_grp.empty:
+            top_name = sh_grp["customer_name"].value_counts().index[0]
+            top_items_cnt = int(sh_grp["customer_name"].value_counts().iloc[0])
+            top_short_cust = f"{top_name} ({top_items_cnt} items)"
 
     st.markdown(
         f"""
         <div class="kpi-grid">
-            <div class="kpi-card kpi-blue"><div class="kpi-label">Active Sale Orders</div><div class="kpi-val">{open_so:,}</div><div class="kpi-detail">Total Orders: {len(df_live):,}</div></div>
-            <div class="kpi-card kpi-amber"><div class="kpi-label">Orders With Shortage</div><div class="kpi-val">{shortage_cnt:,}</div><div class="kpi-detail">Pending Material / Inward</div></div>
-            <div class="kpi-card kpi-emerald"><div class="kpi-label">Master Items & Breakdowns</div><div class="kpi-val">{len(df_items):,}</div><div class="kpi-detail">Breakdowns Logged: {len(df_bd):,}</div></div>
-            <div class="kpi-card kpi-purple"><div class="kpi-label">Customers & Suppliers</div><div class="kpi-val">{len(df_cust)} / {len(df_supp)}</div><div class="kpi-detail">Verified Active Directory</div></div>
+            <div class="kpi-card kpi-blue">
+                <div class="kpi-label">Active Sale Orders</div>
+                <div class="kpi-val">{open_so:,}</div>
+                <div class="kpi-detail">Total Lines: {total_lines:,} • {unique_so_cnt:,} SOs</div>
+            </div>
+            <div class="kpi-card kpi-crimson">
+                <div class="kpi-label">Current Shortage</div>
+                <div class="kpi-val">{total_individual_shortage_items:,}</div>
+                <div class="kpi-detail">Order Shortage: {order_shortage_pct}% ({shortage_order_lines}/{total_lines} lines)</div>
+            </div>
+            <div class="kpi-card kpi-emerald">
+                <div class="kpi-label">Total Shortage Nos</div>
+                <div class="kpi-val">{total_shortage_nos:g}</div>
+                <div class="kpi-detail">Total Shortage Items Qty ({total_individual_shortage_items:,} items)</div>
+            </div>
+            <div class="kpi-card kpi-amber">
+                <div class="kpi-label">Past Delivery Dates</div>
+                <div class="kpi-val">{overdue_cnt:,} / {total_lines:,} ({overdue_pct}%)</div>
+                <div class="kpi-detail">Crossed: {overdue_cnt:,} of {total_lines:,} lines ({overdue_pct}%)</div>
+            </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
-    st.markdown('<div class="screen-heading">Live Sale Order & Shortage Summary</div>', unsafe_allow_html=True)
+
+    st.markdown(
+        f"""
+        <div class="highlights-strip">
+            <span class="hl-pill ok-pill">Highlights: {unique_so_cnt:,} Distinct Sale Orders</span>
+            <span class="hl-pill alert-pill">Top Shortage Customer: {top_short_cust}</span>
+            <span class="hl-pill">Individual Shortage Items: {total_individual_shortage_items:,}</span>
+            <span class="hl-pill">Order Shortage: {order_shortage_pct}% • Past Due: {overdue_pct}%</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    render_color_legend()
+
     if not df_live.empty:
-        st.dataframe(df_live[[c for c in df_live.columns if c != "synced_at"]], use_container_width=True, hide_index=True)
+        f1, f2, f3 = st.columns([2.2, 2.3, 1.5])
+        cust_options = ["ALL CUSTOMERS"]
+        if cust_col:
+            unique_cust_map = {}
+            for raw_c in df_live[cust_col].tolist():
+                c_disp = normalize_text_display(raw_c)
+                c_key = normalize_text_key(c_disp)
+                if c_key and c_key not in unique_cust_map:
+                    unique_cust_map[c_key] = c_disp
+            cust_options += sorted(unique_cust_map.values(), key=str.lower)
+
+        selected_cust = f1.selectbox("Filter by Customer Name", cust_options, key="dash_cust_filter")
+        search_txt = f2.text_input("Quick Search (Sale Order No, Motor, Shortage...)", placeholder="Type sale order number, motor, or item...", key="dash_search_txt")
+
+        if "show_shortage_list" not in st.session_state:
+            st.session_state["show_shortage_list"] = False
+
+        f3.markdown("<div style='padding-top: 22px;'></div>", unsafe_allow_html=True)
+        btn_label = (
+            f"Shortage Items ({total_individual_shortage_items})"
+            if not st.session_state["show_shortage_list"]
+            else "Hide Shortage List"
+        )
+        if f3.button(btn_label, key="btn_toggle_shortage_list", type="primary", use_container_width=True):
+            st.session_state["show_shortage_list"] = not st.session_state["show_shortage_list"]
+            st.rerun()
+
+        if st.session_state["show_shortage_list"]:
+            sh_base_orders = df_live.copy()
+            if cust_col and selected_cust != "ALL CUSTOMERS":
+                sh_base_orders = sh_base_orders[
+                    sh_base_orders[cust_col].apply(normalize_text_key) == normalize_text_key(selected_cust)
+                ]
+            if search_txt.strip():
+                ql = search_txt.strip().lower()
+                m_sh = pd.Series(False, index=sh_base_orders.index)
+                for col in sh_base_orders.columns:
+                    m_sh = m_sh | sh_base_orders[col].astype(str).str.lower().str.contains(ql, na=False, regex=False)
+                sh_base_orders = sh_base_orders[m_sh]
+
+            df_indiv_view = build_individual_shortage_df(sh_base_orders, cust_col, so_col, sh_col, lookups=lookups)
+            view_nos_sum = (
+                sum(parse_float(x) for x in df_indiv_view["shortage_qty_nos"].tolist())
+                if not df_indiv_view.empty and "shortage_qty_nos" in df_indiv_view.columns
+                else 0.0
+            )
+
+            st.markdown(
+                f'<div class="shortage-heading">Shortage Items Details List — {len(df_indiv_view):,} Shortage Items | Total Qty: {view_nos_sum:g} Nos</div>',
+                unsafe_allow_html=True,
+            )
+
+            if not df_indiv_view.empty:
+                disp_indiv_view = prepare_display_dataframe(df_indiv_view, lookups, "Shortage_Items")
+                st.dataframe(style_erp_dataframe(disp_indiv_view), use_container_width=True, hide_index=True, height=320)
+                xlsx_bytes = dataframe_to_xlsx_bytes(disp_indiv_view, sheet_name="Shortage_Items")
+                st.download_button(
+                    "Download Shortage Items Excel (.xlsx)",
+                    data=xlsx_bytes,
+                    file_name=f"shortage_items_{date.today()}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    key="dl_shortage_xlsx",
+                    type="primary",
+                )
+            else:
+                st.info("No shortage items found for the current filter.")
+
+        if cust_col:
+            st.markdown('<div class="screen-heading">Overall Customer-Wise Order Summary</div>', unsafe_allow_html=True)
+            work_live = df_live.copy()
+            work_live["_cust_key"] = work_live[cust_col].apply(normalize_text_key)
+            if selected_cust != "ALL CUSTOMERS":
+                work_live = work_live[work_live["_cust_key"] == normalize_text_key(selected_cust)]
+
+            cust_rows = []
+            for idx_c, (c_key, grp) in enumerate(work_live.groupby("_cust_key", dropna=False), start=1):
+                c_disp = normalize_text_display(grp[cust_col].iloc[0]) if not grp.empty else "UNASSIGNED"
+                if not c_disp:
+                    c_disp = "UNASSIGNED"
+                orders_cnt = grp[so_col].nunique() if so_col else len(grp)
+                lines_cnt = len(grp)
+                open_c = int(grp[st_col].str.upper().isin(["OPEN", "PARTIAL", "PENDING"]).sum()) if st_col else lines_cnt
+                grp_sh_df = build_individual_shortage_df(grp, cust_col, so_col, sh_col, lookups=lookups)
+                indiv_cnt = len(grp_sh_df)
+                short_summary_txt = f"{indiv_cnt} items" if indiv_cnt > 0 else "-"
+                cust_rows.append(
+                    {
+                        "id": str(idx_c),
+                        "customer_name": c_disp,
+                        "total_orders": int(orders_cnt),
+                        "total_lines": int(lines_cnt),
+                        "open_lines": open_c,
+                        "shortage_items": short_summary_txt,
+                    }
+                )
+            df_cust_summary = pd.DataFrame(cust_rows).sort_values(by=["total_lines", "customer_name"], ascending=[False, True]).reset_index(drop=True)
+            df_cust_summary["id"] = [str(i + 1) for i in range(len(df_cust_summary))]
+            st.dataframe(style_erp_dataframe(prepare_display_dataframe(df_cust_summary, lookups)), use_container_width=True, hide_index=True, height=220)
+
+        view_title = (
+            f"All Customer Orders ({selected_cust})"
+            if selected_cust != "ALL CUSTOMERS"
+            else "Live Sale Order & Shortage Summary (All Customers)"
+        )
+        st.markdown(f'<div class="screen-heading">{view_title}</div>', unsafe_allow_html=True)
+
+        clean_live = df_live[[c for c in df_live.columns if c != "synced_at"]].copy()
+        if cust_col and selected_cust != "ALL CUSTOMERS":
+            target_key = normalize_text_key(selected_cust)
+            clean_live = clean_live[clean_live[cust_col].apply(normalize_text_key) == target_key]
+        if search_txt.strip():
+            ql = search_txt.strip().lower()
+            mask = pd.Series(False, index=clean_live.index)
+            for col in clean_live.columns:
+                mask = mask | clean_live[col].astype(str).str.lower().str.contains(ql, na=False, regex=False)
+            clean_live = clean_live[mask]
+
+        st.dataframe(style_erp_dataframe(prepare_display_dataframe(clean_live, lookups, "Live_Tracking")), use_container_width=True, hide_index=True, height=380)
 
 elif selected_page == "__SO_360__":
-    df_live = load_local_df("Live_Tracking")
+    df_live = apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups)
     render_colorful_screen_dashboard(df_live, "SO_360_Inspector", lookups)
+    render_color_legend()
     if not df_live.empty and "so_number" in df_live.columns:
         so_list = sorted(list(set([x for x in df_live["so_number"].tolist() if x.strip()])), reverse=True)
         chosen_so = st.selectbox("Select Sale Order Number", so_list)
         sub_live = df_live[df_live["so_number"] == chosen_so]
         if not sub_live.empty:
             st.info(
-                f"Customer: {sub_live.iloc[0].get('customer_name', '-')} | "
-                f"SO Date: {normalize_display_date(sub_live.iloc[0].get('so_date', '-'))} | "
-                f"Delivery Date: {normalize_display_date(sub_live.iloc[0].get('cust_delivery_date', '-'))} | "
+                f"Customer Name: {sub_live.iloc[0].get('customer_name', '-')} | "
+                f"Sale Order Date: {normalize_display_date(sub_live.iloc[0].get('so_date', '-'))} | "
+                f"Customer Delivery Date: {normalize_display_date(sub_live.iloc[0].get('cust_delivery_date', '-'))} | "
                 f"Line Items: {len(sub_live)}"
             )
-            st.dataframe(sub_live.drop(columns=["synced_at"], errors="ignore"), use_container_width=True, hide_index=True)
+            st.dataframe(
+                style_erp_dataframe(prepare_display_dataframe(sub_live, lookups, "Live_Tracking")),
+                use_container_width=True,
+                hide_index=True,
+            )
 
 else:
     now = time.time()
     last_sync_ts = st.session_state.get(f"last_sync_{selected_page}", 0)
     if live_sync and (now - last_sync_ts) >= AUTO_SYNC_SECONDS:
         try:
-            pull_sheet_to_store(selected_page)
+            pull_sheet_to_store(selected_page, force_refresh=True)
+            if selected_page in PARENT_CHILD_MAP:
+                pull_sheet_to_store(PARENT_CHILD_MAP[selected_page][0], force_refresh=True)
         except Exception:
             pass
 
     df = load_local_df(selected_page)
+    df_combined_view = pd.DataFrame()
+    df_child_items = pd.DataFrame()
+    if selected_page in PARENT_CHILD_MAP:
+        c_tab_name, c_link_keys, _ = PARENT_CHILD_MAP[selected_page]
+        df_child_items = load_local_df(c_tab_name)
+        if selected_page == "Shortage_Master":
+            df_combined_view = build_shortage_single_row_by_row_df(df, df_child_items, lookups)
+        else:
+            df_combined_view = build_combined_master_items_df(selected_page, df, df_child_items, c_link_keys, lookups=lookups)
+
     render_colorful_screen_dashboard(df, selected_page, lookups)
 
     has_child_pair = selected_page in PARENT_CHILD_MAP
-    tab_names = ["View & Export", "Add Record", "Edit Record"]
     if has_child_pair:
-        tab_names.insert(1, PARENT_CHILD_MAP[selected_page][2])
+        tab_names = ["List / View", PARENT_CHILD_MAP[selected_page][2], "Edit Record"]
+    else:
+        tab_names = ["List / View", "Add Record", "Edit Record"]
+
+    quick_mode = st.session_state.get("quick_action_mode", "")
+    if quick_mode == "add":
+        st.markdown('<div class="screen-heading">Quick Add Entry</div>', unsafe_allow_html=True)
+        if has_child_pair:
+            c_tab, l_keys, _ = PARENT_CHILD_MAP[selected_page]
+            render_master_detail_add_section(selected_page, c_tab, l_keys, lookups, mode_tag="quick_md")
+        else:
+            real_headers = st.session_state.get(f"headers_{selected_page}") or pull_sheet_to_store(selected_page)[1]
+            if real_headers:
+                q_state = {"values_so_far": {}}
+                q_data = {}
+                q_cols = st.columns(2)
+                for idx, h in enumerate(real_headers):
+                    if str(h).strip():
+                        q_data[h] = render_smart_input(q_cols[idx % 2], h, "", f"quick_add_{selected_page}", lookups, q_state, tab_name=selected_page)
+                s1, s2, _ = st.columns([1.3, 1.2, 5.5])
+                if s1.button("Save Entry", type="primary", key="quick_save_btn"):
+                    with st.spinner("Saving to Google Sheet & AppSheet..."):
+                        q_payload = normalize_outgoing_payload(selected_page, q_data, lookups)
+                        r = push_row_to_google(selected_page, "add", q_payload)
+                        if r.get("ok"):
+                            pull_sheet_to_store(selected_page, force_refresh=True)
+                            st.session_state["quick_action_mode"] = ""
+                            st.success("Record saved live.")
+                            st.rerun()
+                        else:
+                            st.error(f"Save failed: {r.get('error')}")
+                if s2.button("Close Form", key="quick_close_btn"):
+                    st.session_state["quick_action_mode"] = ""
+                    st.rerun()
+    elif quick_mode == "edit":
+        st.markdown('<div class="screen-heading">Quick Edit Entry</div>', unsafe_allow_html=True)
+        render_edit_record_section(selected_page, df, lookups, mode_tag="quick_edit")
 
     tabs = st.tabs(tab_names)
     tab_view = tabs[0]
     if has_child_pair:
-        tab_md, tab_add, tab_edit = tabs[1], tabs[2], tabs[3]
+        tab_md, tab_edit = tabs[1], tabs[2]
+        tab_add = None
     else:
-        tab_md, tab_add, tab_edit = None, tabs[1], tabs[2]
+        tab_md = None
+        tab_add, tab_edit = tabs[1], tabs[2]
 
     with tab_view:
-        c1, c2, c3 = st.columns([2.2, 2, 1])
-        q = c1.text_input("Search Records", placeholder="Customer, Part No, SO No, Status...", key=f"q_{selected_page}")
-        filtered = df.drop(columns=["synced_at"], errors="ignore") if not df.empty else df
-        if not filtered.empty and "overall_status" in filtered.columns:
-            st_opts = ["ALL"] + sorted([x for x in filtered["overall_status"].unique().tolist() if x])
-            sel_st = c2.selectbox("Filter Status", st_opts, key=f"st_{selected_page}")
-            if sel_st != "ALL":
-                filtered = filtered[filtered["overall_status"] == sel_st]
-        else:
-            c2.info(f"Showing {len(filtered):,} records")
+        render_color_legend()
+        base_view_df = df_combined_view if (has_child_pair and not df_combined_view.empty) else df
+        c1, c2, c3 = st.columns([2.5, 1.7, 1.0])
+        q = c1.text_input("Search", placeholder="Sale Order Number, Item Code, Part Name, Shortage ID...", key=f"q_{selected_page}")
+        filtered = base_view_df.drop(columns=["synced_at"], errors="ignore").copy() if not base_view_df.empty else base_view_df
+        if not filtered.empty and selected_page != "Customer_Master":
+            filtered = apply_customer_name_mapping(filtered, lookups)
 
-        if not filtered.empty:
-            c3.download_button(
-                "Export CSV",
-                data=filtered.to_csv(index=False).encode("utf-8-sig"),
-                file_name=f"{selected_page}_{date.today()}.csv",
-                mime="text/csv",
-                use_container_width=True,
-            )
+        status_col = "overall_status" if not filtered.empty and "overall_status" in filtered.columns else next((c for c in filtered.columns if "status" in c), None) if not filtered.empty else None
+
+        if status_col:
+            base_st_vals = sorted([x for x in filtered[status_col].unique().tolist() if x])
+            has_open_partial = any(str(x).strip().upper() in ("OPEN", "PARTIAL") for x in base_st_vals)
+            st_opts = ["ALL"] + (["OPEN + PARTIAL"] if has_open_partial else []) + base_st_vals
+            sel_st = c2.selectbox("Status", st_opts, key=f"st_{selected_page}")
+            if sel_st == "OPEN + PARTIAL":
+                filtered = filtered[filtered[status_col].astype(str).str.strip().str.upper().isin(["OPEN", "PARTIAL"])]
+            elif sel_st != "ALL":
+                filtered = filtered[filtered[status_col] == sel_st]
+        else:
+            c2.caption(f"Records: {len(filtered):,}")
 
         if q.strip() and not filtered.empty:
             ql = q.strip().lower()
             mask = pd.Series(False, index=filtered.index)
             for col in filtered.columns:
-                mask = mask | filtered[col].str.lower().str.contains(ql, na=False, regex=False)
+                mask = mask | filtered[col].astype(str).str.lower().str.contains(ql, na=False, regex=False)
             filtered = filtered[mask]
 
-        st.dataframe(filtered, use_container_width=True, hide_index=True, height=480)
+        display_filtered = prepare_display_dataframe(filtered, lookups, selected_page) if selected_page != "Customer_Master" else prepare_display_dataframe(filtered, {}, selected_page)
+
+        if not display_filtered.empty:
+            c3.download_button(
+                "Export Excel (.xlsx)",
+                data=dataframe_to_xlsx_bytes(display_filtered, sheet_name=screen_label),
+                file_name=f"{screen_label.replace(' ', '_')}_{date.today()}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+            )
+
+        st.dataframe(style_erp_dataframe(display_filtered), use_container_width=True, hide_index=True, height=480)
 
     if tab_md is not None:
         with tab_md:
             c_tab, l_keys, _ = PARENT_CHILD_MAP[selected_page]
             render_master_detail_add_section(selected_page, c_tab, l_keys, lookups, mode_tag="md")
 
-    with tab_add:
-        if has_child_pair:
-            c_tab, l_keys, _ = PARENT_CHILD_MAP[selected_page]
-            render_master_detail_add_section(selected_page, c_tab, l_keys, lookups, mode_tag="add_linked")
-        else:
+    if tab_add is not None:
+        with tab_add:
             st.markdown('<div class="screen-heading">Create New Entry</div>', unsafe_allow_html=True)
             real_headers = st.session_state.get(f"headers_{selected_page}")
             if real_headers is None:
@@ -802,44 +2459,19 @@ else:
                 for idx, h in enumerate(real_headers):
                     if str(h).strip():
                         new_data[h] = render_smart_input(cols_ui[idx % 2], h, "", f"add_{selected_page}", lookups, form_state, tab_name=selected_page)
-                if st.button("Save Entry", type="primary"):
+                if st.button("Save Entry", type="primary", key=f"save_single_{selected_page}"):
                     with st.spinner("Saving to Google Sheet & AppSheet..."):
-                        r = push_row_to_google(selected_page, "add", new_data)
+                        add_payload = normalize_outgoing_payload(selected_page, new_data, lookups)
+                        r = push_row_to_google(selected_page, "add", add_payload)
                         if r.get("ok"):
-                            pull_sheet_to_store(selected_page)
+                            pull_sheet_to_store(selected_page, force_refresh=True)
                             st.success("Record saved across AppSheet and live sheet.")
                             st.rerun()
                         else:
                             st.error(f"Save failed: {r.get('error')}")
 
     with tab_edit:
-        if df.empty:
-            st.info("No records available to edit in this module.")
-        else:
-            row_ids = df["id"].tolist()
-            chosen_id = st.selectbox("Select Record ID to Edit", row_ids, key=f"edit_id_{selected_page}")
-            row_idx = df.index[df["id"] == chosen_id][0]
-            sheet_row_number = int(row_idx) + 2
-            real_headers = st.session_state.get(f"headers_{selected_page}")
-            if real_headers is None:
-                _, real_headers = pull_sheet_to_store(selected_page)
-            form_state_edit = {"values_so_far": {}}
-            updated_data = {}
-            cols_ui = st.columns(2)
-            for idx, h in enumerate(real_headers):
-                if str(h).strip():
-                    col_db = to_col_name(h, idx)
-                    cur_val = df.loc[row_idx, col_db] if col_db in df.columns else ""
-                    updated_data[h] = render_smart_input(cols_ui[idx % 2], h, cur_val, f"edit_{selected_page}_{chosen_id}", lookups, form_state_edit, tab_name=selected_page)
-            if st.button("Update Entry", type="primary"):
-                with st.spinner("Updating record live..."):
-                    r = push_row_to_google(selected_page, "update", updated_data, row_number=sheet_row_number)
-                    if r.get("ok"):
-                        pull_sheet_to_store(selected_page)
-                        st.success("Record updated across AppSheet and live sheet.")
-                        st.rerun()
-                    else:
-                        st.error(f"Update failed: {r.get('error')}")
+        render_edit_record_section(selected_page, df, lookups, mode_tag="edit")
 
 if live_sync:
     time.sleep(AUTO_SYNC_SECONDS)
