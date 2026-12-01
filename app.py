@@ -1069,7 +1069,7 @@ def style_erp_dataframe(df: pd.DataFrame):
     if df.empty:
         return df
 
-    if len(df) > 600:
+    if len(df) > 120:
         return df
 
     def highlight_row(row):
