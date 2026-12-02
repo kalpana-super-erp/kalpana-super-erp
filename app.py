@@ -79,6 +79,7 @@ DEPARTMENTS = {
         "Breakdown Register",
     ],
     "HR": [
+        "__PERFORMANCE_CARD__",
         "Manpower Requirments",
         "Leave_Requests",
         "Kaizen_Master",
@@ -111,6 +112,7 @@ PARENT_CHILD_MAP = {
 PAGE_LABELS = {
     "__DASHBOARD__": "Live Dashboard",
     "__SO_360__": "360 Order Tracker",
+    "__PERFORMANCE_CARD__": "Performance Card",
     "SO_Master": "Sale Order",
     "Invoice_Master": "Invoice",
     "GRN_Master": "GRN",
@@ -370,6 +372,8 @@ st.markdown(
     .kpi-crimson { background: linear-gradient(135deg, #b91c1c 0%, #e11d48 100%); }
     .kpi-emerald { background: linear-gradient(135deg, #047857 0%, #10b981 100%); }
     .kpi-amber { background: linear-gradient(135deg, #b45309 0%, #f59e0b 100%); }
+    .kpi-purple { background: linear-gradient(135deg, #6d28d9 0%, #a855f7 100%); }
+    .kpi-teal { background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%); }
     .kpi-label { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.45px; font-weight: 800; opacity: 0.96; }
     .kpi-val { font-size: 1.18rem; font-weight: 900; margin: 2px 0; line-height: 1.15; }
     .kpi-detail { font-size: 0.68rem; font-weight: 600; opacity: 0.96; }
@@ -464,6 +468,138 @@ st.markdown(
     .sw-open { background: #fef3c7; }
     .sw-closed { background: #d1fae5; }
 
+    /* Live Item Detail & Prev/Next Card */
+    .live-detail-card {
+        background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 65%, #fefce8 100%);
+        border: 1.5px solid #0284c7;
+        border-left: 6px solid #0284c7;
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin: 8px 0 12px 0;
+        box-shadow: 0 6px 16px rgba(2, 132, 199, 0.14);
+    }
+    .live-detail-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-bottom: 8px;
+        margin-bottom: 10px;
+        border-bottom: 1px solid #bae6fd;
+    }
+    .live-detail-title {
+        font-size: 0.98rem;
+        font-weight: 900;
+        color: #0f172a;
+    }
+    .live-detail-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .detail-box {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        padding: 7px 10px;
+    }
+    .detail-box.box-alert {
+        background: #fef2f2;
+        border-color: #fca5a5;
+    }
+    .detail-box.box-ok {
+        background: #f0fdf4;
+        border-color: #86efac;
+    }
+    .detail-box.box-info {
+        background: #eff6ff;
+        border-color: #93c5fd;
+    }
+    .detail-k {
+        font-size: 0.65rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        color: #475569;
+        letter-spacing: 0.35px;
+    }
+    .detail-v {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #0f172a;
+        margin-top: 2px;
+        white-space: pre-line;
+        word-break: break-word;
+    }
+
+    /* Performance Card Styling */
+    .perf-row-card {
+        background: linear-gradient(90deg, #ffffff 0%, #f8fafc 100%);
+        border: 1px solid #cbd5e1;
+        border-left: 5px solid #2563eb;
+        border-radius: 8px;
+        padding: 8px 12px;
+        margin-bottom: 6px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    }
+    .perf-row-card.good-card {
+        border-left-color: #10b981;
+        background: linear-gradient(90deg, #ffffff 0%, #ecfdf5 100%);
+    }
+    .perf-row-card.bad-card {
+        border-left-color: #ef4444;
+        background: linear-gradient(90deg, #ffffff 0%, #fef2f2 100%);
+    }
+    .badge-good {
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 800;
+        display: inline-block;
+    }
+    .badge-bad {
+        background: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fca5a5;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 800;
+        display: inline-block;
+    }
+    .badge-warn {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fcd34d;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 800;
+        display: inline-block;
+    }
+
+    /* Quality Objective Card */
+    .qo-card {
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        border: 1px solid #cbd5e1;
+        border-left: 6px solid #0284c7;
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.07);
+    }
+    .qo-card.qo-good {
+        border-left-color: #059669;
+        background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%);
+    }
+    .qo-card.qo-bad {
+        border-left-color: #dc2626;
+        background: linear-gradient(135deg, #ffffff 0%, #fef2f2 100%);
+    }
+
     [data-testid="stDataFrame"] td,
     [data-testid="stDataFrame"] th {
         white-space: normal !important;
@@ -510,6 +646,7 @@ st.markdown(
             max-height: 220px;
         }
         .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+        .live-detail-grid { grid-template-columns: 1fr; gap: 6px; }
         .kpi-val { font-size: 1.05rem; }
         button[kind="primary"], button[kind="secondary"], .stDownloadButton > button {
             min-height: 38px !important;
@@ -1091,12 +1228,12 @@ def style_erp_dataframe(df: pd.DataFrame):
             elif "code" in c_low or "number" in c_low or c_low in ("no", "revision no"):
                 styles[i] = f"background-color: #ecfdf5; color: #047857; font-weight: 700; {base_wrap}"
             elif "status" in c_low:
-                if s_val in ("OPEN", "PENDING", "SHORTAGE", "REJECTED", "BREAKDOWN"):
-                    styles[i] = f"background-color: #fef3c7; color: #92400e; font-weight: 700; text-align: center; {base_wrap}"
-                elif s_val in ("CLOSE", "CLOSED", "COMPLETED", "APPROVED", "OK"):
+                if s_val in ("OPEN", "PENDING", "SHORTAGE", "REJECTED", "BREAKDOWN", "NOT MET", "BAD", "OVERDUE"):
+                    styles[i] = f"background-color: #fee2e2; color: #991b1b; font-weight: 700; text-align: center; {base_wrap}"
+                elif s_val in ("CLOSE", "CLOSED", "COMPLETED", "APPROVED", "OK", "MET", "GOOD"):
                     styles[i] = f"background-color: #dcfce7; color: #166534; font-weight: 700; text-align: center; {base_wrap}"
                 elif s_val in ("PARTIAL", "IN PROGRESS"):
-                    styles[i] = f"background-color: #e0f2fe; color: #075985; font-weight: 700; text-align: center; {base_wrap}"
+                    styles[i] = f"background-color: #fef3c7; color: #92400e; font-weight: 700; text-align: center; {base_wrap}"
                 else:
                     styles[i] = base_wrap
             elif "shortage" in c_low and is_meaningful_shortage(val):
@@ -1326,7 +1463,6 @@ def build_combined_master_items_df(parent_tab: str, df_master: pd.DataFrame, df_
     item_code_col = next((c for c in i_work.columns if "part_number" in c or "part_no" in c or "item_code" in c or ("item" in c and "code" in c)), None)
     item_name_col = next((c for c in i_work.columns if "item_name" in c or "shortage_item" in c or "motor_name" in c or ("item" in c and "name" in c) or "desc" in c), None)
     qty_col = next((c for c in i_work.columns if "qty" in c or "nos" in c), None)
-    uom_col = next((c for c in i_work.columns if "uom" in c or "unit" in c), None)
     rate_col = next((c for c in i_work.columns if "rate" in c or "price" in c), None)
     amt_col = next((c for c in i_work.columns if "total_amount" in c or "line_total" in c or "amount" in c or "total" in c), None)
     del_col = next((c for c in i_work.columns if "delivery" in c and "date" in c), None)
@@ -1731,7 +1867,7 @@ def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: d
         if status_col:
             st_upper = df[status_col].astype(str).str.strip().str.upper()
             open_cnt = int(st_upper.isin(["OPEN", "PARTIAL", "PENDING"]).sum())
-            closed_cnt = int(st_upper.isin(["CLOSE", "CLOSED", "COMPLETED", "APPROVED"]).sum())
+            closed_cnt = int(st_upper.isin(["CLOSE", "CLOSED", "COMPLETED", "APPROVED", "MET", "GOOD"]).sum())
 
     open_pct = round((open_cnt / total_rows) * 100, 1) if total_rows > 0 else 0.0
     closed_pct = round((closed_cnt / total_rows) * 100, 1) if total_rows > 0 else 0.0
@@ -1801,6 +1937,393 @@ def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: d
         """,
         unsafe_allow_html=True,
     )
+
+
+def render_live_item_detail_with_nav(df_view: pd.DataFrame, lookups: dict):
+    """AppSheet-style detail card with < (Prev) and > (Next) navigation for Live Dashboard items."""
+    if df_view.empty:
+        return
+
+    disp_df = prepare_display_dataframe(df_view.reset_index(drop=True), lookups, "Live_Tracking")
+    total_items = len(disp_df)
+    idx_key = "live_nav_idx"
+    if idx_key not in st.session_state:
+        st.session_state[idx_key] = 0
+    if st.session_state[idx_key] >= total_items:
+        st.session_state[idx_key] = 0
+    if st.session_state[idx_key] < 0:
+        st.session_state[idx_key] = 0
+
+    item_labels = []
+    for i, r in disp_df.iterrows():
+        c_name = normalize_text_display(r.get("Customer Name", r.get("Sale Order Number", f"Item {i + 1}")))
+        so_no = normalize_text_display(r.get("Sale Order Number", r.get("Motor Name", "")))
+        lbl = f"#{i + 1} • {c_name}" + (f" ({so_no})" if so_no and so_no != "-" else "")
+        item_labels.append(lbl)
+
+    st.markdown('<div class="screen-heading">Live Item Detail Inspector (&lt; Prev / Next &gt;)</div>', unsafe_allow_html=True)
+
+    n_prev, n_sel, n_next = st.columns([0.8, 4.4, 0.8])
+    if n_prev.button("< Prev", key="live_item_prev_btn", use_container_width=True):
+        st.session_state[idx_key] = (st.session_state[idx_key] - 1) % total_items
+        st.rerun()
+
+    chosen_lbl = n_sel.selectbox(
+        "Select Item to View Full Details",
+        options=item_labels,
+        index=st.session_state[idx_key],
+        key="live_item_selector_box",
+    )
+    chosen_i = item_labels.index(chosen_lbl) if chosen_lbl in item_labels else st.session_state[idx_key]
+    st.session_state[idx_key] = chosen_i
+
+    if n_next.button("Next >", key="live_item_next_btn", use_container_width=True):
+        st.session_state[idx_key] = (st.session_state[idx_key] + 1) % total_items
+        st.rerun()
+
+    cur_row = disp_df.iloc[chosen_i]
+    title_txt = normalize_text_display(cur_row.get("Customer Name", f"Item {chosen_i + 1}"))
+    sub_so = normalize_text_display(cur_row.get("Sale Order Number", ""))
+    st_val = normalize_text_display(cur_row.get("Overall Status", cur_row.get("Status", "ACTIVE")))
+    st_upper = st_val.upper()
+    if any(k in st_upper for k in ("CLOSE", "CLOSED", "COMPLETED", "APPROVED", "OK")):
+        badge_cls = "badge-good"
+    elif any(k in st_upper for k in ("OPEN", "PENDING", "SHORTAGE", "OVERDUE", "REJECTED")):
+        badge_cls = "badge-bad"
+    else:
+        badge_cls = "badge-warn"
+
+    boxes_html = []
+    for col_h, val in cur_row.items():
+        v_disp = normalize_text_display(val) or "-"
+        ch_low = str(col_h).lower()
+        box_cls = "detail-box"
+        if "shortage" in ch_low and is_meaningful_shortage(v_disp):
+            box_cls = "detail-box box-alert"
+        elif "status" in ch_low:
+            if any(k in v_disp.upper() for k in ("CLOSE", "CLOSED", "COMPLETED", "OK")):
+                box_cls = "detail-box box-ok"
+            elif any(k in v_disp.upper() for k in ("OPEN", "PENDING", "SHORTAGE", "OVERDUE")):
+                box_cls = "detail-box box-alert"
+        elif any(k in ch_low for k in ("customer", "sale order", "motor", "delivery")):
+            box_cls = "detail-box box-info"
+
+        boxes_html.append(
+            f'<div class="{box_cls}"><div class="detail-k">{escape(str(col_h))}</div><div class="detail-v">{escape(v_disp)}</div></div>'
+        )
+
+    header_right = f'Item {chosen_i + 1} of {total_items} &nbsp; <span class="{badge_cls}">{escape(st_val)}</span>'
+    st.markdown(
+        f"""
+        <div class="live-detail-card">
+            <div class="live-detail-header">
+                <div class="live-detail-title">{escape(title_txt)} {f"• {escape(sub_so)}" if sub_so and sub_so != "-" else ""}</div>
+                <div>{header_right}</div>
+            </div>
+            <div class="live-detail-grid">
+                {"".join(boxes_html)}
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_quality_objectives_view(df_qo: pd.DataFrame, lookups: dict):
+    """Colorful Quality Objectives view with expandable details only when clicked."""
+    render_colorful_screen_dashboard(df_qo, "Quality_Objectives_Master", lookups)
+    st.markdown('<div class="screen-heading">Quality Objectives (Click Details Only When Needed)</div>', unsafe_allow_html=True)
+
+    if df_qo.empty:
+        st.info("No Quality Objectives records found in Quality_Objectives_Master.")
+        return
+
+    disp_qo = prepare_display_dataframe(df_qo, lookups, "Quality_Objectives_Master")
+    q_filter = st.text_input("Search Objective / Department / Responsible Person", placeholder="Filter quality objectives...", key="qo_search_input")
+    if q_filter.strip():
+        ql = q_filter.strip().lower()
+        mask = pd.Series(False, index=disp_qo.index)
+        for c in disp_qo.columns:
+            mask = mask | disp_qo[c].astype(str).str.lower().str.contains(ql, na=False, regex=False)
+        disp_qo = disp_qo[mask]
+
+    if disp_qo.empty:
+        st.info("No matching quality objectives.")
+        return
+
+    for idx_q, (_, qr) in enumerate(disp_qo.iterrows()):
+        obj_title = (
+            normalize_text_display(qr.get("Objective Statement", qr.get("Objective", qr.get("Task Name", qr.get("Kpi Name", "")))))
+            or normalize_text_display(qr.iloc[1] if len(qr) > 1 else qr.iloc[0])
+            or f"Objective #{idx_q + 1}"
+        )
+        dept_txt = normalize_text_display(qr.get("Department", ""))
+        target_txt = normalize_text_display(qr.get("Target", qr.get("Target Value", qr.get("Target Uom", ""))))
+        resp_txt = normalize_text_display(qr.get("Responsible Person", qr.get("Owner", "")))
+        ytd_txt = normalize_text_display(qr.get("Ytd", qr.get("Ytd View", qr.get("Actual", ""))))
+        st_txt = normalize_text_display(qr.get("Status", ""))
+
+        st_up = st_txt.upper()
+        if any(k in st_up for k in ("NOT MET", "BAD", "OVERDUE", "FAIL", "RED", "OPEN")):
+            card_cls = "qo-card qo-bad"
+            badge_html = f'<span class="badge-bad">{escape(st_txt or "BAD / NOT MET")}</span>'
+        elif any(k in st_up for k in ("MET", "GOOD", "OK", "ACHIEVED", "ON TRACK", "CLOSED", "GREEN")):
+            card_cls = "qo-card qo-good"
+            badge_html = f'<span class="badge-good">{escape(st_txt or "GOOD / MET")}</span>'
+        else:
+            card_cls = "qo-card"
+            badge_html = f'<span class="badge-warn">{escape(st_txt or "MONITOR")}</span>' if st_txt else ""
+
+        exp_key = f"qo_exp_open_{idx_q}"
+        if exp_key not in st.session_state:
+            st.session_state[exp_key] = False
+
+        c_main, c_btn = st.columns([4.6, 1.4])
+        meta_bits = []
+        if dept_txt and dept_txt != "-":
+            meta_bits.append(f"Dept: <b>{escape(dept_txt)}</b>")
+        if target_txt and target_txt != "-":
+            meta_bits.append(f"Target: <b>{escape(target_txt)}</b>")
+        if ytd_txt and ytd_txt != "-":
+            meta_bits.append(f"YTD: <b>{escape(ytd_txt)}</b>")
+        if resp_txt and resp_txt != "-":
+            meta_bits.append(f"Owner: <b>{escape(resp_txt)}</b>")
+
+        c_main.markdown(
+            f"""
+            <div class="{card_cls}">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <div style="font-size:0.90rem; font-weight:800; color:#0f172a;">{escape(obj_title)}</div>
+                    <div>{badge_html}</div>
+                </div>
+                <div style="font-size:0.74rem; color:#334155; margin-top:4px;">{" &nbsp;•&nbsp; ".join(meta_bits)}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        btn_txt = "Hide Details" if st.session_state[exp_key] else "Show Details"
+        c_btn.markdown("<div style='padding-top:12px;'></div>", unsafe_allow_html=True)
+        if c_btn.button(btn_txt, key=f"qo_toggle_btn_{idx_q}", use_container_width=True):
+            st.session_state[exp_key] = not st.session_state[exp_key]
+            st.rerun()
+
+        if st.session_state[exp_key]:
+            with st.container(border=True):
+                detail_items = [(k, normalize_text_display(v) or "-") for k, v in qr.items()]
+                d_cols = st.columns(3)
+                for d_i, (dk, dv) in enumerate(detail_items):
+                    d_cols[d_i % 3].markdown(f"**{escape(str(dk))}:** {escape(str(dv))}")
+
+
+def _collect_employee_related_items(emp_name: str, emp_code: str):
+    """Collect matching records across HR, Production, Maintenance, and Quality sheets for an employee."""
+    keys = {normalize_text_key(k) for k in (emp_name, emp_code) if normalize_text_key(k) and normalize_text_key(k) != "-"}
+    related_sheets = [
+        ("Production_Plan", "Production Plans"),
+        ("Leave_Requests", "Leave Requests"),
+        ("Employee_Tasks", "Tasks / Overdue"),
+        ("Kaizen_Master", "Kaizen Masters"),
+        ("Kaizen_Approval", "Kaizen Approvals"),
+        ("Projects_Master", "Projects"),
+        ("Project_Time_Plan", "Project Time Plans"),
+        ("Breakdown Register", "Breakdown Registers"),
+        ("CAPA_Log", "CAPA Logs"),
+    ]
+    results = []
+    if not keys:
+        return results
+
+    for tab_n, sec_title in related_sheets:
+        df_sub = load_local_df(tab_n, auto_pull_if_missing=False)
+        if df_sub.empty:
+            continue
+        mask = pd.Series(False, index=df_sub.index)
+        for col in df_sub.columns:
+            col_vals = df_sub[col].astype(str).apply(normalize_text_key)
+            for kv in keys:
+                if len(kv) >= 2:
+                    mask = mask | col_vals.str.contains(re.escape(kv), na=False, regex=True)
+        matched = df_sub[mask]
+        if not matched.empty:
+            results.append((sec_title, matched))
+    return results
+
+
+def render_performance_card_view(lookups: dict):
+    """Employee-wise AppSheet-style Performance Card with Good/Bad colorful indicators and full drill-down."""
+    df_emp = load_local_df("Employee_Master")
+    st.markdown('<div class="screen-heading">Employee Performance Card (Employee-Wise)</div>', unsafe_allow_html=True)
+
+    if df_emp.empty:
+        st.info("Employee_Master data is not available. Click Refresh to sync Employee_Master.")
+        return
+
+    code_col = next((c for c in df_emp.columns if any(k in c for k in ("emp_id", "emp_code", "employee_id", "employee_code", "code"))), None)
+    name_col = next((c for c in df_emp.columns if any(k in c for k in ("emp_name", "employee_name", "name"))), None) or (
+        df_emp.columns[1] if len(df_emp.columns) > 1 else df_emp.columns[0]
+    )
+    dept_col = next((c for c in df_emp.columns if any(k in c for k in ("dept", "department", "designation", "role", "unit"))), None)
+    status_col = next((c for c in df_emp.columns if any(k in c for k in ("performance", "rating", "status", "grade", "remarks"))), None)
+
+    emp_entries = []
+    for idx_e, er in df_emp.iterrows():
+        e_code = normalize_text_display(er.get(code_col, "")) if code_col else ""
+        e_name = normalize_text_display(er.get(name_col, ""))
+        if not e_name and not e_code:
+            continue
+        title_str = f"{e_code} - {e_name}" if (e_code and e_name and e_code.lower() not in e_name.lower()) else (e_name or e_code)
+        emp_entries.append(
+            {
+                "idx": idx_e,
+                "label": title_str,
+                "code": e_code or "-",
+                "name": e_name or title_str,
+                "dept": normalize_text_display(er.get(dept_col, "-")) if dept_col else "-",
+                "status_raw": normalize_text_display(er.get(status_col, "")) if status_col else "",
+                "row": er,
+            }
+        )
+
+    if not emp_entries:
+        st.info("No employee records found.")
+        return
+
+    good_cnt = 0
+    bad_cnt = 0
+    for item in emp_entries:
+        st_up = item["status_raw"].upper()
+        if any(k in st_up for k in ("BAD", "POOR", "LOW", "OVERDUE", "PENDING", "REJECT", "WARN", "DEFICIENT")):
+            item["perf_flag"] = "BAD"
+            bad_cnt += 1
+        else:
+            item["perf_flag"] = "GOOD"
+            good_cnt += 1
+
+    st.markdown(
+        f"""
+        <div class="kpi-grid">
+            <div class="kpi-card kpi-blue">
+                <div class="kpi-label">Total Employees</div>
+                <div class="kpi-val">{len(emp_entries):,}</div>
+                <div class="kpi-detail">Employee-Wise Performance Cards</div>
+            </div>
+            <div class="kpi-card kpi-emerald">
+                <div class="kpi-label">Good / Active</div>
+                <div class="kpi-val">{good_cnt:,}</div>
+                <div class="kpi-detail">On-Track / Good Standing</div>
+            </div>
+            <div class="kpi-card kpi-crimson">
+                <div class="kpi-label">Needs Attention / Bad</div>
+                <div class="kpi-val">{bad_cnt:,}</div>
+                <div class="kpi-detail">Action / Review Required</div>
+            </div>
+            <div class="kpi-card kpi-purple">
+                <div class="kpi-label">View Mode</div>
+                <div class="kpi-val">Card + Detail</div>
+                <div class="kpi-detail">Select Any Employee Below</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    f_col1, f_col2, f_col3 = st.columns([2.2, 1.4, 2.4])
+    emp_search = f_col1.text_input("Search Employee Name or ID", placeholder="Type employee name or EMP-001...", key="perf_emp_search")
+    perf_filter = f_col2.selectbox("Rating Filter", ["ALL", "GOOD", "BAD"], key="perf_rating_filter")
+
+    filtered_emps = []
+    for item in emp_entries:
+        if perf_filter != "ALL" and item["perf_flag"] != perf_filter:
+            continue
+        if emp_search.strip():
+            ql = emp_search.strip().lower()
+            if ql not in item["label"].lower() and ql not in item["dept"].lower():
+                continue
+        filtered_emps.append(item)
+
+    if not filtered_emps:
+        st.warning("No employees match your filter.")
+        return
+
+    label_list = [x["label"] for x in filtered_emps]
+    if "perf_selected_emp" not in st.session_state or st.session_state["perf_selected_emp"] not in label_list:
+        st.session_state["perf_selected_emp"] = label_list[0]
+
+    picked_emp_label = f_col3.selectbox(
+        "Open Employee Full Performance Card",
+        options=label_list,
+        index=label_list.index(st.session_state["perf_selected_emp"]),
+        key="perf_emp_selectbox",
+    )
+    st.session_state["perf_selected_emp"] = picked_emp_label
+
+    selected_emp = next((x for x in filtered_emps if x["label"] == picked_emp_label), filtered_emps[0])
+
+    # Selected Employee Full Details Card
+    st.markdown('<div class="screen-heading">Selected Employee Full Details</div>', unsafe_allow_html=True)
+    is_good = selected_emp["perf_flag"] == "GOOD"
+    badge_html = '<span class="badge-good">GOOD</span>' if is_good else '<span class="badge-bad">BAD / ATTENTION</span>'
+
+    disp_emp_row = prepare_display_dataframe(pd.DataFrame([selected_emp["row"].drop(labels=["id", "synced_at"], errors="ignore")]), lookups, "Employee_Master").iloc[0]
+    detail_boxes = []
+    for k, v in disp_emp_row.items():
+        vd = normalize_text_display(v) or "-"
+        b_cls = "detail-box box-ok" if is_good and "status" in str(k).lower() else ("detail-box box-alert" if not is_good and "status" in str(k).lower() else "detail-box box-info")
+        detail_boxes.append(f'<div class="{b_cls}"><div class="detail-k">{escape(str(k))}</div><div class="detail-v">{escape(vd)}</div></div>')
+
+    st.markdown(
+        f"""
+        <div class="live-detail-card">
+            <div class="live-detail-header">
+                <div class="live-detail-title">{escape(selected_emp["label"])} • {escape(selected_emp["dept"])}</div>
+                <div>{badge_html}</div>
+            </div>
+            <div class="live-detail-grid">
+                {"".join(detail_boxes)}
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Related Records (AppSheet-style child sections)
+    related_groups = _collect_employee_related_items(selected_emp["name"], selected_emp["code"])
+    if related_groups:
+        st.markdown('<div class="screen-heading">Related Activity &amp; Records</div>', unsafe_allow_html=True)
+        for sec_title, sub_df in related_groups:
+            with st.expander(f"{sec_title} ({len(sub_df)} records)", expanded=False):
+                st.dataframe(
+                    style_erp_dataframe(prepare_display_dataframe(sub_df, lookups, sec_title)),
+                    use_container_width=True,
+                    hide_index=True,
+                    height=220,
+                )
+
+    # Employee List Cards (AppSheet Card View)
+    st.markdown('<div class="screen-heading">All Employees Card List (Click View to Inspect)</div>', unsafe_allow_html=True)
+    for item in filtered_emps:
+        c_left, c_right = st.columns([4.8, 1.2])
+        card_class = "perf-row-card good-card" if item["perf_flag"] == "GOOD" else "perf-row-card bad-card"
+        b_html = '<span class="badge-good">GOOD</span>' if item["perf_flag"] == "GOOD" else '<span class="badge-bad">BAD</span>'
+        c_left.markdown(
+            f"""
+            <div class="{card_class}">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                    <div>
+                        <span style="font-weight:800; font-size:0.88rem; color:#0f172a;">{escape(item["label"])}</span>
+                        <span style="font-size:0.74rem; color:#475569; margin-left:8px;">{escape(item["dept"])}</span>
+                    </div>
+                    <div>{b_html}</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        c_right.markdown("<div style='padding-top:8px;'></div>", unsafe_allow_html=True)
+        if c_right.button("Open Card", key=f"open_emp_card_{item['idx']}", use_container_width=True):
+            st.session_state["perf_selected_emp"] = item["label"]
+            st.rerun()
 
 
 def render_master_detail_add_section(parent_tab: str, child_tab: str, link_keys: list, lookups: dict, mode_tag: str = "md"):
@@ -2252,6 +2775,20 @@ if selected_page == "__DASHBOARD__":
             else:
                 st.info("No shortage items found for the current filter.")
 
+        clean_live = df_live[[c for c in df_live.columns if c != "synced_at"]].copy()
+        if cust_col and selected_cust != "ALL CUSTOMERS":
+            target_key = normalize_text_key(selected_cust)
+            clean_live = clean_live[clean_live[cust_col].apply(normalize_text_key) == target_key]
+        if search_txt.strip():
+            ql = search_txt.strip().lower()
+            mask = pd.Series(False, index=clean_live.index)
+            for col in clean_live.columns:
+                mask = mask | clean_live[col].astype(str).str.lower().str.contains(ql, na=False, regex=False)
+            clean_live = clean_live[mask]
+
+        # Item Detail Card with < / > navigation
+        render_live_item_detail_with_nav(clean_live, lookups)
+
         if cust_col:
             st.markdown('<div class="screen-heading">Overall Customer-Wise Order Summary</div>', unsafe_allow_html=True)
             work_live = df_live.copy()
@@ -2290,19 +2827,7 @@ if selected_page == "__DASHBOARD__":
             else "Live Sale Order & Shortage Summary (All Customers)"
         )
         st.markdown(f'<div class="screen-heading">{view_title}</div>', unsafe_allow_html=True)
-
-        clean_live = df_live[[c for c in df_live.columns if c != "synced_at"]].copy()
-        if cust_col and selected_cust != "ALL CUSTOMERS":
-            target_key = normalize_text_key(selected_cust)
-            clean_live = clean_live[clean_live[cust_col].apply(normalize_text_key) == target_key]
-        if search_txt.strip():
-            ql = search_txt.strip().lower()
-            mask = pd.Series(False, index=clean_live.index)
-            for col in clean_live.columns:
-                mask = mask | clean_live[col].astype(str).str.lower().str.contains(ql, na=False, regex=False)
-            clean_live = clean_live[mask]
-
-        st.dataframe(style_erp_dataframe(prepare_display_dataframe(clean_live, lookups, "Live_Tracking")), use_container_width=True, hide_index=True, height=380)
+        st.dataframe(style_erp_dataframe(prepare_display_dataframe(clean_live, lookups, "Live_Tracking")), use_container_width=True, hide_index=True, height=340)
 
 elif selected_page == "__SO_360__":
     df_live = apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups)
@@ -2319,11 +2844,19 @@ elif selected_page == "__SO_360__":
                 f"Customer Delivery Date: {normalize_display_date(sub_live.iloc[0].get('cust_delivery_date', '-'))} | "
                 f"Line Items: {len(sub_live)}"
             )
+            render_live_item_detail_with_nav(sub_live, lookups)
             st.dataframe(
                 style_erp_dataframe(prepare_display_dataframe(sub_live, lookups, "Live_Tracking")),
                 use_container_width=True,
                 hide_index=True,
             )
+
+elif selected_page == "__PERFORMANCE_CARD__":
+    render_performance_card_view(lookups)
+
+elif selected_page == "Quality_Objectives_Master":
+    df_qo = load_local_df("Quality_Objectives_Master")
+    render_quality_objectives_view(df_qo, lookups)
 
 else:
     now = time.time()
