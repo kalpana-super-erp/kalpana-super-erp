@@ -38,6 +38,7 @@ DEPARTMENTS = {
         "LIST OF MACHINERIES",
         "Employee_Master",
         "Quality_Objectives_Master",
+        "Quality_Objectives_History",
     ],
     "Design": [
         "BOM_Header",
@@ -133,6 +134,14 @@ MASTER_TABS_PRELOAD = [
 
 PROFESSIONAL_COLUMN_MAP = {
     "id": "Sl.No",
+    "record_id": "Record ID",
+    "year": "Year",
+    "department": "Department",
+    "task_name": "Task Name",
+    "target_plan": "Target Plan",
+    "target_plan_display": "Target Plan Display",
+    "responsible_person": "Responsible Person",
+    "ytd_avg": "YTD Avg",
     "so_master_id": "SO Master ID",
     "so_number": "Sale Order Number",
     "so_no": "Sale Order Number",
@@ -305,7 +314,7 @@ st.markdown(
         position: absolute;
         top: 100%;
         left: 0;
-        min-width: 225px;
+        min-width: 235px;
         max-height: 360px;
         overflow-y: auto;
         background: #ffffff;
@@ -516,15 +525,13 @@ st.markdown(
     .sw-id { background: #e0f2fe; }
     .sw-code { background: #dcfce7; }
     .sw-shortage { background: #fee2e2; }
-    .sw-open { background: #fef3c7; }
-    .sw-closed { background: #d1fae5; }
 
     .ov-panel {
         background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
         border: 1px solid #cbd5e1;
         border-radius: 9px;
         padding: 10px 12px;
-        margin-bottom: 8px;
+        margin-bottom: 10px;
         box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
     }
     .ov-panel-head {
@@ -542,77 +549,168 @@ st.markdown(
         font-weight: 900;
         color: #0f172a;
     }
-    .cal-table {
+
+    .appsheet-obj-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 4px;
+        background: #ffffff;
+    }
+    .appsheet-obj-table th {
+        background: linear-gradient(180deg, #0f172a 0%, #1e3a8a 100%);
+        color: #ffffff;
+        font-size: 0.70rem;
+        font-weight: 800;
+        padding: 6px 6px;
+        border: 1px solid #cbd5e1;
+        text-align: left;
+    }
+    .appsheet-obj-table td {
+        border: 1px solid #cbd5e1;
+        padding: 5px 6px;
+        font-size: 0.71rem;
+        font-weight: 600;
+        color: #0f172a;
+        vertical-align: middle;
+    }
+    .obj-dept-banner td {
+        background: linear-gradient(90deg, #e0f2fe 0%, #eff6ff 100%) !important;
+        color: #0c4a6e !important;
+        font-weight: 900 !important;
+        font-size: 0.74rem !important;
+        padding: 6px 8px !important;
+    }
+    .obj-task-cell {
+        background: #f8fafc;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+    }
+    .obj-target-cell {
+        background: #fefce8;
+        color: #78350f !important;
+        font-weight: 700 !important;
+    }
+    .obj-num-cell {
+        text-align: center !important;
+        background: #f1f5f9;
+        color: #1e293b !important;
+        font-weight: 700 !important;
+    }
+    .obj-num-active {
+        text-align: center !important;
+        background: #dbeafe !important;
+        color: #1e3a8a !important;
+        font-weight: 800 !important;
+    }
+    .obj-ytd-cell {
+        text-align: center !important;
+        background: #f3e8ff !important;
+        color: #6b21a8 !important;
+        font-weight: 800 !important;
+    }
+    .obj-st-bad {
+        text-align: center !important;
+        background: #fee2e2 !important;
+        color: #991b1b !important;
+        font-weight: 800 !important;
+    }
+    .obj-st-good {
+        text-align: center !important;
+        background: #dcfce7 !important;
+        color: #166534 !important;
+        font-weight: 800 !important;
+    }
+    .obj-st-warn {
+        text-align: center !important;
+        background: #fef3c7 !important;
+        color: #92400e !important;
+        font-weight: 800 !important;
+    }
+
+    .cal-grid-table {
         width: 100%;
         border-collapse: collapse;
         table-layout: fixed;
         background: #ffffff;
     }
-    .cal-table th {
+    .cal-grid-table th {
         background: linear-gradient(180deg, #1e3a8a 0%, #0284c7 100%);
         color: #ffffff;
         font-size: 0.72rem;
         font-weight: 800;
         padding: 6px 4px;
-        border: 1px solid #cbd5e1;
         text-align: center;
-    }
-    .cal-table td {
         border: 1px solid #cbd5e1;
+    }
+    .cal-day-cell {
+        border: 1px solid #cbd5e1;
+        height: 86px;
         vertical-align: top;
-        height: 82px;
         padding: 3px 4px;
         background: #ffffff;
     }
-    .cal-table td.cal-other-month {
+    .cal-day-cell.cal-muted {
         background: #f8fafc;
         color: #94a3b8;
     }
-    .cal-table td.cal-today {
+    .cal-day-cell.cal-today {
         background: #fefce8;
-        outline: 2px solid #f59e0b;
+        border: 2px solid #eab308;
     }
     .cal-day-num {
-        font-size: 0.70rem;
+        font-size: 0.72rem;
         font-weight: 800;
-        color: #334155;
+        color: #1e293b;
         text-align: right;
         margin-bottom: 2px;
     }
+    .cal-muted .cal-day-num {
+        color: #94a3b8;
+    }
     .cal-pill {
-        display: block;
-        font-size: 0.64rem;
+        font-size: 0.62rem;
         font-weight: 700;
-        color: #ffffff;
-        border-radius: 4px;
         padding: 2px 4px;
+        border-radius: 3px;
         margin-bottom: 2px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        line-height: 1.2;
+        line-height: 1.25;
     }
     .cal-pill.pill-upcoming {
-        background: linear-gradient(90deg, #0284c7 0%, #2563eb 100%);
+        background: #2563eb;
+        color: #ffffff;
     }
     .cal-pill.pill-crossed {
-        background: linear-gradient(90deg, #dc2626 0%, #e11d48 100%);
+        background: #dc2626;
+        color: #ffffff;
     }
     .cal-pill.pill-completed {
-        background: linear-gradient(90deg, #059669 0%, #10b981 100%);
+        background: #059669;
+        color: #ffffff;
     }
-    .compact-stat-line {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 5px 8px;
-        margin-bottom: 5px;
-        border-radius: 6px;
-        font-size: 0.74rem;
+    .cal-more-txt {
+        font-size: 0.62rem;
         font-weight: 700;
-        border: 1px solid #e2e8f0;
-        background: #ffffff;
+        color: #475569;
     }
+    .cal-legend-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+        align-items: center;
+    }
+    .cal-leg-pill {
+        padding: 3px 10px;
+        border-radius: 6px;
+        font-size: 0.70rem;
+        font-weight: 800;
+    }
+    .cal-leg-blue { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+    .cal-leg-red { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .cal-leg-green { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
 
     .live-detail-card {
         background: linear-gradient(135deg, #ffffff 0%, #eff6ff 55%, #fefce8 100%);
@@ -719,7 +817,7 @@ st.markdown(
         border: 1px solid #86efac;
         padding: 2px 9px;
         border-radius: 999px;
-        font-size: 0.72rem;
+        font-size: 0.70rem;
         font-weight: 800;
         display: inline-block;
     }
@@ -729,7 +827,7 @@ st.markdown(
         border: 1px solid #fca5a5;
         padding: 2px 9px;
         border-radius: 999px;
-        font-size: 0.72rem;
+        font-size: 0.70rem;
         font-weight: 800;
         display: inline-block;
     }
@@ -739,7 +837,7 @@ st.markdown(
         border: 1px solid #fcd34d;
         padding: 2px 9px;
         border-radius: 999px;
-        font-size: 0.72rem;
+        font-size: 0.70rem;
         font-weight: 800;
         display: inline-block;
     }
@@ -749,7 +847,7 @@ st.markdown(
         border: 1px solid #93c5fd;
         padding: 2px 9px;
         border-radius: 999px;
-        font-size: 0.72rem;
+        font-size: 0.70rem;
         font-weight: 800;
         display: inline-block;
     }
@@ -759,9 +857,9 @@ st.markdown(
         border: 1px solid #cbd5e1;
         border-left: 6px solid #0284c7;
         border-radius: 8px;
-        padding: 10px 12px;
-        margin-bottom: 8px;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.07);
+        padding: 8px 10px;
+        margin-bottom: 6px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
     }
     .qo-card.qo-good {
         border-left-color: #059669;
@@ -819,7 +917,6 @@ st.markdown(
         }
         .kpi-grid, .cat-3-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
         .live-detail-grid { grid-template-columns: 1fr; gap: 6px; }
-        .cal-table td { height: 64px; }
         .kpi-val { font-size: 1.05rem; }
         button[kind="primary"], button[kind="secondary"], .stDownloadButton > button {
             min-height: 38px !important;
@@ -864,7 +961,7 @@ def format_professional_header(col_name: str, tab_name: str = "") -> str:
     if clean in PROFESSIONAL_COLUMN_MAP:
         return PROFESSIONAL_COLUMN_MAP[clean]
     words = [w for w in clean.split("_") if w]
-    acronyms = {"so", "po", "grn", "wo", "bom", "ecr", "capa", "mom", "dc", "id", "uom", "qty", "no", "hr", "qa", "gst", "pan"}
+    acronyms = {"so", "po", "grn", "wo", "bom", "ecr", "capa", "mom", "dc", "id", "uom", "qty", "no", "hr", "qa", "gst", "pan", "ytd"}
     formatted = [w.upper() if w in acronyms else w.capitalize() for w in words]
     return " ".join(formatted) if formatted else raw
 
@@ -1269,21 +1366,21 @@ def dataframe_to_xlsx_bytes(df: pd.DataFrame, sheet_name: str = "Shortage_Items"
 
     wb_rels_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/relationships">'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
         '</Relationships>'
     )
 
     root_rels_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/relationships">'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
         '</Relationships>'
     )
 
     content_types_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/types">'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
         '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
@@ -1303,17 +1400,15 @@ def dataframe_to_xlsx_bytes(df: pd.DataFrame, sheet_name: str = "Shortage_Items"
 
 def render_color_legend():
     st.markdown(
-        """
-        <div class="color-legend">
-            <span class="legend-title">Colour Code Meaning:</span>
-            <span class="legend-item"><span class="legend-swatch sw-crossed"></span>Date Crossed (Overdue)</span>
-            <span class="legend-item"><span class="legend-swatch sw-7days"></span>Within 7 Days (Urgent)</span>
-            <span class="legend-item"><span class="legend-swatch sw-upcoming"></span>Upcoming (&gt; 7 Days)</span>
-            <span class="legend-item"><span class="legend-swatch sw-id"></span>Sl.No / Serial ID</span>
-            <span class="legend-item"><span class="legend-swatch sw-code"></span>Sale Order / Part Code</span>
-            <span class="legend-item"><span class="legend-swatch sw-shortage"></span>Shortage Alert</span>
-        </div>
-        """,
+        '<div class="color-legend">'
+        '<span class="legend-title">Colour Code Meaning:</span>'
+        '<span class="legend-item"><span class="legend-swatch sw-crossed"></span>Date Crossed (Overdue)</span>'
+        '<span class="legend-item"><span class="legend-swatch sw-7days"></span>Within 7 Days (Urgent)</span>'
+        '<span class="legend-item"><span class="legend-swatch sw-upcoming"></span>Upcoming (&gt; 7 Days)</span>'
+        '<span class="legend-item"><span class="legend-swatch sw-id"></span>Sl.No / Serial ID</span>'
+        '<span class="legend-item"><span class="legend-swatch sw-code"></span>Sale Order / Part Code</span>'
+        '<span class="legend-item"><span class="legend-swatch sw-shortage"></span>Shortage Alert</span>'
+        '</div>',
         unsafe_allow_html=True,
     )
 
@@ -1369,12 +1464,6 @@ def try_parse_date(val: str):
 
 
 def classify_delivery_3_categories(raw_date_val, today_dt: date = None):
-    """Returns (category_code, label_with_color, days_diff):
-    - 'CROSSED': < today
-    - 'WITHIN_7_DAYS': 0 <= days_diff <= 7
-    - 'UPCOMING': > 7 days
-    - 'NO_DATE': unparseable/missing date
-    """
     ref_today = today_dt or date.today()
     s = normalize_text_display(raw_date_val)
     if not s or s == "-":
@@ -1424,6 +1513,39 @@ def parse_float(val) -> float:
         return 0.0
 
 
+def _parse_numeric_metric(val) -> float:
+    s = normalize_text_display(val)
+    if not s or s == "-":
+        return None
+    s_clean = s.replace("%", "").replace(",", "").strip()
+    m = re.search(r"-?\d+(?:\.\d+)?", s_clean)
+    if not m:
+        return None
+    try:
+        return float(m.group(0))
+    except ValueError:
+        return None
+
+
+def _recompute_ytd_from_months(row_dict: dict, headers_list: list) -> str:
+    month_keys = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+    nums = []
+    has_pct = False
+    for h in headers_list:
+        hl = str(h or "").strip().lower()
+        if any(mk in hl for mk in month_keys):
+            raw_v = str(row_dict.get(h, "") or "")
+            if "%" in raw_v:
+                has_pct = True
+            nv = _parse_numeric_metric(raw_v)
+            if nv is not None and nv != 0.0:
+                nums.append(nv)
+    if not nums:
+        return normalize_text_display(row_dict.get("YTD_Avg") or row_dict.get("YTD") or "")
+    avg_val = sum(nums) / len(nums)
+    return f"{avg_val:.1f}%" if has_pct else f"{avg_val:,.1f}"
+
+
 def style_erp_dataframe(df: pd.DataFrame):
     if df.empty:
         return df
@@ -1471,7 +1593,7 @@ def style_erp_dataframe(df: pd.DataFrame):
                     styles[i] = f"background-color: #eff6ff; color: #1d4ed8; font-weight: 800; {base_wrap}"
                 else:
                     styles[i] = base_wrap
-            elif i == 0 or c_low in ("id", "sl.no", "total_lines", "total line items", "total_orders", "total sale orders", "shortage_qty_nos", "shortage qty (nos)", "shortage qty"):
+            elif i == 0 or c_low in ("id", "sl.no", "record id", "total_lines", "total line items", "total_orders", "total sale orders", "shortage_qty_nos", "shortage qty (nos)", "shortage qty"):
                 styles[i] = f"background-color: #e0f2fe; color: #0c4a6e; font-weight: 700; text-align: center; {base_wrap}"
             elif "customer" in c_low and "name" in c_low:
                 if row_cat == "CROSSED":
@@ -1480,14 +1602,14 @@ def style_erp_dataframe(df: pd.DataFrame):
                     styles[i] = f"background-color: #fefce8; color: #78350f; font-weight: 700; {base_wrap}"
                 else:
                     styles[i] = f"background-color: #f8fafc; color: #0f172a; font-weight: 700; {base_wrap}"
-            elif "code" in c_low or "number" in c_low or c_low in ("no", "revision no"):
+            elif "code" in c_low or "number" in c_low or c_low in ("no", "revision no", "department"):
                 styles[i] = f"background-color: #ecfdf5; color: #047857; font-weight: 700; {base_wrap}"
             elif "status" in c_low:
-                if s_val in ("OPEN", "PENDING", "SHORTAGE", "REJECTED", "BREAKDOWN", "NOT MET", "BAD", "OVERDUE"):
+                if any(k in s_val for k in ("NOT ACHIEVED", "NOT MET", "OPEN", "PENDING", "SHORTAGE", "REJECTED", "BREAKDOWN", "BAD", "OVERDUE")):
                     styles[i] = f"background-color: #fee2e2; color: #991b1b; font-weight: 700; text-align: center; {base_wrap}"
-                elif s_val in ("CLOSE", "CLOSED", "COMPLETED", "APPROVED", "OK", "MET", "GOOD"):
+                elif any(k in s_val for k in ("ACHIEVED", "MET", "CLOSE", "CLOSED", "COMPLETED", "APPROVED", "OK", "GOOD")):
                     styles[i] = f"background-color: #dcfce7; color: #166534; font-weight: 700; text-align: center; {base_wrap}"
-                elif s_val in ("PARTIAL", "IN PROGRESS"):
+                elif any(k in s_val for k in ("PARTIAL", "IN PROGRESS")):
                     styles[i] = f"background-color: #fef3c7; color: #92400e; font-weight: 700; text-align: center; {base_wrap}"
                 else:
                     styles[i] = base_wrap
@@ -1997,7 +2119,7 @@ def smart_field_options(header_label: str, lookups: dict):
     if ("supplier" in hl or "vendor" in hl) and ("name" in hl or hl in ("supplier", "vendor", "vendor_name")):
         return lookups["suppliers"]
     if "status" in hl:
-        return ["OPEN", "PARTIAL", "CLOSED", "PENDING", "APPROVED", "REJECTED", "COMPLETED"]
+        return ["OPEN", "PARTIAL", "CLOSED", "PENDING", "APPROVED", "REJECTED", "COMPLETED", "Achieved", "Not Achieved"]
     if hl in ("uom", "unit", "req uom"):
         return ["NOS", "Nos", "Kg", "Mtr", "Set", "Ltr", "Pair", "Box"]
     return None
@@ -2121,8 +2243,8 @@ def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: d
         status_col = "overall_status" if "overall_status" in df.columns else next((c for c in df.columns if "status" in c), None)
         if status_col:
             st_upper = df[status_col].astype(str).str.strip().str.upper()
-            open_cnt = int(st_upper.isin(["OPEN", "PARTIAL", "PENDING"]).sum())
-            closed_cnt = int(st_upper.isin(["CLOSE", "CLOSED", "COMPLETED", "APPROVED", "MET", "GOOD"]).sum())
+            open_cnt = int(st_upper.isin(["OPEN", "PARTIAL", "PENDING", "NOT ACHIEVED", "NOT MET"]).sum())
+            closed_cnt = int(st_upper.isin(["CLOSE", "CLOSED", "COMPLETED", "APPROVED", "ACHIEVED", "MET", "GOOD"]).sum())
 
     open_pct = round((open_cnt / total_rows) * 100, 1) if total_rows > 0 else 0.0
     closed_pct = round((closed_cnt / total_rows) * 100, 1) if total_rows > 0 else 0.0
@@ -2155,33 +2277,15 @@ def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: d
     date_cross_pct = round((date_cross_cnt / total_rows) * 100, 1) if total_rows > 0 else 0.0
     sync_time = time.strftime("%I:%M:%S %p")
     third_label = "Date Cross Sale Order" if page_key == "SO_Master" else "Date Cross Records"
-    fourth_label = "Closed Sale Order" if page_key == "SO_Master" else "Closed / Completed"
+    fourth_label = "Closed Sale Order" if page_key == "SO_Master" else "Closed / Achieved"
 
     st.markdown(
-        f"""
-        <div class="kpi-grid">
-            <div class="kpi-card kpi-blue">
-                <div class="kpi-label">Total ({display_key})</div>
-                <div class="kpi-val">{total_rows:,}</div>
-                <div class="kpi-detail">All Records: {total_rows:,} (100%) • Live Sheet</div>
-            </div>
-            <div class="kpi-card kpi-emerald">
-                <div class="kpi-label">Open / Active</div>
-                <div class="kpi-val">{open_cnt:,} / {total_rows:,} ({open_pct}%)</div>
-                <div class="kpi-detail">Open: {open_cnt:,} of {total_rows:,} ({open_pct}%) • {sync_time}</div>
-            </div>
-            <div class="kpi-card kpi-crimson">
-                <div class="kpi-label">{third_label}</div>
-                <div class="kpi-val">{date_cross_cnt:,} / {total_rows:,} ({date_cross_pct}%)</div>
-                <div class="kpi-detail">Crossed: {date_cross_cnt:,} of {total_rows:,} ({date_cross_pct}%)</div>
-            </div>
-            <div class="kpi-card kpi-amber">
-                <div class="kpi-label">{fourth_label}</div>
-                <div class="kpi-val">{closed_cnt:,} / {total_rows:,} ({closed_pct}%)</div>
-                <div class="kpi-detail">Closed: {closed_cnt:,} of {total_rows:,} ({closed_pct}%)</div>
-            </div>
-        </div>
-        """,
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total ({escape(display_key)})</div><div class="kpi-val">{total_rows:,}</div><div class="kpi-detail">All Records: {total_rows:,} (100%) &bull; Live Sheet</div></div>'
+        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Open / Active</div><div class="kpi-val">{open_cnt:,} / {total_rows:,} ({open_pct}%)</div><div class="kpi-detail">Active: {open_cnt:,} of {total_rows:,} ({open_pct}%) &bull; {escape(sync_time)}</div></div>'
+        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">{escape(third_label)}</div><div class="kpi-val">{date_cross_cnt:,} / {total_rows:,} ({date_cross_pct}%)</div><div class="kpi-detail">Crossed: {date_cross_cnt:,} of {total_rows:,} ({date_cross_pct}%)</div></div>'
+        f'<div class="kpi-card kpi-amber"><div class="kpi-label">{escape(fourth_label)}</div><div class="kpi-val">{closed_cnt:,} / {total_rows:,} ({closed_pct}%)</div><div class="kpi-detail">Closed: {closed_cnt:,} of {total_rows:,} ({closed_pct}%)</div></div>'
+        f'</div>',
         unsafe_allow_html=True,
     )
 
@@ -2193,6 +2297,16 @@ def _classify_delivery_state(del_dt: date, status_str: str, today_dt: date) -> s
     if del_dt and del_dt < today_dt:
         return "crossed"
     return "upcoming"
+
+
+def _find_month_column(df: pd.DataFrame, month_num: int):
+    full_m = py_cal.month_name[month_num].lower()
+    short_m = py_cal.month_abbr[month_num].lower()
+    for c in df.columns:
+        cl = str(c).strip().lower()
+        if cl == full_m or cl == short_m or cl.startswith(short_m + "_") or cl.endswith("_" + short_m) or ("_" + short_m + "_") in cl:
+            return c
+    return None
 
 
 def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict):
@@ -2235,9 +2349,12 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
                 else:
                     completed_cnt += 1
 
-                rec = {
+                pill_lbl = f"{so_val} • {m_val}" if (so_val != "-" and m_val != "-") else (m_val if m_val != "-" else so_val)
+                rec_obj = {
                     "delivery_date_obj": parsed_d,
                     "delivery_date": parsed_d.strftime("%d/%m/%Y"),
+                    "year": parsed_d.year,
+                    "month": parsed_d.month,
                     "customer_name": c_val or "-",
                     "so_number": so_val or "-",
                     "motor_name": m_val or "-",
@@ -2245,193 +2362,324 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
                     "status": st_val or "OPEN",
                     "shortage_items": sh_val or "-",
                     "state": state_key,
+                    "pill_label": pill_lbl,
                 }
-                schedule_records.append(rec)
-                events_by_date.setdefault(parsed_d, []).append(rec)
+                schedule_records.append(rec_obj)
+                events_by_date.setdefault(parsed_d, []).append(rec_obj)
 
     st.markdown(
-        f"""
-        <div class="kpi-grid">
-            <div class="kpi-card kpi-blue">
-                <div class="kpi-label">Upcoming Delivery Plan</div>
-                <div class="kpi-val">{upcoming_cnt:,}</div>
-                <div class="kpi-detail">Blue Calendar • Scheduled / Future</div>
-            </div>
-            <div class="kpi-card kpi-crimson">
-                <div class="kpi-label">Date Crossed / Overdue</div>
-                <div class="kpi-val">{crossed_cnt:,}</div>
-                <div class="kpi-detail">Red Calendar • Past Due Action</div>
-            </div>
-            <div class="kpi-card kpi-emerald">
-                <div class="kpi-label">Completed / Dispatched</div>
-                <div class="kpi-val">{completed_cnt:,}</div>
-                <div class="kpi-detail">Green Calendar • Closed / Done</div>
-            </div>
-            <div class="kpi-card kpi-purple">
-                <div class="kpi-label">Total Scheduled Plans</div>
-                <div class="kpi-val">{len(schedule_records):,}</div>
-                <div class="kpi-detail">Motor Delivery Calendar View</div>
-            </div>
-        </div>
-        """,
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Upcoming Delivery Plan</div><div class="kpi-val">{upcoming_cnt:,}</div><div class="kpi-detail">Blue Calendar &bull; Scheduled / Future</div></div>'
+        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Date Crossed / Overdue</div><div class="kpi-val">{crossed_cnt:,}</div><div class="kpi-detail">Red Calendar &bull; Past Due Action</div></div>'
+        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Completed / Dispatched</div><div class="kpi-val">{completed_cnt:,}</div><div class="kpi-detail">Green Calendar &bull; Closed / Done</div></div>'
+        f'<div class="kpi-card kpi-purple"><div class="kpi-label">Total Scheduled Plans</div><div class="kpi-val">{len(schedule_records):,}</div><div class="kpi-detail">Calendar + AppSheet Objectives Table</div></div>'
+        f'</div>',
         unsafe_allow_html=True,
     )
+
+    df_qo_src = load_local_df("Quality_Objectives_History")
+    qo_source_name = "Quality_Objectives_History"
+    if df_qo_src.empty:
+        df_qo_src = load_local_df("Quality_Objectives_Master")
+        qo_source_name = "Quality_Objectives_Master"
 
     if "ov_cal_year" not in st.session_state:
         st.session_state["ov_cal_year"] = today_dt.year
     if "ov_cal_month" not in st.session_state:
         st.session_state["ov_cal_month"] = today_dt.month
 
-    cal_y = int(st.session_state["ov_cal_year"])
-    cal_m = int(st.session_state["ov_cal_month"])
-    month_name = f"{py_cal.month_name[cal_m]} {cal_y}"
-
-    left_col, right_col = st.columns([4.4, 7.6])
-
-    with right_col:
-        st.markdown('<div class="ov-panel">', unsafe_allow_html=True)
-        h1, h2, h3, h4, h5 = st.columns([3.0, 1.1, 0.7, 0.7, 1.5])
-        h1.markdown(f'<div class="ov-panel-title">{escape(month_name)} Delivery Motor Plan</div>', unsafe_allow_html=True)
-        if h2.button("Today", key="ov_cal_today_btn", use_container_width=True):
-            st.session_state["ov_cal_year"] = today_dt.year
-            st.session_state["ov_cal_month"] = today_dt.month
-            st.rerun()
-        if h3.button("<", key="ov_cal_prev_btn", use_container_width=True):
-            if cal_m == 1:
-                st.session_state["ov_cal_year"] = cal_y - 1
-                st.session_state["ov_cal_month"] = 12
-            else:
-                st.session_state["ov_cal_month"] = cal_m - 1
-            st.rerun()
-        if h4.button(">", key="ov_cal_next_btn", use_container_width=True):
-            if cal_m == 12:
-                st.session_state["ov_cal_year"] = cal_y + 1
-                st.session_state["ov_cal_month"] = 1
-            else:
-                st.session_state["ov_cal_month"] = cal_m + 1
-            st.rerun()
-        state_filter = h5.selectbox("State", ["ALL", "UPCOMING (BLUE)", "CROSSED (RED)", "COMPLETED (GREEN)"], key="ov_cal_state_filter", label_visibility="collapsed")
-
-        cal_obj = py_cal.Calendar(firstweekday=6)
-        month_weeks = cal_obj.monthdatescalendar(cal_y, cal_m)
-
-        rows_html = [
-            '<table class="cal-table"><thead><tr>'
-            '<th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th>'
-            '</tr></thead><tbody>'
-        ]
-        for wk in month_weeks:
-            rows_html.append("<tr>")
-            for d_cell in wk:
-                day_recs = events_by_date.get(d_cell, [])
-                if state_filter == "UPCOMING (BLUE)":
-                    day_recs = [x for x in day_recs if x["state"] == "upcoming"]
-                elif state_filter == "CROSSED (RED)":
-                    day_recs = [x for x in day_recs if x["state"] == "crossed"]
-                elif state_filter == "COMPLETED (GREEN)":
-                    day_recs = [x for x in day_recs if x["state"] == "completed"]
-
-                td_classes = []
-                if d_cell.month != cal_m:
-                    td_classes.append("cal-other-month")
-                if d_cell == today_dt:
-                    td_classes.append("cal-today")
-                cls_attr = f' class="{" ".join(td_classes)}"' if td_classes else ""
-
-                pills_html = []
-                for er in day_recs[:3]:
-                    p_cls = f'pill-{er["state"]}'
-                    pill_txt = f'{er["so_number"]} • {er["motor_name"]}' if er["so_number"] != "-" else er["motor_name"]
-                    pills_html.append(f'<span class="cal-pill {p_cls}" title="{escape(pill_txt)}">{escape(pill_txt)}</span>')
-                if len(day_recs) > 3:
-                    pills_html.append(f'<div style="font-size:0.62rem; font-weight:800; color:#334155;">+{len(day_recs) - 3} more</div>')
-
-                rows_html.append(f'<td{cls_attr}><div class="cal-day-num">{d_cell.day}</div>{"".join(pills_html)}</td>')
-            rows_html.append("</tr>")
-        rows_html.append("</tbody></table>")
-        st.markdown("".join(rows_html), unsafe_allow_html=True)
-
-        st.markdown(
-            """
-            <div style="margin-top:6px; display:flex; gap:10px; flex-wrap:wrap; font-size:0.72rem; font-weight:700;">
-                <span class="badge-good" style="background:#dbeafe; color:#0369a1; border-color:#7dd3fc;">Upcoming = Blue</span>
-                <span class="badge-bad">Crossed = Red</span>
-                <span class="badge-good">Completed = Green</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        st.markdown("</div>", unsafe_allow_html=True)
+    left_col, right_col = st.columns([5.2, 6.8])
 
     with left_col:
         st.markdown('<div class="ov-panel">', unsafe_allow_html=True)
-        st.markdown('<div class="ov-panel-title">Date Delivery Motor Plan Details</div>', unsafe_allow_html=True)
+        st.markdown('<div class="ov-panel-head"><div class="ov-panel-title">Quality Objectives (AppSheet Table View)</div><span class="badge-blue">Department-Wise</span></div>', unsafe_allow_html=True)
 
-        available_dates = sorted({r["delivery_date_obj"] for r in schedule_records})
-        if available_dates:
-            date_strs = [d.strftime("%d/%m/%Y") for d in available_dates]
-            default_d_str = today_dt.strftime("%d/%m/%Y") if today_dt.strftime("%d/%m/%Y") in date_strs else date_strs[0]
-            picked_d_str = st.selectbox("Select Delivery Date to View Full Motor Plan", date_strs, index=date_strs.index(default_d_str), key="ov_picked_delivery_date")
-            picked_d_obj = try_parse_date(picked_d_str)
-            day_items = events_by_date.get(picked_d_obj, []) if picked_d_obj else []
+        if df_qo_src.empty:
+            st.info("Quality Objectives sheet is empty or not synced yet. Click Refresh above.")
+            st.markdown("</div>", unsafe_allow_html=True)
         else:
-            picked_d_str = today_dt.strftime("%d/%m/%Y")
-            day_items = []
+            yr_c = next((c for c in df_qo_src.columns if c == "year" or c.endswith("_year")), None)
+            dp_c = next((c for c in df_qo_src.columns if "department" in c or c == "dept"), None)
+            rec_c = next((c for c in df_qo_src.columns if any(k in c for k in ("record_id", "rec_id", "objective_id"))), None)
+            tsk_c = next((c for c in df_qo_src.columns if any(k in c for k in ("task_name", "objective_name", "kpi_name", "objective"))), None)
+            key_c = next((c for c in df_qo_src.columns if any(k in c for k in ("objective_key", "obj_key", "key"))), None)
+            tgt_c = next((c for c in df_qo_src.columns if any(k in c for k in ("target_plan_display", "target_plan", "target_uom", "target"))), None)
+            rsp_c = next((c for c in df_qo_src.columns if any(k in c for k in ("responsible_person", "owner", "person", "assignee"))), None)
+            st_c = next((c for c in df_qo_src.columns if "status" in c), None)
+            ytd_c = next((c for c in df_qo_src.columns if "ytd" in c), None)
 
-        if day_items:
-            for idx_di, di in enumerate(day_items, start=1):
-                st_badge = (
-                    '<span class="badge-good" style="background:#dbeafe; color:#0369a1; border-color:#7dd3fc;">UPCOMING</span>'
-                    if di["state"] == "upcoming"
-                    else ('<span class="badge-bad">CROSSED</span>' if di["state"] == "crossed" else '<span class="badge-good">COMPLETED</span>')
-                )
-                sh_line = f"<br><span style='color:#991b1b;'>Shortage: {escape(di['shortage_items'])}</span>" if is_meaningful_shortage(di["shortage_items"]) else ""
-                st.markdown(
-                    f"""
-                    <div class="compact-stat-line" style="display:block;">
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span>#{idx_di} • {escape(di["so_number"])} ({escape(di["customer_name"])})</span>
-                            {st_badge}
-                        </div>
-                        <div style="font-size:0.73rem; color:#0f172a; margin-top:3px;">
-                            Motor: <b>{escape(di["motor_name"])}</b> • Qty: <b>{escape(di["order_qty"])}</b> • Date: <b>{escape(di["delivery_date"])}</b>{sh_line}
-                        </div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-        else:
-            st.info(f"No delivery motor plan found on {picked_d_str}.")
+            qf1, qf2 = st.columns(2)
+            yr_list = ["ALL YEARS"]
+            if yr_c:
+                yrs_raw = sorted({normalize_text_display(x) for x in df_qo_src[yr_c].tolist() if normalize_text_display(x)}, reverse=True)
+                yr_list += yrs_raw
+            sel_yr = qf1.selectbox("Year", yr_list, key="ov_appsheet_qo_yr")
+
+            dp_list = ["ALL DEPTS"]
+            if dp_c:
+                dps_raw = sorted({normalize_text_display(x) for x in df_qo_src[dp_c].tolist() if normalize_text_display(x)}, key=str.lower)
+                dp_list += dps_raw
+            sel_dp = qf2.selectbox("Department", dp_list, key="ov_appsheet_qo_dp")
+
+            if "ov_qo_edit_open" not in st.session_state:
+                st.session_state["ov_qo_edit_open"] = False
+
+            qo_work = df_qo_src.copy()
+            if yr_c and sel_yr != "ALL YEARS":
+                qo_work = qo_work[qo_work[yr_c].apply(normalize_text_display) == sel_yr]
+            if dp_c and sel_dp != "ALL DEPTS":
+                qo_work = qo_work[qo_work[dp_c].apply(normalize_text_display) == sel_dp]
+
+            if st.button("Quick Update Quality Objective", key="ov_qo_quick_upd_btn", type="primary", use_container_width=True):
+                st.session_state["ov_qo_edit_open"] = not st.session_state["ov_qo_edit_open"]
+                st.rerun()
+
+            if st.session_state["ov_qo_edit_open"] and not qo_work.empty:
+                qo_headers = st.session_state.get(f"headers_{qo_source_name}") or pull_sheet_to_store(qo_source_name)[1]
+                pick_map = {}
+                pick_labels = []
+                for r_i, qr in qo_work.iterrows():
+                    t_s = normalize_text_display(qr.get(tsk_c, "")) if tsk_c else ""
+                    k_s = normalize_text_display(qr.get(key_c, "")) if key_c else ""
+                    d_s = normalize_text_display(qr.get(dp_c, "")) if dp_c else ""
+                    y_s = normalize_text_display(qr.get(yr_c, "")) if yr_c else ""
+                    lbl = f"[{d_s}] {t_s or k_s or f'Row {r_i + 1}'} ({y_s})"
+                    if lbl in pick_map:
+                        lbl = f"{lbl} #{r_i + 1}"
+                    pick_map[lbl] = (r_i, qr)
+                    pick_labels.append(lbl)
+
+                picked_lbl = st.selectbox("Select Objective Row to Update", pick_labels, key="ov_qo_row_pick")
+                orig_idx, cur_qr = pick_map[picked_lbl]
+                sheet_rn = int(orig_idx) + 2
+
+                with st.container(border=True):
+                    upd_d = {}
+                    uc1, uc2 = st.columns(2)
+                    for h_i, h_n in enumerate(qo_headers):
+                        hn = str(h_n or "").strip()
+                        if not hn:
+                            continue
+                        c_db = to_col_name(hn, h_i)
+                        cv = normalize_text_display(cur_qr.get(c_db, ""))
+                        hl = hn.lower()
+                        if "status" in hl:
+                            s_opts = ["", "Not Achieved", "Achieved", "Not Met", "Met", "On Track", "In Progress", "Closed"]
+                            if cv and cv not in s_opts:
+                                s_opts.insert(1, cv)
+                            upd_d[hn] = uc1.selectbox(hn, s_opts, index=s_opts.index(cv) if cv in s_opts else 0, key=f"ov_qo_inp_{hn}")
+                        elif any(k in hl for k in ("target", "ytd", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")):
+                            t_ui = uc1 if (h_i % 2 == 0) else uc2
+                            upd_d[hn] = t_ui.text_input(hn, value=cv, key=f"ov_qo_inp_{hn}")
+                        else:
+                            upd_d[hn] = cv
+
+                    ytd_h = next((h for h in qo_headers if "ytd" in str(h).lower()), None)
+                    if ytd_h:
+                        re_ytd = _recompute_ytd_from_months(upd_d, qo_headers)
+                        if re_ytd:
+                            upd_d[ytd_h] = re_ytd
+
+                    b_s1, b_s2 = st.columns(2)
+                    if b_s1.button("Save Objective Update", key="ov_qo_save_btn", type="primary", use_container_width=True):
+                        with st.spinner("Updating Quality Objective..."):
+                            res_u = push_row_to_google(qo_source_name, "update", upd_d, row_number=sheet_rn)
+                            if res_u.get("ok"):
+                                pull_sheet_to_store(qo_source_name, force_refresh=True)
+                                st.session_state["ov_qo_edit_open"] = False
+                                st.success("Quality Objective updated!")
+                                st.rerun()
+                            else:
+                                st.error(f"Update failed: {res_u.get('error')}")
+                    if b_s2.button("Cancel", key="ov_qo_cancel_btn", use_container_width=True):
+                        st.session_state["ov_qo_edit_open"] = False
+                        st.rerun()
+
+            if qo_work.empty:
+                st.info("No Quality Objectives match the selected filter.")
+            else:
+                m_cols_found = [(m, _find_month_column(qo_work, m)) for m in range(1, 13) if _find_month_column(qo_work, m)]
+                short_m_headers = [f"{py_cal.month_abbr[m]}" for m, _ in m_cols_found]
+
+                tbl_parts = [
+                    '<div style="overflow-x:auto;"><table class="appsheet-obj-table"><thead><tr>'
+                    '<th>Task_Name</th>'
+                    '<th>Objective_Key</th>'
+                    '<th>Record_ID</th>'
+                    '<th>Year</th>'
+                    '<th>Target_Plan</th>'
+                    '<th>Responsible_Person</th>'
+                    '<th>Status</th>'
+                ]
+                for sm_h in short_m_headers:
+                    tbl_parts.append(f'<th style="text-align:center;">{escape(sm_h)}</th>')
+                tbl_parts.append('<th style="text-align:center;">YTD_Avg</th></tr></thead><tbody>')
+
+                grp_field = dp_c or "_dept_grp"
+                if grp_field == "_dept_grp":
+                    qo_work = qo_work.copy()
+                    qo_work["_dept_grp"] = "General"
+
+                total_col_span = 8 + len(m_cols_found)
+
+                for dept_val, d_grp in qo_work.groupby(grp_field, sort=True):
+                    d_name = normalize_text_display(dept_val) or "General"
+                    tbl_parts.append(
+                        f'<tr class="obj-dept-banner"><td colspan="{total_col_span}">{escape(d_name)} ({len(d_grp)})</td></tr>'
+                    )
+                    for _, qr in d_grp.iterrows():
+                        t_v = normalize_text_display(qr.get(tsk_c, "-")) if tsk_c else "-"
+                        k_v = normalize_text_display(qr.get(key_c, "-")) if key_c else "-"
+                        r_v = normalize_text_display(qr.get(rec_c, "-")) if rec_c else "-"
+                        y_v = normalize_text_display(qr.get(yr_c, "-")) if yr_c else "-"
+                        tg_v = normalize_text_display(qr.get(tgt_c, "-")) if tgt_c else "-"
+                        rp_v = normalize_text_display(qr.get(rsp_c, "-")) if rsp_c else "-"
+                        st_v = normalize_text_display(qr.get(st_c, "-")) if st_c else "-"
+                        yt_v = normalize_text_display(qr.get(ytd_c, "-")) if ytd_c else "-"
+
+                        st_up = st_v.upper()
+                        if any(k in st_up for k in ("NOT ACHIEVED", "NOT MET", "BAD", "OVERDUE", "FAIL")):
+                            st_cls = "obj-st-bad"
+                        elif any(k in st_up for k in ("ACHIEVED", "MET", "GOOD", "OK", "ON TRACK", "CLOSED")):
+                            st_cls = "obj-st-good"
+                        else:
+                            st_cls = "obj-st-warn"
+
+                        tbl_parts.append(
+                            f'<tr>'
+                            f'<td class="obj-task-cell">{escape(t_v)}</td>'
+                            f'<td>{escape(k_v)}</td>'
+                            f'<td>{escape(r_v)}</td>'
+                            f'<td>{escape(y_v)}</td>'
+                            f'<td class="obj-target-cell">{escape(tg_v)}</td>'
+                            f'<td>{escape(rp_v)}</td>'
+                            f'<td class="{st_cls}">{escape(st_v)}</td>'
+                        )
+                        for _, mc_name in m_cols_found:
+                            mv_disp = normalize_text_display(qr.get(mc_name, "")) or "-"
+                            mv_num = _parse_numeric_metric(mv_disp)
+                            m_cell_cls = "obj-num-active" if (mv_num is not None and mv_num != 0.0) else "obj-num-cell"
+                            tbl_parts.append(f'<td class="{m_cell_cls}">{escape(mv_disp)}</td>')
+                        tbl_parts.append(f'<td class="obj-ytd-cell">{escape(yt_v)}</td></tr>')
+
+                tbl_parts.append("</tbody></table></div>")
+                st.markdown("".join(tbl_parts), unsafe_allow_html=True)
+
         st.markdown("</div>", unsafe_allow_html=True)
 
+    with right_col:
         st.markdown('<div class="ov-panel">', unsafe_allow_html=True)
-        st.markdown('<div class="ov-panel-title">Compact Multi-Module Pulse</div>', unsafe_allow_html=True)
-        pulse_tabs = [
-            ("SO_Master", "Sale Orders", "#1d4ed8"),
-            ("Shortage_Master", "Shortage Entries", "#dc2626"),
-            ("PO_Master", "Purchase Orders", "#0284c7"),
-            ("GRN_Master", "GRN Receipts", "#059669"),
-            ("Production_Plan", "Production Plans", "#7c3aed"),
-            ("Breakdown Register", "Breakdowns", "#d97706"),
-            ("Quality_Objectives_Master", "Quality Objectives", "#0f766e"),
+        st.markdown('<div class="ov-panel-head"><div class="ov-panel-title">Delivery Motor Plan Calendar</div><span class="badge-blue">Monthly View</span></div>', unsafe_allow_html=True)
+
+        avail_years = sorted({r["year"] for r in schedule_records} | {today_dt.year, today_dt.year - 1, today_dt.year + 1}, reverse=True)
+        cur_y = int(st.session_state["ov_cal_year"])
+        cur_m = int(st.session_state["ov_cal_month"])
+        if cur_y not in avail_years:
+            cur_y = today_dt.year if today_dt.year in avail_years else avail_years[0]
+            st.session_state["ov_cal_year"] = cur_y
+
+        c_nav1, c_nav2, c_nav3, c_nav4, c_nav5 = st.columns([0.8, 1.4, 1.8, 0.8, 1.0])
+        if c_nav1.button("<", key="cal_prev_m_btn", use_container_width=True):
+            if cur_m == 1:
+                st.session_state["ov_cal_month"] = 12
+                st.session_state["ov_cal_year"] = cur_y - 1
+            else:
+                st.session_state["ov_cal_month"] = cur_m - 1
+            st.rerun()
+
+        m_names = [py_cal.month_name[m] for m in range(1, 13)]
+        picked_m_name = c_nav2.selectbox("Month", m_names, index=cur_m - 1, key="cal_month_sel", label_visibility="collapsed")
+        st.session_state["ov_cal_month"] = m_names.index(picked_m_name) + 1
+
+        picked_y_val = c_nav3.selectbox("Year", avail_years, index=avail_years.index(cur_y), key="cal_year_sel", label_visibility="collapsed")
+        st.session_state["ov_cal_year"] = int(picked_y_val)
+
+        if c_nav4.button(">", key="cal_next_m_btn", use_container_width=True):
+            if cur_m == 12:
+                st.session_state["ov_cal_month"] = 1
+                st.session_state["ov_cal_year"] = cur_y + 1
+            else:
+                st.session_state["ov_cal_month"] = cur_m + 1
+            st.rerun()
+
+        if c_nav5.button("Today", key="cal_today_btn", use_container_width=True):
+            st.session_state["ov_cal_year"] = today_dt.year
+            st.session_state["ov_cal_month"] = today_dt.month
+            st.rerun()
+
+        show_y = int(st.session_state["ov_cal_year"])
+        show_m = int(st.session_state["ov_cal_month"])
+
+        cal_matrix = py_cal.Calendar(firstweekday=0).monthdatescalendar(show_y, show_m)
+        cal_html = [
+            '<table class="cal-grid-table"><thead><tr>'
+            '<th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th>'
+            '</tr></thead><tbody>'
         ]
-        for p_tab, p_title, p_col in pulse_tabs:
-            df_p = load_local_df(p_tab, auto_pull_if_missing=False)
-            cnt_p = len(df_p)
-            st.markdown(
-                f"""
-                <div class="compact-stat-line">
-                    <span style="color:{p_col};">● {escape(p_title)}</span>
-                    <span style="background:#f1f5f9; padding:2px 8px; border-radius:999px; color:#0f172a;">{cnt_p:,}</span>
-                </div>
-                """,
-                unsafe_allow_html=True,
+        for week_dates in cal_matrix:
+            cal_html.append("<tr>")
+            for d_cell in week_dates:
+                cell_classes = ["cal-day-cell"]
+                if d_cell.month != show_m:
+                    cell_classes.append("cal-muted")
+                if d_cell == today_dt:
+                    cell_classes.append("cal-today")
+
+                day_items = events_by_date.get(d_cell, [])
+                pills_html = []
+                for it_ev in day_items[:2]:
+                    p_cls = f"pill-{it_ev['state']}"
+                    pills_html.append(f'<div class="cal-pill {p_cls}" title="{escape(it_ev["pill_label"])}">{escape(it_ev["pill_label"])}</div>')
+                if len(day_items) > 2:
+                    pills_html.append(f'<div class="cal-more-txt">+{len(day_items) - 2} more</div>')
+
+                cal_html.append(
+                    f'<td class="{" ".join(cell_classes)}"><div class="cal-day-num">{d_cell.day}</div>{"".join(pills_html)}</td>'
+                )
+            cal_html.append("</tr>")
+        cal_html.append("</tbody></table>")
+        st.markdown("".join(cal_html), unsafe_allow_html=True)
+
+        st.markdown(
+            '<div class="cal-legend-row">'
+            '<span class="cal-leg-pill cal-leg-blue">Upcoming = Blue</span>'
+            '<span class="cal-leg-pill cal-leg-red">Crossed = Red</span>'
+            '<span class="cal-leg-pill cal-leg-green">Completed = Green</span>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+
+        month_recs = [r for r in schedule_records if r["year"] == show_y and r["month"] == show_m]
+        st.markdown(f'<div class="screen-heading">{escape(py_cal.month_name[show_m])} {show_y} Delivery Motor Plans ({len(month_recs)})</div>', unsafe_allow_html=True)
+        if month_recs:
+            m_list_df = pd.DataFrame(
+                [
+                    {
+                        "id": str(i + 1),
+                        "delivery_date": mr["delivery_date"],
+                        "customer_name": mr["customer_name"],
+                        "so_number": mr["so_number"],
+                        "motor_name": mr["motor_name"],
+                        "order_qty": mr["order_qty"],
+                        "status": mr["status"],
+                        "shortage_items": mr["shortage_items"],
+                    }
+                    for i, mr in enumerate(month_recs)
+                ]
             )
+            st.dataframe(
+                style_erp_dataframe(prepare_display_dataframe(m_list_df, lookups, "Live_Tracking")),
+                use_container_width=True,
+                hide_index=True,
+                height=230,
+            )
+        else:
+            st.info(f"No delivery motor plans scheduled in {py_cal.month_name[show_m]} {show_y}.")
+
         st.markdown("</div>", unsafe_allow_html=True)
 
 
 def render_row_click_detail_card(disp_df: pd.DataFrame, active_idx: int, state_prefix: str):
-    """Renders colorful line detail card ONLY when a row is active, with < Prev, Next >, and Close."""
     if disp_df.empty or active_idx is None or active_idx < 0 or active_idx >= len(disp_df):
         return
 
@@ -2461,9 +2709,9 @@ def render_row_click_detail_card(disp_df: pd.DataFrame, active_idx: int, state_p
 
     st_val = normalize_text_display(cur_row.get("Overall Status", cur_row.get("Status", "ACTIVE")))
     st_upper = st_val.upper()
-    if any(k in st_upper for k in ("CLOSE", "CLOSED", "COMPLETED", "APPROVED", "OK")):
+    if any(k in st_upper for k in ("CLOSE", "CLOSED", "COMPLETED", "APPROVED", "OK", "ACHIEVED", "MET")):
         badge_cls = "badge-good"
-    elif any(k in st_upper for k in ("OPEN", "PENDING", "SHORTAGE", "OVERDUE", "REJECTED")):
+    elif any(k in st_upper for k in ("OPEN", "PENDING", "SHORTAGE", "OVERDUE", "REJECTED", "NOT ACHIEVED")):
         badge_cls = "badge-bad"
     else:
         badge_cls = "badge-warn"
@@ -2506,9 +2754,9 @@ def render_row_click_detail_card(disp_df: pd.DataFrame, active_idx: int, state_p
         elif "shortage" in ch_low and is_meaningful_shortage(v_disp):
             box_cls = "detail-box box-alert"
         elif "status" in ch_low:
-            if any(k in v_disp.upper() for k in ("CLOSE", "CLOSED", "COMPLETED", "OK")):
+            if any(k in v_disp.upper() for k in ("CLOSE", "CLOSED", "COMPLETED", "OK", "ACHIEVED", "MET")):
                 box_cls = "detail-box box-ok"
-            elif any(k in v_disp.upper() for k in ("OPEN", "PENDING", "SHORTAGE", "OVERDUE")):
+            elif any(k in v_disp.upper() for k in ("OPEN", "PENDING", "SHORTAGE", "OVERDUE", "NOT ACHIEVED")):
                 box_cls = "detail-box box-alert"
             else:
                 box_cls = "detail-box box-amber"
@@ -2521,31 +2769,21 @@ def render_row_click_detail_card(disp_df: pd.DataFrame, active_idx: int, state_p
 
     header_right = f'{cat_badge_html} &nbsp; Row {active_idx + 1} / {total_rows} &nbsp; <span class="{badge_cls}">{escape(st_val)}</span>'
     st.markdown(
-        f"""
-        <div class="{card_cls}">
-            <div class="live-detail-header">
-                <div class="live-detail-title">{escape(title_txt)} {f"• {escape(sub_so)}" if sub_so and sub_so != "-" else ""}</div>
-                <div>{header_right}</div>
-            </div>
-            <div class="live-detail-grid">
-                {"".join(boxes_html)}
-            </div>
-        </div>
-        """,
+        f'<div class="{card_cls}"><div class="live-detail-header"><div class="live-detail-title">{escape(title_txt)} {f"&bull; {escape(sub_so)}" if sub_so and sub_so != "-" else ""}</div><div>{header_right}</div></div><div class="live-detail-grid">{"".join(boxes_html)}</div></div>',
         unsafe_allow_html=True,
     )
 
 
-def render_quality_objectives_view(df_qo: pd.DataFrame, lookups: dict):
-    render_colorful_screen_dashboard(df_qo, "Quality_Objectives_Master", lookups)
+def render_quality_objectives_view(df_qo: pd.DataFrame, lookups: dict, tab_label: str = "Quality_Objectives_Master"):
+    render_colorful_screen_dashboard(df_qo, tab_label, lookups)
     st.markdown('<div class="screen-heading">Quality Objectives (Click Details Only When Needed)</div>', unsafe_allow_html=True)
 
     if df_qo.empty:
-        st.info("No Quality Objectives records found in Quality_Objectives_Master.")
+        st.info(f"No records found in {tab_label}.")
         return
 
-    disp_qo = prepare_display_dataframe(df_qo, lookups, "Quality_Objectives_Master")
-    q_filter = st.text_input("Search Objective / Department / Responsible Person", placeholder="Filter quality objectives...", key="qo_search_input")
+    disp_qo = prepare_display_dataframe(df_qo, lookups, tab_label)
+    q_filter = st.text_input("Search Objective / Department / Responsible Person", placeholder="Filter quality objectives...", key=f"qo_search_{tab_label}")
     if q_filter.strip():
         ql = q_filter.strip().lower()
         mask = pd.Series(False, index=disp_qo.index)
@@ -2559,28 +2797,28 @@ def render_quality_objectives_view(df_qo: pd.DataFrame, lookups: dict):
 
     for idx_q, (_, qr) in enumerate(disp_qo.iterrows()):
         obj_title = (
-            normalize_text_display(qr.get("Objective Statement", qr.get("Objective", qr.get("Task Name", qr.get("Kpi Name", "")))))
+            normalize_text_display(qr.get("Task Name", qr.get("Objective Statement", qr.get("Objective", qr.get("Record ID", "")))))
             or normalize_text_display(qr.iloc[1] if len(qr) > 1 else qr.iloc[0])
             or f"Objective #{idx_q + 1}"
         )
         dept_txt = normalize_text_display(qr.get("Department", ""))
-        target_txt = normalize_text_display(qr.get("Target", qr.get("Target Value", qr.get("Target Uom", ""))))
+        target_txt = normalize_text_display(qr.get("Target Plan Display", qr.get("Target Plan", qr.get("Target", ""))))
         resp_txt = normalize_text_display(qr.get("Responsible Person", qr.get("Owner", "")))
-        ytd_txt = normalize_text_display(qr.get("Ytd", qr.get("Ytd View", qr.get("Actual", ""))))
+        ytd_txt = normalize_text_display(qr.get("YTD Avg", qr.get("Ytd", qr.get("Actual", ""))))
         st_txt = normalize_text_display(qr.get("Status", ""))
 
         st_up = st_txt.upper()
-        if any(k in st_up for k in ("NOT MET", "BAD", "OVERDUE", "FAIL", "RED", "OPEN")):
+        if any(k in st_up for k in ("NOT ACHIEVED", "NOT MET", "BAD", "OVERDUE", "FAIL", "RED", "OPEN")):
             card_cls = "qo-card qo-bad"
-            badge_html = f'<span class="badge-bad">{escape(st_txt or "BAD / NOT MET")}</span>'
-        elif any(k in st_up for k in ("MET", "GOOD", "OK", "ACHIEVED", "ON TRACK", "CLOSED", "GREEN")):
+            badge_html = f'<span class="badge-bad">{escape(st_txt or "Not Achieved")}</span>'
+        elif any(k in st_up for k in ("ACHIEVED", "MET", "GOOD", "OK", "ON TRACK", "CLOSED", "GREEN")):
             card_cls = "qo-card qo-good"
-            badge_html = f'<span class="badge-good">{escape(st_txt or "GOOD / MET")}</span>'
+            badge_html = f'<span class="badge-good">{escape(st_txt or "Achieved")}</span>'
         else:
             card_cls = "qo-card"
             badge_html = f'<span class="badge-warn">{escape(st_txt or "MONITOR")}</span>' if st_txt else ""
 
-        exp_key = f"qo_exp_open_{idx_q}"
+        exp_key = f"qo_exp_open_{tab_label}_{idx_q}"
         if exp_key not in st.session_state:
             st.session_state[exp_key] = False
 
@@ -2591,26 +2829,19 @@ def render_quality_objectives_view(df_qo: pd.DataFrame, lookups: dict):
         if target_txt and target_txt != "-":
             meta_bits.append(f"Target: <b>{escape(target_txt)}</b>")
         if ytd_txt and ytd_txt != "-":
-            meta_bits.append(f"YTD: <b>{escape(ytd_txt)}</b>")
+            meta_bits.append(f"YTD: <b>{escape(yt_txt)}</b>")
         if resp_txt and resp_txt != "-":
             meta_bits.append(f"Owner: <b>{escape(resp_txt)}</b>")
+        meta_line = " &nbsp;&bull;&nbsp; ".join(meta_bits) if meta_bits else "Objective Details"
 
         c_main.markdown(
-            f"""
-            <div class="{card_cls}">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <div style="font-size:0.90rem; font-weight:800; color:#0f172a;">{escape(obj_title)}</div>
-                    <div>{badge_html}</div>
-                </div>
-                <div style="font-size:0.74rem; color:#334155; margin-top:4px;">{" &nbsp;•&nbsp; ".join(meta_bits)}</div>
-            </div>
-            """,
+            f'<div class="{card_cls}"><div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;"><div style="font-size:0.90rem; font-weight:800; color:#0f172a;">{escape(obj_title)}</div><div>{badge_html}</div></div><div style="font-size:0.74rem; color:#334155; margin-top:4px;">{meta_line}</div></div>',
             unsafe_allow_html=True,
         )
 
         btn_txt = "Hide Details" if st.session_state[exp_key] else "Show Details"
         c_btn.markdown("<div style='padding-top:12px;'></div>", unsafe_allow_html=True)
-        if c_btn.button(btn_txt, key=f"qo_toggle_btn_{idx_q}", use_container_width=True):
+        if c_btn.button(btn_txt, key=f"qo_toggle_btn_{tab_label}_{idx_q}", use_container_width=True):
             st.session_state[exp_key] = not st.session_state[exp_key]
             st.rerun()
 
@@ -2705,30 +2936,12 @@ def render_performance_card_view(lookups: dict):
             good_cnt += 1
 
     st.markdown(
-        f"""
-        <div class="kpi-grid">
-            <div class="kpi-card kpi-blue">
-                <div class="kpi-label">Total Employees</div>
-                <div class="kpi-val">{len(emp_entries):,}</div>
-                <div class="kpi-detail">Employee-Wise Performance Cards</div>
-            </div>
-            <div class="kpi-card kpi-emerald">
-                <div class="kpi-label">Good / Active</div>
-                <div class="kpi-val">{good_cnt:,}</div>
-                <div class="kpi-detail">On-Track / Good Standing</div>
-            </div>
-            <div class="kpi-card kpi-crimson">
-                <div class="kpi-label">Needs Attention / Bad</div>
-                <div class="kpi-val">{bad_cnt:,}</div>
-                <div class="kpi-detail">Action / Review Required</div>
-            </div>
-            <div class="kpi-card kpi-purple">
-                <div class="kpi-label">View Mode</div>
-                <div class="kpi-val">Card + Detail</div>
-                <div class="kpi-detail">Select Any Employee Below</div>
-            </div>
-        </div>
-        """,
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total Employees</div><div class="kpi-val">{len(emp_entries):,}</div><div class="kpi-detail">Employee-Wise Performance Cards</div></div>'
+        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Good / Active</div><div class="kpi-val">{good_cnt:,}</div><div class="kpi-detail">On-Track / Good Standing</div></div>'
+        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Needs Attention / Bad</div><div class="kpi-val">{bad_cnt:,}</div><div class="kpi-detail">Action / Review Required</div></div>'
+        f'<div class="kpi-card kpi-purple"><div class="kpi-label">View Mode</div><div class="kpi-val">Card + Detail</div><div class="kpi-detail">Select Any Employee Below</div></div>'
+        f'</div>',
         unsafe_allow_html=True,
     )
 
@@ -2776,17 +2989,7 @@ def render_performance_card_view(lookups: dict):
         detail_boxes.append(f'<div class="{b_cls}"><div class="detail-k">{escape(str(k))}</div><div class="detail-v">{escape(vd)}</div></div>')
 
     st.markdown(
-        f"""
-        <div class="live-detail-card">
-            <div class="live-detail-header">
-                <div class="live-detail-title">{escape(selected_emp["label"])} • {escape(selected_emp["dept"])}</div>
-                <div>{badge_html}</div>
-            </div>
-            <div class="live-detail-grid">
-                {"".join(detail_boxes)}
-            </div>
-        </div>
-        """,
+        f'<div class="live-detail-card"><div class="live-detail-header"><div class="live-detail-title">{escape(selected_emp["label"])} &bull; {escape(selected_emp["dept"])}</div><div>{badge_html}</div></div><div class="live-detail-grid">{"".join(detail_boxes)}</div></div>',
         unsafe_allow_html=True,
     )
 
@@ -2808,17 +3011,7 @@ def render_performance_card_view(lookups: dict):
         card_class = "perf-row-card good-card" if item["perf_flag"] == "GOOD" else "perf-row-card bad-card"
         b_html = '<span class="badge-good">GOOD</span>' if item["perf_flag"] == "GOOD" else '<span class="badge-bad">BAD</span>'
         c_left.markdown(
-            f"""
-            <div class="{card_class}">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                    <div>
-                        <span style="font-weight:800; font-size:0.88rem; color:#0f172a;">{escape(item["label"])}</span>
-                        <span style="font-size:0.74rem; color:#475569; margin-left:8px;">{escape(item["dept"])}</span>
-                    </div>
-                    <div>{b_html}</div>
-                </div>
-            </div>
-            """,
+            f'<div class="{card_class}"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;"><div><span style="font-weight:800; font-size:0.88rem; color:#0f172a;">{escape(item["label"])}</span><span style="font-size:0.74rem; color:#475569; margin-left:8px;">{escape(item["dept"])}</span></div><div>{b_html}</div></div></div>',
             unsafe_allow_html=True,
         )
         c_right.markdown("<div style='padding-top:8px;'></div>", unsafe_allow_html=True)
@@ -3057,12 +3250,7 @@ screen_label = PAGE_LABELS.get(selected_page, selected_page.replace("_", " "))
 
 # ================= APP NAME BANNER =================
 st.markdown(
-    """
-    <div class="erp-banner">
-        <div class="erp-banner-title">KALPANA SUPER ERP</div>
-        <div class="erp-banner-sub">Hover any department to pick a screen • Fast Cached Sync</div>
-    </div>
-    """,
+    '<div class="erp-banner"><div class="erp-banner-title">KALPANA SUPER ERP</div><div class="erp-banner-sub">Hover any department to pick a screen &bull; Fast Cached Sync</div></div>',
     unsafe_allow_html=True,
 )
 
@@ -3072,7 +3260,7 @@ for d_name in dept_list:
     d_pages = [p for p in DEPARTMENTS[d_name] if p.startswith("__") or p in all_tabs] or ["__DASHBOARD__"]
     active_cls = " active-dept" if d_name == selected_dept else ""
     menu_html_parts.append('<div class="dept-hover-item">')
-    menu_html_parts.append(f'<span class="dept-trigger{active_cls}">{d_name} ▾</span>')
+    menu_html_parts.append(f'<span class="dept-trigger{active_cls}">{d_name} &#9662;</span>')
     menu_html_parts.append('<div class="dept-submenu">')
     for idx, p_code in enumerate(d_pages, start=1):
         p_label = PAGE_LABELS.get(p_code, p_code.replace("_", " "))
@@ -3088,7 +3276,7 @@ st.markdown("".join(menu_html_parts), unsafe_allow_html=True)
 # ================= ACTION TOOLBAR =================
 st.markdown('<div class="erp-toolbar">', unsafe_allow_html=True)
 tb1, tb2, tb3, tb4, tb5 = st.columns([2.6, 0.9, 0.9, 1.0, 1.2])
-tb1.markdown(f'<div class="erp-screen-title">{selected_dept} ➔ {screen_label}</div>', unsafe_allow_html=True)
+tb1.markdown(f'<div class="erp-screen-title">{selected_dept} &#10140; {screen_label}</div>', unsafe_allow_html=True)
 
 if tb2.button("+ New", key="tb_new_btn", type="primary", use_container_width=True):
     st.session_state["quick_action_mode"] = "add"
@@ -3156,8 +3344,6 @@ elif selected_page == "__DASHBOARD__":
     today_dt = date.today()
     df_live_cat = attach_delivery_category_column(df_live, del_col, today_dt) if not df_live.empty else df_live
     crossed_cnt = int((df_live_cat["_del_cat_code"] == "CROSSED").sum()) if not df_live_cat.empty and "_del_cat_code" in df_live_cat.columns else 0
-    within_7_cnt = int((df_live_cat["_del_cat_code"] == "WITHIN_7_DAYS").sum()) if not df_live_cat.empty and "_del_cat_code" in df_live_cat.columns else 0
-    upcoming_gt7_cnt = int((df_live_cat["_del_cat_code"] == "UPCOMING").sum()) if not df_live_cat.empty and "_del_cat_code" in df_live_cat.columns else 0
     overdue_pct = round((crossed_cnt / total_lines) * 100, 1) if total_lines > 0 else 0.0
 
     top_short_cust = "-"
@@ -3169,42 +3355,22 @@ elif selected_page == "__DASHBOARD__":
             top_short_cust = f"{top_name} ({top_items_cnt} items)"
 
     st.markdown(
-        f"""
-        <div class="kpi-grid">
-            <div class="kpi-card kpi-blue">
-                <div class="kpi-label">Active Sale Orders</div>
-                <div class="kpi-val">{open_so:,}</div>
-                <div class="kpi-detail">Total Lines: {total_lines:,} • {unique_so_cnt:,} SOs</div>
-            </div>
-            <div class="kpi-card kpi-crimson">
-                <div class="kpi-label">Current Shortage</div>
-                <div class="kpi-val">{total_individual_shortage_items:,}</div>
-                <div class="kpi-detail">Order Shortage: {order_shortage_pct}% ({shortage_order_lines}/{total_lines} lines)</div>
-            </div>
-            <div class="kpi-card kpi-emerald">
-                <div class="kpi-label">Total Shortage Nos</div>
-                <div class="kpi-val">{total_shortage_nos:g}</div>
-                <div class="kpi-detail">Total Shortage Items Qty ({total_individual_shortage_items:,} items)</div>
-            </div>
-            <div class="kpi-card kpi-amber">
-                <div class="kpi-label">Past Delivery Dates</div>
-                <div class="kpi-val">{crossed_cnt:,} / {total_lines:,} ({overdue_pct}%)</div>
-                <div class="kpi-detail">Crossed: {crossed_cnt:,} of {total_lines:,} lines ({overdue_pct}%)</div>
-            </div>
-        </div>
-        """,
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Active Sale Orders</div><div class="kpi-val">{open_so:,}</div><div class="kpi-detail">Total Lines: {total_lines:,} &bull; {unique_so_cnt:,} SOs</div></div>'
+        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Current Shortage</div><div class="kpi-val">{total_individual_shortage_items:,}</div><div class="kpi-detail">Order Shortage: {order_shortage_pct}% ({shortage_order_lines}/{total_lines} lines)</div></div>'
+        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Total Shortage Nos</div><div class="kpi-val">{total_shortage_nos:g}</div><div class="kpi-detail">Total Shortage Items Qty ({total_individual_shortage_items:,} items)</div></div>'
+        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Past Delivery Dates</div><div class="kpi-val">{crossed_cnt:,} / {total_lines:,} ({overdue_pct}%)</div><div class="kpi-detail">Crossed: {crossed_cnt:,} of {total_lines:,} lines ({overdue_pct}%)</div></div>'
+        f'</div>',
         unsafe_allow_html=True,
     )
 
     st.markdown(
-        f"""
-        <div class="highlights-strip">
-            <span class="hl-pill ok-pill">Highlights: {unique_so_cnt:,} Distinct Sale Orders</span>
-            <span class="hl-pill alert-pill">Top Shortage Customer: {top_short_cust}</span>
-            <span class="hl-pill">Individual Shortage Items: {total_individual_shortage_items:,}</span>
-            <span class="hl-pill">Order Shortage: {order_shortage_pct}% • Past Due: {overdue_pct}%</span>
-        </div>
-        """,
+        f'<div class="highlights-strip">'
+        f'<span class="hl-pill ok-pill">Highlights: {unique_so_cnt:,} Distinct Sale Orders</span>'
+        f'<span class="hl-pill alert-pill">Top Shortage Customer: {escape(top_short_cust)}</span>'
+        f'<span class="hl-pill">Individual Shortage Items: {total_individual_shortage_items:,}</span>'
+        f'<span class="hl-pill">Order Shortage: {order_shortage_pct}% &bull; Past Due: {overdue_pct}%</span>'
+        f'</div>',
         unsafe_allow_html=True,
     )
 
@@ -3259,7 +3425,7 @@ elif selected_page == "__DASHBOARD__":
             )
 
             st.markdown(
-                f'<div class="shortage-heading">Shortage Items Details List — {len(df_indiv_view):,} Shortage Items | Total Qty: {view_nos_sum:g} Nos</div>',
+                f'<div class="shortage-heading">Shortage Items Details List &mdash; {len(df_indiv_view):,} Shortage Items | Total Qty: {view_nos_sum:g} Nos</div>',
                 unsafe_allow_html=True,
             )
 
@@ -3328,33 +3494,18 @@ elif selected_page == "__DASHBOARD__":
             if selected_cust != "ALL CUSTOMERS"
             else "All Customer Orders (Live Sale Order & Shortage Summary)"
         )
-        st.markdown(f'<div class="screen-heading">{view_title} — Delivery 3-Category Breakdown &amp; Line Detail</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="screen-heading">{view_title} &mdash; Delivery 3-Category Breakdown &amp; Line Detail</div>', unsafe_allow_html=True)
 
-        # 3 Delivery Category Summary Boxes (Date Crossed / Within 7 Days / Upcoming > 7 Days)
         c_cnt_cross = int((clean_live["_del_cat_code"] == "CROSSED").sum()) if not clean_live.empty and "_del_cat_code" in clean_live.columns else 0
         c_cnt_7d = int((clean_live["_del_cat_code"] == "WITHIN_7_DAYS").sum()) if not clean_live.empty and "_del_cat_code" in clean_live.columns else 0
         c_cnt_up = int((clean_live["_del_cat_code"] == "UPCOMING").sum()) if not clean_live.empty and "_del_cat_code" in clean_live.columns else 0
 
         st.markdown(
-            f"""
-            <div class="cat-3-grid">
-                <div class="cat-box cat-crossed">
-                    <div class="cat-box-top"><span>🔴 Date Crossed (Overdue)</span><span>&lt; Today</span></div>
-                    <div class="cat-box-count">{c_cnt_cross:,} Orders</div>
-                    <div class="cat-box-sub">Past delivery date • Immediate follow-up needed</div>
-                </div>
-                <div class="cat-box cat-7days">
-                    <div class="cat-box-top"><span>🟠 Delivery Within 7 Days</span><span>0 to 7 Days</span></div>
-                    <div class="cat-box-count">{c_cnt_7d:,} Orders</div>
-                    <div class="cat-box-sub">Due within next 7 days • Priority dispatch</div>
-                </div>
-                <div class="cat-box cat-upcoming">
-                    <div class="cat-box-top"><span>🔵 Upcoming Delivery</span><span>&gt; 7 Days</span></div>
-                    <div class="cat-box-count">{c_cnt_up:,} Orders</div>
-                    <div class="cat-box-sub">Scheduled after 7 days • In pipeline</div>
-                </div>
-            </div>
-            """,
+            f'<div class="cat-3-grid">'
+            f'<div class="cat-box cat-crossed"><div class="cat-box-top"><span>Date Crossed (Overdue)</span><span>&lt; Today</span></div><div class="cat-box-count">{c_cnt_cross:,} Orders</div><div class="cat-box-sub">Past delivery date &bull; Immediate follow-up needed</div></div>'
+            f'<div class="cat-box cat-7days"><div class="cat-box-top"><span>Delivery Within 7 Days</span><span>0 to 7 Days</span></div><div class="cat-box-count">{c_cnt_7d:,} Orders</div><div class="cat-box-sub">Due within next 7 days &bull; Priority dispatch</div></div>'
+            f'<div class="cat-box cat-upcoming"><div class="cat-box-top"><span>Upcoming Delivery</span><span>&gt; 7 Days</span></div><div class="cat-box-count">{c_cnt_up:,} Orders</div><div class="cat-box-sub">Scheduled after 7 days &bull; In pipeline</div></div>'
+            f'</div>',
             unsafe_allow_html=True,
         )
 
@@ -3362,20 +3513,20 @@ elif selected_page == "__DASHBOARD__":
             "Filter All Customer Orders by Delivery Category",
             [
                 "ALL CATEGORIES",
-                "🔴 Date Crossed (Overdue)",
-                "🟠 Delivery Within 7 Days",
-                "🔵 Upcoming Delivery (> 7 Days)",
+                "Date Crossed (Overdue)",
+                "Delivery Within 7 Days",
+                "Upcoming Delivery (> 7 Days)",
             ],
             key="dash_delivery_cat_filter",
         )
 
         orders_for_table = clean_live.copy()
         if not orders_for_table.empty and "_del_cat_code" in orders_for_table.columns:
-            if cat_filter_choice.startswith("🔴"):
+            if cat_filter_choice.startswith("Date Crossed"):
                 orders_for_table = orders_for_table[orders_for_table["_del_cat_code"] == "CROSSED"]
-            elif cat_filter_choice.startswith("🟠"):
+            elif cat_filter_choice.startswith("Delivery Within 7 Days"):
                 orders_for_table = orders_for_table[orders_for_table["_del_cat_code"] == "WITHIN_7_DAYS"]
-            elif cat_filter_choice.startswith("🔵"):
+            elif cat_filter_choice.startswith("Upcoming Delivery"):
                 orders_for_table = orders_for_table[orders_for_table["_del_cat_code"] == "UPCOMING"]
 
         orders_for_table = orders_for_table.drop(columns=["_del_cat_code"], errors="ignore").reset_index(drop=True)
@@ -3469,9 +3620,9 @@ elif selected_page == "__SO_360__":
 elif selected_page == "__PERFORMANCE_CARD__":
     render_performance_card_view(lookups)
 
-elif selected_page == "Quality_Objectives_Master":
-    df_qo = load_local_df("Quality_Objectives_Master")
-    render_quality_objectives_view(df_qo, lookups)
+elif selected_page in ("Quality_Objectives_Master", "Quality_Objectives_History"):
+    df_qo = load_local_df(selected_page)
+    render_quality_objectives_view(df_qo, lookups, tab_label=selected_page)
 
 else:
     now = time.time()
