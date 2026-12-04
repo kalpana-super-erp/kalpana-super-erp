@@ -2309,6 +2309,304 @@ def _find_month_column(df: pd.DataFrame, month_num: int):
     return None
 
 
+def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: str, today_dt: date):
+    st.markdown('<div class="ov-panel">', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="ov-panel-head"><div class="ov-panel-title">Quality Objectives (AppSheet Table View)</div><span class="badge-blue">Department-Wise</span></div>',
+        unsafe_allow_html=True,
+    )
+
+    if df_qo_src.empty:
+        st.info("Quality Objectives sheet is empty or not synced yet. Click Refresh above.")
+        st.markdown("</div>", unsafe_allow_html=True)
+        return
+
+    yr_c = next((c for c in df_qo_src.columns if c == "year" or c.endswith("_year")), None)
+    dp_c = next((c for c in df_qo_src.columns if "department" in c or c == "dept"), None)
+    rec_c = next((c for c in df_qo_src.columns if any(k in c for k in ("record_id", "rec_id", "objective_id"))), None)
+    tsk_c = next((c for c in df_qo_src.columns if any(k in c for k in ("task_name", "objective_name", "kpi_name", "objective"))), None)
+    key_c = next((c for c in df_qo_src.columns if any(k in c for k in ("objective_key", "obj_key", "key"))), None)
+    tgt_c = next((c for c in df_qo_src.columns if any(k in c for k in ("target_plan_display", "target_plan", "target_uom", "target"))), None)
+    rsp_c = next((c for c in df_qo_src.columns if any(k in c for k in ("responsible_person", "owner", "person", "assignee"))), None)
+    st_c = next((c for c in df_qo_src.columns if "status" in c), None)
+    ytd_c = next((c for c in df_qo_src.columns if "ytd" in c), None)
+
+    qf1, qf2, qf3 = st.columns([1.4, 1.6, 1.8])
+    yr_list = ["ALL YEARS"]
+    if yr_c:
+        yrs_raw = sorted({normalize_text_display(x) for x in df_qo_src[yr_c].tolist() if normalize_text_display(x)}, reverse=True)
+        yr_list += yrs_raw
+    sel_yr = qf1.selectbox("Year", yr_list, key="ov_appsheet_qo_yr")
+
+    dp_list = ["ALL DEPTS"]
+    if dp_c:
+        dps_raw = sorted({normalize_text_display(x) for x in df_qo_src[dp_c].tolist() if normalize_text_display(x)}, key=str.lower)
+        dp_list += dps_raw
+    sel_dp = qf2.selectbox("Department", dp_list, key="ov_appsheet_qo_dp")
+
+    if "ov_qo_edit_open" not in st.session_state:
+        st.session_state["ov_qo_edit_open"] = False
+
+    qo_work = df_qo_src.copy()
+    if yr_c and sel_yr != "ALL YEARS":
+        qo_work = qo_work[qo_work[yr_c].apply(normalize_text_display) == sel_yr]
+    if dp_c and sel_dp != "ALL DEPTS":
+        qo_work = qo_work[qo_work[dp_c].apply(normalize_text_display) == sel_dp]
+
+    qf3.markdown("<div style='padding-top:22px;'></div>", unsafe_allow_html=True)
+    if qf3.button("Quick Update Objective", key="ov_qo_quick_upd_btn", type="primary", use_container_width=True):
+        st.session_state["ov_qo_edit_open"] = not st.session_state["ov_qo_edit_open"]
+        st.rerun()
+
+    if st.session_state["ov_qo_edit_open"] and not qo_work.empty:
+        qo_headers = st.session_state.get(f"headers_{qo_source_name}") or pull_sheet_to_store(qo_source_name)[1]
+        pick_map = {}
+        pick_labels = []
+        for r_i, qr in qo_work.iterrows():
+            t_s = normalize_text_display(qr.get(tsk_c, "")) if tsk_c else ""
+            k_s = normalize_text_display(qr.get(key_c, "")) if key_c else ""
+            d_s = normalize_text_display(qr.get(dp_c, "")) if dp_c else ""
+            y_s = normalize_text_display(qr.get(yr_c, "")) if yr_c else ""
+            lbl = f"[{d_s}] {t_s or k_s or f'Row {r_i + 1}'} ({y_s})"
+            if lbl in pick_map:
+                lbl = f"{lbl} #{r_i + 1}"
+            pick_map[lbl] = (r_i, qr)
+            pick_labels.append(lbl)
+
+        picked_lbl = st.selectbox("Select Objective Row to Update", pick_labels, key="ov_qo_row_pick")
+        orig_idx, cur_qr = pick_map[picked_lbl]
+        sheet_rn = int(orig_idx) + 2
+
+        with st.container(border=True):
+            upd_d = {}
+            uc1, uc2 = st.columns(2)
+            for h_i, h_n in enumerate(qo_headers):
+                hn = str(h_n or "").strip()
+                if not hn:
+                    continue
+                c_db = to_col_name(hn, h_i)
+                cv = normalize_text_display(cur_qr.get(c_db, ""))
+                hl = hn.lower()
+                if "status" in hl:
+                    s_opts = ["", "Not Achieved", "Achieved", "Not Met", "Met", "On Track", "In Progress", "Closed"]
+                    if cv and cv not in s_opts:
+                        s_opts.insert(1, cv)
+                    upd_d[hn] = uc1.selectbox(hn, s_opts, index=s_opts.index(cv) if cv in s_opts else 0, key=f"ov_qo_inp_{hn}")
+                elif any(k in hl for k in ("target", "ytd", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")):
+                    t_ui = uc1 if (h_i % 2 == 0) else uc2
+                    upd_d[hn] = t_ui.text_input(hn, value=cv, key=f"ov_qo_inp_{hn}")
+                else:
+                    upd_d[hn] = cv
+
+            ytd_h = next((h for h in qo_headers if "ytd" in str(h).lower()), None)
+            if ytd_h:
+                re_ytd = _recompute_ytd_from_months(upd_d, qo_headers)
+                if re_ytd:
+                    upd_d[ytd_h] = re_ytd
+
+            b_s1, b_s2 = st.columns(2)
+            if b_s1.button("Save Objective Update", key="ov_qo_save_btn", type="primary", use_container_width=True):
+                with st.spinner("Updating Quality Objective..."):
+                    res_u = push_row_to_google(qo_source_name, "update", upd_d, row_number=sheet_rn)
+                    if res_u.get("ok"):
+                        pull_sheet_to_store(qo_source_name, force_refresh=True)
+                        st.session_state["ov_qo_edit_open"] = False
+                        st.success("Quality Objective updated!")
+                        st.rerun()
+                    else:
+                        st.error(f"Update failed: {res_u.get('error')}")
+            if b_s2.button("Cancel", key="ov_qo_cancel_btn", use_container_width=True):
+                st.session_state["ov_qo_edit_open"] = False
+                st.rerun()
+
+    if qo_work.empty:
+        st.info("No Quality Objectives match the selected filter.")
+    else:
+        m_cols_found = [(m, _find_month_column(qo_work, m)) for m in range(1, 13) if _find_month_column(qo_work, m)]
+        short_m_headers = [f"{py_cal.month_abbr[m]}" for m, _ in m_cols_found]
+
+        tbl_parts = [
+            '<div style="overflow-x:auto;"><table class="appsheet-obj-table"><thead><tr>'
+            '<th>Task_Name</th>'
+            '<th>Objective_Key</th>'
+            '<th>Record_ID</th>'
+            '<th>Year</th>'
+            '<th>Target_Plan</th>'
+            '<th>Responsible_Person</th>'
+            '<th>Status</th>'
+        ]
+        for sm_h in short_m_headers:
+            tbl_parts.append(f'<th style="text-align:center;">{escape(sm_h)}</th>')
+        tbl_parts.append('<th style="text-align:center;">YTD_Avg</th></tr></thead><tbody>')
+
+        grp_field = dp_c or "_dept_grp"
+        if grp_field == "_dept_grp":
+            qo_work = qo_work.copy()
+            qo_work["_dept_grp"] = "General"
+
+        total_col_span = 8 + len(m_cols_found)
+
+        for dept_val, d_grp in qo_work.groupby(grp_field, sort=True):
+            d_name = normalize_text_display(dept_val) or "General"
+            tbl_parts.append(
+                f'<tr class="obj-dept-banner"><td colspan="{total_col_span}">{escape(d_name)} ({len(d_grp)})</td></tr>'
+            )
+            for _, qr in d_grp.iterrows():
+                t_v = normalize_text_display(qr.get(tsk_c, "-")) if tsk_c else "-"
+                k_v = normalize_text_display(qr.get(key_c, "-")) if key_c else "-"
+                r_v = normalize_text_display(qr.get(rec_c, "-")) if rec_c else "-"
+                y_v = normalize_text_display(qr.get(yr_c, "-")) if yr_c else "-"
+                tg_v = normalize_text_display(qr.get(tgt_c, "-")) if tgt_c else "-"
+                rp_v = normalize_text_display(qr.get(rsp_c, "-")) if rsp_c else "-"
+                st_v = normalize_text_display(qr.get(st_c, "-")) if st_c else "-"
+                yt_v = normalize_text_display(qr.get(ytd_c, "-")) if ytd_c else "-"
+
+                st_up = st_v.upper()
+                if any(k in st_up for k in ("NOT ACHIEVED", "NOT MET", "BAD", "OVERDUE", "FAIL")):
+                    st_cls = "obj-st-bad"
+                elif any(k in st_up for k in ("ACHIEVED", "MET", "GOOD", "OK", "ON TRACK", "CLOSED")):
+                    st_cls = "obj-st-good"
+                else:
+                    st_cls = "obj-st-warn"
+
+                tbl_parts.append(
+                    f'<tr>'
+                    f'<td class="obj-task-cell">{escape(t_v)}</td>'
+                    f'<td>{escape(k_v)}</td>'
+                    f'<td>{escape(r_v)}</td>'
+                    f'<td>{escape(y_v)}</td>'
+                    f'<td class="obj-target-cell">{escape(tg_v)}</td>'
+                    f'<td>{escape(rp_v)}</td>'
+                    f'<td class="{st_cls}">{escape(st_v)}</td>'
+                )
+                for _, mc_name in m_cols_found:
+                    mv_disp = normalize_text_display(qr.get(mc_name, "")) or "-"
+                    mv_num = _parse_numeric_metric(mv_disp)
+                    m_cell_cls = "obj-num-active" if (mv_num is not None and mv_num != 0.0) else "obj-num-cell"
+                    tbl_parts.append(f'<td class="{m_cell_cls}">{escape(mv_disp)}</td>')
+                tbl_parts.append(f'<td class="obj-ytd-cell">{escape(yt_v)}</td></tr>')
+
+        tbl_parts.append("</tbody></table></div>")
+        st.markdown("".join(tbl_parts), unsafe_allow_html=True)
+
+    st.markdown("</div>", unsafe_allow_html=True)
+
+
+def _render_delivery_calendar_panel(schedule_records: list, events_by_date: dict, today_dt: date, lookups: dict):
+    st.markdown('<div class="ov-panel">', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="ov-panel-head"><div class="ov-panel-title">Delivery Motor Plan Calendar</div><span class="badge-blue">Monthly View</span></div>',
+        unsafe_allow_html=True,
+    )
+
+    avail_years = sorted({r["year"] for r in schedule_records} | {today_dt.year, today_dt.year - 1, today_dt.year + 1}, reverse=True)
+    cur_y = int(st.session_state["ov_cal_year"])
+    cur_m = int(st.session_state["ov_cal_month"])
+    if cur_y not in avail_years:
+        cur_y = today_dt.year if today_dt.year in avail_years else avail_years[0]
+        st.session_state["ov_cal_year"] = cur_y
+
+    c_nav1, c_nav2, c_nav3, c_nav4, c_nav5 = st.columns([0.8, 1.4, 1.8, 0.8, 1.0])
+    if c_nav1.button("<", key="cal_prev_m_btn", use_container_width=True):
+        if cur_m == 1:
+            st.session_state["ov_cal_month"] = 12
+            st.session_state["ov_cal_year"] = cur_y - 1
+        else:
+            st.session_state["ov_cal_month"] = cur_m - 1
+        st.rerun()
+
+    m_names = [py_cal.month_name[m] for m in range(1, 13)]
+    picked_m_name = c_nav2.selectbox("Month", m_names, index=cur_m - 1, key="cal_month_sel", label_visibility="collapsed")
+    st.session_state["ov_cal_month"] = m_names.index(picked_m_name) + 1
+
+    picked_y_val = c_nav3.selectbox("Year", avail_years, index=avail_years.index(cur_y), key="cal_year_sel", label_visibility="collapsed")
+    st.session_state["ov_cal_year"] = int(picked_y_val)
+
+    if c_nav4.button(">", key="cal_next_m_btn", use_container_width=True):
+        if cur_m == 12:
+            st.session_state["ov_cal_month"] = 1
+            st.session_state["ov_cal_year"] = cur_y + 1
+        else:
+            st.session_state["ov_cal_month"] = cur_m + 1
+        st.rerun()
+
+    if c_nav5.button("Today", key="cal_today_btn", use_container_width=True):
+        st.session_state["ov_cal_year"] = today_dt.year
+        st.session_state["ov_cal_month"] = today_dt.month
+        st.rerun()
+
+    show_y = int(st.session_state["ov_cal_year"])
+    show_m = int(st.session_state["ov_cal_month"])
+
+    cal_matrix = py_cal.Calendar(firstweekday=0).monthdatescalendar(show_y, show_m)
+    cal_html = [
+        '<table class="cal-grid-table"><thead><tr>'
+        '<th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th>'
+        '</tr></thead><tbody>'
+    ]
+    for week_dates in cal_matrix:
+        cal_html.append("<tr>")
+        for d_cell in week_dates:
+            cell_classes = ["cal-day-cell"]
+            if d_cell.month != show_m:
+                cell_classes.append("cal-muted")
+            if d_cell == today_dt:
+                cell_classes.append("cal-today")
+
+            day_items = events_by_date.get(d_cell, [])
+            pills_html = []
+            for it_ev in day_items[:2]:
+                p_cls = f"pill-{it_ev['state']}"
+                pills_html.append(f'<div class="cal-pill {p_cls}" title="{escape(it_ev["pill_label"])}">{escape(it_ev["pill_label"])}</div>')
+            if len(day_items) > 2:
+                pills_html.append(f'<div class="cal-more-txt">+{len(day_items) - 2} more</div>')
+
+            cal_html.append(
+                f'<td class="{" ".join(cell_classes)}"><div class="cal-day-num">{d_cell.day}</div>{"".join(pills_html)}</td>'
+            )
+        cal_html.append("</tr>")
+    cal_html.append("</tbody></table>")
+    st.markdown("".join(cal_html), unsafe_allow_html=True)
+
+    st.markdown(
+        '<div class="cal-legend-row">'
+        '<span class="cal-leg-pill cal-leg-blue">Upcoming = Blue</span>'
+        '<span class="cal-leg-pill cal-leg-red">Crossed = Red</span>'
+        '<span class="cal-leg-pill cal-leg-green">Completed = Green</span>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+    month_recs = [r for r in schedule_records if r["year"] == show_y and r["month"] == show_m]
+    st.markdown(f'<div class="screen-heading">{escape(py_cal.month_name[show_m])} {show_y} Delivery Motor Plans ({len(month_recs)})</div>', unsafe_allow_html=True)
+    if month_recs:
+        m_list_df = pd.DataFrame(
+            [
+                {
+                    "id": str(i + 1),
+                    "delivery_date": mr["delivery_date"],
+                    "customer_name": mr["customer_name"],
+                    "so_number": mr["so_number"],
+                    "motor_name": mr["motor_name"],
+                    "order_qty": mr["order_qty"],
+                    "status": mr["status"],
+                    "shortage_items": mr["shortage_items"],
+                }
+                for i, mr in enumerate(month_recs)
+            ]
+        )
+        st.dataframe(
+            style_erp_dataframe(prepare_display_dataframe(m_list_df, lookups, "Live_Tracking")),
+            use_container_width=True,
+            hide_index=True,
+            height=240,
+        )
+    else:
+        st.info(f"No delivery motor plans scheduled in {py_cal.month_name[show_m]} {show_y}.")
+
+    st.markdown("</div>", unsafe_allow_html=True)
+
+
 def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict):
     today_dt = date.today()
     cust_col = next((c for c in df_live.columns if "customer" in c and "name" in c), None) if not df_live.empty else None
@@ -2388,295 +2686,23 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
     if "ov_cal_month" not in st.session_state:
         st.session_state["ov_cal_month"] = today_dt.month
 
-    left_col, right_col = st.columns([5.2, 6.8])
+    view_mode = st.radio(
+        "Dashboard Display Mode",
+        ["Quality Objectives", "Delivery Calendar", "Both (Split View)"],
+        horizontal=True,
+        key="ov_dashboard_view_mode",
+    )
 
-    with left_col:
-        st.markdown('<div class="ov-panel">', unsafe_allow_html=True)
-        st.markdown('<div class="ov-panel-head"><div class="ov-panel-title">Quality Objectives (AppSheet Table View)</div><span class="badge-blue">Department-Wise</span></div>', unsafe_allow_html=True)
-
-        if df_qo_src.empty:
-            st.info("Quality Objectives sheet is empty or not synced yet. Click Refresh above.")
-            st.markdown("</div>", unsafe_allow_html=True)
-        else:
-            yr_c = next((c for c in df_qo_src.columns if c == "year" or c.endswith("_year")), None)
-            dp_c = next((c for c in df_qo_src.columns if "department" in c or c == "dept"), None)
-            rec_c = next((c for c in df_qo_src.columns if any(k in c for k in ("record_id", "rec_id", "objective_id"))), None)
-            tsk_c = next((c for c in df_qo_src.columns if any(k in c for k in ("task_name", "objective_name", "kpi_name", "objective"))), None)
-            key_c = next((c for c in df_qo_src.columns if any(k in c for k in ("objective_key", "obj_key", "key"))), None)
-            tgt_c = next((c for c in df_qo_src.columns if any(k in c for k in ("target_plan_display", "target_plan", "target_uom", "target"))), None)
-            rsp_c = next((c for c in df_qo_src.columns if any(k in c for k in ("responsible_person", "owner", "person", "assignee"))), None)
-            st_c = next((c for c in df_qo_src.columns if "status" in c), None)
-            ytd_c = next((c for c in df_qo_src.columns if "ytd" in c), None)
-
-            qf1, qf2 = st.columns(2)
-            yr_list = ["ALL YEARS"]
-            if yr_c:
-                yrs_raw = sorted({normalize_text_display(x) for x in df_qo_src[yr_c].tolist() if normalize_text_display(x)}, reverse=True)
-                yr_list += yrs_raw
-            sel_yr = qf1.selectbox("Year", yr_list, key="ov_appsheet_qo_yr")
-
-            dp_list = ["ALL DEPTS"]
-            if dp_c:
-                dps_raw = sorted({normalize_text_display(x) for x in df_qo_src[dp_c].tolist() if normalize_text_display(x)}, key=str.lower)
-                dp_list += dps_raw
-            sel_dp = qf2.selectbox("Department", dp_list, key="ov_appsheet_qo_dp")
-
-            if "ov_qo_edit_open" not in st.session_state:
-                st.session_state["ov_qo_edit_open"] = False
-
-            qo_work = df_qo_src.copy()
-            if yr_c and sel_yr != "ALL YEARS":
-                qo_work = qo_work[qo_work[yr_c].apply(normalize_text_display) == sel_yr]
-            if dp_c and sel_dp != "ALL DEPTS":
-                qo_work = qo_work[qo_work[dp_c].apply(normalize_text_display) == sel_dp]
-
-            if st.button("Quick Update Quality Objective", key="ov_qo_quick_upd_btn", type="primary", use_container_width=True):
-                st.session_state["ov_qo_edit_open"] = not st.session_state["ov_qo_edit_open"]
-                st.rerun()
-
-            if st.session_state["ov_qo_edit_open"] and not qo_work.empty:
-                qo_headers = st.session_state.get(f"headers_{qo_source_name}") or pull_sheet_to_store(qo_source_name)[1]
-                pick_map = {}
-                pick_labels = []
-                for r_i, qr in qo_work.iterrows():
-                    t_s = normalize_text_display(qr.get(tsk_c, "")) if tsk_c else ""
-                    k_s = normalize_text_display(qr.get(key_c, "")) if key_c else ""
-                    d_s = normalize_text_display(qr.get(dp_c, "")) if dp_c else ""
-                    y_s = normalize_text_display(qr.get(yr_c, "")) if yr_c else ""
-                    lbl = f"[{d_s}] {t_s or k_s or f'Row {r_i + 1}'} ({y_s})"
-                    if lbl in pick_map:
-                        lbl = f"{lbl} #{r_i + 1}"
-                    pick_map[lbl] = (r_i, qr)
-                    pick_labels.append(lbl)
-
-                picked_lbl = st.selectbox("Select Objective Row to Update", pick_labels, key="ov_qo_row_pick")
-                orig_idx, cur_qr = pick_map[picked_lbl]
-                sheet_rn = int(orig_idx) + 2
-
-                with st.container(border=True):
-                    upd_d = {}
-                    uc1, uc2 = st.columns(2)
-                    for h_i, h_n in enumerate(qo_headers):
-                        hn = str(h_n or "").strip()
-                        if not hn:
-                            continue
-                        c_db = to_col_name(hn, h_i)
-                        cv = normalize_text_display(cur_qr.get(c_db, ""))
-                        hl = hn.lower()
-                        if "status" in hl:
-                            s_opts = ["", "Not Achieved", "Achieved", "Not Met", "Met", "On Track", "In Progress", "Closed"]
-                            if cv and cv not in s_opts:
-                                s_opts.insert(1, cv)
-                            upd_d[hn] = uc1.selectbox(hn, s_opts, index=s_opts.index(cv) if cv in s_opts else 0, key=f"ov_qo_inp_{hn}")
-                        elif any(k in hl for k in ("target", "ytd", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")):
-                            t_ui = uc1 if (h_i % 2 == 0) else uc2
-                            upd_d[hn] = t_ui.text_input(hn, value=cv, key=f"ov_qo_inp_{hn}")
-                        else:
-                            upd_d[hn] = cv
-
-                    ytd_h = next((h for h in qo_headers if "ytd" in str(h).lower()), None)
-                    if ytd_h:
-                        re_ytd = _recompute_ytd_from_months(upd_d, qo_headers)
-                        if re_ytd:
-                            upd_d[ytd_h] = re_ytd
-
-                    b_s1, b_s2 = st.columns(2)
-                    if b_s1.button("Save Objective Update", key="ov_qo_save_btn", type="primary", use_container_width=True):
-                        with st.spinner("Updating Quality Objective..."):
-                            res_u = push_row_to_google(qo_source_name, "update", upd_d, row_number=sheet_rn)
-                            if res_u.get("ok"):
-                                pull_sheet_to_store(qo_source_name, force_refresh=True)
-                                st.session_state["ov_qo_edit_open"] = False
-                                st.success("Quality Objective updated!")
-                                st.rerun()
-                            else:
-                                st.error(f"Update failed: {res_u.get('error')}")
-                    if b_s2.button("Cancel", key="ov_qo_cancel_btn", use_container_width=True):
-                        st.session_state["ov_qo_edit_open"] = False
-                        st.rerun()
-
-            if qo_work.empty:
-                st.info("No Quality Objectives match the selected filter.")
-            else:
-                m_cols_found = [(m, _find_month_column(qo_work, m)) for m in range(1, 13) if _find_month_column(qo_work, m)]
-                short_m_headers = [f"{py_cal.month_abbr[m]}" for m, _ in m_cols_found]
-
-                tbl_parts = [
-                    '<div style="overflow-x:auto;"><table class="appsheet-obj-table"><thead><tr>'
-                    '<th>Task_Name</th>'
-                    '<th>Objective_Key</th>'
-                    '<th>Record_ID</th>'
-                    '<th>Year</th>'
-                    '<th>Target_Plan</th>'
-                    '<th>Responsible_Person</th>'
-                    '<th>Status</th>'
-                ]
-                for sm_h in short_m_headers:
-                    tbl_parts.append(f'<th style="text-align:center;">{escape(sm_h)}</th>')
-                tbl_parts.append('<th style="text-align:center;">YTD_Avg</th></tr></thead><tbody>')
-
-                grp_field = dp_c or "_dept_grp"
-                if grp_field == "_dept_grp":
-                    qo_work = qo_work.copy()
-                    qo_work["_dept_grp"] = "General"
-
-                total_col_span = 8 + len(m_cols_found)
-
-                for dept_val, d_grp in qo_work.groupby(grp_field, sort=True):
-                    d_name = normalize_text_display(dept_val) or "General"
-                    tbl_parts.append(
-                        f'<tr class="obj-dept-banner"><td colspan="{total_col_span}">{escape(d_name)} ({len(d_grp)})</td></tr>'
-                    )
-                    for _, qr in d_grp.iterrows():
-                        t_v = normalize_text_display(qr.get(tsk_c, "-")) if tsk_c else "-"
-                        k_v = normalize_text_display(qr.get(key_c, "-")) if key_c else "-"
-                        r_v = normalize_text_display(qr.get(rec_c, "-")) if rec_c else "-"
-                        y_v = normalize_text_display(qr.get(yr_c, "-")) if yr_c else "-"
-                        tg_v = normalize_text_display(qr.get(tgt_c, "-")) if tgt_c else "-"
-                        rp_v = normalize_text_display(qr.get(rsp_c, "-")) if rsp_c else "-"
-                        st_v = normalize_text_display(qr.get(st_c, "-")) if st_c else "-"
-                        yt_v = normalize_text_display(qr.get(ytd_c, "-")) if ytd_c else "-"
-
-                        st_up = st_v.upper()
-                        if any(k in st_up for k in ("NOT ACHIEVED", "NOT MET", "BAD", "OVERDUE", "FAIL")):
-                            st_cls = "obj-st-bad"
-                        elif any(k in st_up for k in ("ACHIEVED", "MET", "GOOD", "OK", "ON TRACK", "CLOSED")):
-                            st_cls = "obj-st-good"
-                        else:
-                            st_cls = "obj-st-warn"
-
-                        tbl_parts.append(
-                            f'<tr>'
-                            f'<td class="obj-task-cell">{escape(t_v)}</td>'
-                            f'<td>{escape(k_v)}</td>'
-                            f'<td>{escape(r_v)}</td>'
-                            f'<td>{escape(y_v)}</td>'
-                            f'<td class="obj-target-cell">{escape(tg_v)}</td>'
-                            f'<td>{escape(rp_v)}</td>'
-                            f'<td class="{st_cls}">{escape(st_v)}</td>'
-                        )
-                        for _, mc_name in m_cols_found:
-                            mv_disp = normalize_text_display(qr.get(mc_name, "")) or "-"
-                            mv_num = _parse_numeric_metric(mv_disp)
-                            m_cell_cls = "obj-num-active" if (mv_num is not None and mv_num != 0.0) else "obj-num-cell"
-                            tbl_parts.append(f'<td class="{m_cell_cls}">{escape(mv_disp)}</td>')
-                        tbl_parts.append(f'<td class="obj-ytd-cell">{escape(yt_v)}</td></tr>')
-
-                tbl_parts.append("</tbody></table></div>")
-                st.markdown("".join(tbl_parts), unsafe_allow_html=True)
-
-        st.markdown("</div>", unsafe_allow_html=True)
-
-    with right_col:
-        st.markdown('<div class="ov-panel">', unsafe_allow_html=True)
-        st.markdown('<div class="ov-panel-head"><div class="ov-panel-title">Delivery Motor Plan Calendar</div><span class="badge-blue">Monthly View</span></div>', unsafe_allow_html=True)
-
-        avail_years = sorted({r["year"] for r in schedule_records} | {today_dt.year, today_dt.year - 1, today_dt.year + 1}, reverse=True)
-        cur_y = int(st.session_state["ov_cal_year"])
-        cur_m = int(st.session_state["ov_cal_month"])
-        if cur_y not in avail_years:
-            cur_y = today_dt.year if today_dt.year in avail_years else avail_years[0]
-            st.session_state["ov_cal_year"] = cur_y
-
-        c_nav1, c_nav2, c_nav3, c_nav4, c_nav5 = st.columns([0.8, 1.4, 1.8, 0.8, 1.0])
-        if c_nav1.button("<", key="cal_prev_m_btn", use_container_width=True):
-            if cur_m == 1:
-                st.session_state["ov_cal_month"] = 12
-                st.session_state["ov_cal_year"] = cur_y - 1
-            else:
-                st.session_state["ov_cal_month"] = cur_m - 1
-            st.rerun()
-
-        m_names = [py_cal.month_name[m] for m in range(1, 13)]
-        picked_m_name = c_nav2.selectbox("Month", m_names, index=cur_m - 1, key="cal_month_sel", label_visibility="collapsed")
-        st.session_state["ov_cal_month"] = m_names.index(picked_m_name) + 1
-
-        picked_y_val = c_nav3.selectbox("Year", avail_years, index=avail_years.index(cur_y), key="cal_year_sel", label_visibility="collapsed")
-        st.session_state["ov_cal_year"] = int(picked_y_val)
-
-        if c_nav4.button(">", key="cal_next_m_btn", use_container_width=True):
-            if cur_m == 12:
-                st.session_state["ov_cal_month"] = 1
-                st.session_state["ov_cal_year"] = cur_y + 1
-            else:
-                st.session_state["ov_cal_month"] = cur_m + 1
-            st.rerun()
-
-        if c_nav5.button("Today", key="cal_today_btn", use_container_width=True):
-            st.session_state["ov_cal_year"] = today_dt.year
-            st.session_state["ov_cal_month"] = today_dt.month
-            st.rerun()
-
-        show_y = int(st.session_state["ov_cal_year"])
-        show_m = int(st.session_state["ov_cal_month"])
-
-        cal_matrix = py_cal.Calendar(firstweekday=0).monthdatescalendar(show_y, show_m)
-        cal_html = [
-            '<table class="cal-grid-table"><thead><tr>'
-            '<th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th>'
-            '</tr></thead><tbody>'
-        ]
-        for week_dates in cal_matrix:
-            cal_html.append("<tr>")
-            for d_cell in week_dates:
-                cell_classes = ["cal-day-cell"]
-                if d_cell.month != show_m:
-                    cell_classes.append("cal-muted")
-                if d_cell == today_dt:
-                    cell_classes.append("cal-today")
-
-                day_items = events_by_date.get(d_cell, [])
-                pills_html = []
-                for it_ev in day_items[:2]:
-                    p_cls = f"pill-{it_ev['state']}"
-                    pills_html.append(f'<div class="cal-pill {p_cls}" title="{escape(it_ev["pill_label"])}">{escape(it_ev["pill_label"])}</div>')
-                if len(day_items) > 2:
-                    pills_html.append(f'<div class="cal-more-txt">+{len(day_items) - 2} more</div>')
-
-                cal_html.append(
-                    f'<td class="{" ".join(cell_classes)}"><div class="cal-day-num">{d_cell.day}</div>{"".join(pills_html)}</td>'
-                )
-            cal_html.append("</tr>")
-        cal_html.append("</tbody></table>")
-        st.markdown("".join(cal_html), unsafe_allow_html=True)
-
-        st.markdown(
-            '<div class="cal-legend-row">'
-            '<span class="cal-leg-pill cal-leg-blue">Upcoming = Blue</span>'
-            '<span class="cal-leg-pill cal-leg-red">Crossed = Red</span>'
-            '<span class="cal-leg-pill cal-leg-green">Completed = Green</span>'
-            '</div>',
-            unsafe_allow_html=True,
-        )
-
-        month_recs = [r for r in schedule_records if r["year"] == show_y and r["month"] == show_m]
-        st.markdown(f'<div class="screen-heading">{escape(py_cal.month_name[show_m])} {show_y} Delivery Motor Plans ({len(month_recs)})</div>', unsafe_allow_html=True)
-        if month_recs:
-            m_list_df = pd.DataFrame(
-                [
-                    {
-                        "id": str(i + 1),
-                        "delivery_date": mr["delivery_date"],
-                        "customer_name": mr["customer_name"],
-                        "so_number": mr["so_number"],
-                        "motor_name": mr["motor_name"],
-                        "order_qty": mr["order_qty"],
-                        "status": mr["status"],
-                        "shortage_items": mr["shortage_items"],
-                    }
-                    for i, mr in enumerate(month_recs)
-                ]
-            )
-            st.dataframe(
-                style_erp_dataframe(prepare_display_dataframe(m_list_df, lookups, "Live_Tracking")),
-                use_container_width=True,
-                hide_index=True,
-                height=230,
-            )
-        else:
-            st.info(f"No delivery motor plans scheduled in {py_cal.month_name[show_m]} {show_y}.")
-
-        st.markdown("</div>", unsafe_allow_html=True)
+    if view_mode == "Quality Objectives":
+        _render_quality_objectives_panel(df_qo_src, qo_source_name, today_dt)
+    elif view_mode == "Delivery Calendar":
+        _render_delivery_calendar_panel(schedule_records, events_by_date, today_dt, lookups)
+    else:
+        left_col, right_col = st.columns([5.2, 6.8])
+        with left_col:
+            _render_quality_objectives_panel(df_qo_src, qo_source_name, today_dt)
+        with right_col:
+            _render_delivery_calendar_panel(schedule_records, events_by_date, today_dt, lookups)
 
 
 def render_row_click_detail_card(disp_df: pd.DataFrame, active_idx: int, state_prefix: str):
