@@ -15,7 +15,6 @@ import pandas as pd
 import plotly.graph_objects as go
 import requests
 import streamlit as st
-import streamlit.components.v1 as components
 import urllib3
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -333,11 +332,6 @@ st.markdown(
     .kpi-val { font-size: 1.18rem; font-weight: 900; margin: 2px 0; line-height: 1.15; }
     .kpi-detail { font-size: 0.68rem; font-weight: 600; opacity: 0.96; }
 
-    .highlights-strip { display: flex; flex-wrap: wrap; gap: 8px; background: linear-gradient(90deg, #f0f9ff 0%, #fefce8 50%, #fdf2f8 100%); border: 1px solid #bae6fd; border-left: 4px solid #0ea5e9; border-radius: 6px; padding: 7px 11px; margin: 6px 0 8px 0; font-size: 0.74rem; color: #0f172a; }
-    .hl-pill { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 999px; padding: 3px 10px; font-weight: 700; }
-    .hl-pill.alert-pill { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
-    .hl-pill.ok-pill { background: #dcfce7; border-color: #86efac; color: #166534; }
-
     .screen-heading { font-size: 0.85rem; font-weight: 800; color: #1e3a8a; border-left: 4px solid #2563eb; background: #f8fafc; padding: 5px 10px; border-radius: 0 5px 5px 0; margin: 10px 0 6px 0; }
 
     .color-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px; margin: 4px 0 8px 0; font-size: 0.72rem; font-weight: 600; color: #1e293b; }
@@ -381,8 +375,6 @@ st.markdown(
     .cal-leg-green { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
 
     .badge-good { background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 2px 9px; border-radius: 999px; font-size: 0.70rem; font-weight: 800; display: inline-block; }
-    .badge-bad { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 2px 9px; border-radius: 999px; font-size: 0.70rem; font-weight: 800; display: inline-block; }
-    .badge-warn { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 2px 9px; border-radius: 999px; font-size: 0.70rem; font-weight: 800; display: inline-block; }
     .badge-blue { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; padding: 2px 9px; border-radius: 999px; font-size: 0.70rem; font-weight: 800; display: inline-block; }
     .qc-card { background: #ffffff; border: 1px solid #dce5ef; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
     .qc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid #eef2f6; padding-bottom: 7px; margin-bottom: 9px; }
@@ -878,6 +870,35 @@ def render_color_legend():
     )
 
 
+def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: dict):
+    display_key = PAGE_LABELS.get(page_key, page_key.replace("_", " "))
+    total_rows = len(df)
+    open_cnt = closed_cnt = date_cross_cnt = 0
+    today_dt = date.today()
+    if not df.empty:
+        status_col = "overall_status" if "overall_status" in df.columns else next((c for c in df.columns if "status" in c), None)
+        if status_col:
+            st_up = df[status_col].astype(str).str.strip().str.upper()
+            open_cnt = int(st_up.isin(["OPEN", "PARTIAL", "PENDING", "NOT ACHIEVED", "NOT MET"]).sum())
+            closed_cnt = int(st_up.isin(["CLOSE", "CLOSED", "COMPLETED", "APPROVED", "ACHIEVED", "MET", "GOOD"]).sum())
+        date_cols = [c for c in df.columns if "date" in c and "updated" not in c and "synced" not in c]
+        target_d_col = next((c for c in date_cols if any(k in c for k in ("delivery", "due", "target", "plan"))), None) or (date_cols[0] if date_cols else None)
+        if target_d_col:
+            date_cross_cnt = sum(1 for v in df[target_d_col].tolist() if classify_delivery_3_categories(v, today_dt)[0] == "CROSSED")
+    open_pct = round((open_cnt / total_rows) * 100, 1) if total_rows else 0.0
+    closed_pct = round((closed_cnt / total_rows) * 100, 1) if total_rows else 0.0
+    cross_pct = round((date_cross_cnt / total_rows) * 100, 1) if total_rows else 0.0
+    st.markdown(
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total ({escape(display_key)})</div><div class="kpi-val">{total_rows:,}</div><div class="kpi-detail">Live Sheet</div></div>'
+        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Open / Active</div><div class="kpi-val">{open_cnt:,} ({open_pct}%)</div><div class="kpi-detail">{time.strftime("%I:%M:%S %p")}</div></div>'
+        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Date Crossed</div><div class="kpi-val">{date_cross_cnt:,} ({cross_pct}%)</div><div class="kpi-detail">Overdue Records</div></div>'
+        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Closed / Achieved</div><div class="kpi-val">{closed_cnt:,} ({closed_pct}%)</div><div class="kpi-detail">Completed</div></div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+
 def _find_month_column(df: pd.DataFrame, month_num: int):
     full_m, short_m = py_cal.month_name[month_num].lower(), py_cal.month_abbr[month_num].lower()
     return next((c for c in df.columns if str(c).strip().lower() in (full_m, short_m) or str(c).strip().lower().startswith(short_m + "_")), None)
@@ -1047,6 +1068,148 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
             _render_delivery_calendar_panel(recs, by_date, today_dt)
 
 
+def _build_fishbone_svg(nc_no: str, problem: str, causes: dict) -> str:
+    man_c = escape(causes.get("Man", "Operator skill / inspection gap"))
+    mac_c = escape(causes.get("Machine", "Fixture / calibration drift"))
+    mat_c = escape(causes.get("Material", "Incoming lot variation"))
+    met_c = escape(causes.get("Method", "Standard work / SOP gap"))
+    env_c = escape(causes.get("Environment", "Lighting / temp / dust"))
+    mea_c = escape(causes.get("Measurement", "Gauge R&R / ring gauge check"))
+    prob_txt = escape((problem or "Customer NC")[:44])
+    return f"""
+    <svg viewBox="0 0 960 360" width="100%" style="background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;">
+      <line x1="60" y1="180" x2="770" y2="180" stroke="#0f172a" stroke-width="4"/>
+      <rect x="770" y="135" width="170" height="90" rx="8" fill="#1d4ed8"/>
+      <text x="855" y="168" fill="#fff" font-size="12" font-weight="bold" text-anchor="middle">{escape(nc_no or "NC")}</text>
+      <text x="855" y="192" fill="#e0f2fe" font-size="10" text-anchor="middle">{prob_txt}</text>
+      <line x1="200" y1="55" x2="310" y2="180" stroke="#0284c7" stroke-width="3"/>
+      <text x="200" y="45" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Man: {man_c[:26]}</text>
+      <line x1="410" y1="55" x2="520" y2="180" stroke="#0284c7" stroke-width="3"/>
+      <text x="410" y="45" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Machine: {mac_c[:26]}</text>
+      <line x1="620" y1="55" x2="730" y2="180" stroke="#0284c7" stroke-width="3"/>
+      <text x="620" y="45" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Material: {mat_c[:26]}</text>
+      <line x1="200" y1="305" x2="310" y2="180" stroke="#059669" stroke-width="3"/>
+      <text x="200" y="325" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Method: {met_c[:26]}</text>
+      <line x1="410" y1="305" x2="520" y2="180" stroke="#059669" stroke-width="3"/>
+      <text x="410" y="325" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Env: {env_c[:26]}</text>
+      <line x1="620" y1="305" x2="730" y2="180" stroke="#059669" stroke-width="3"/>
+      <text x="620" y="325" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Measure: {mea_c[:26]}</text>
+    </svg>
+    """
+
+
+def render_customer_nc_register_page(lookups: dict):
+    tab_name = "Customer NC Register"
+    df_nc = load_local_df(tab_name, auto_pull_if_missing=True)
+
+    total_nc = len(df_nc)
+    nc_no_col = next((c for c in df_nc.columns if "nc_reg" in c or "reg_no" in c or "nc_no" in c), None) if not df_nc.empty else None
+    cust_col = next((c for c in df_nc.columns if "customer" in c and "name" in c), None) if not df_nc.empty else None
+    comp_col = next((c for c in df_nc.columns if "complaint" in c or "detail" in c), None) if not df_nc.empty else None
+    ca_col = next((c for c in df_nc.columns if "corrective" in c or "action" in c or "capa" in c), None) if not df_nc.empty else None
+    open_nc = int(df_nc[ca_col].apply(lambda v: not is_meaningful_shortage(v)).sum()) if (not df_nc.empty and ca_col) else total_nc
+    closed_nc = max(0, total_nc - open_nc)
+    uniq_cust = df_nc[cust_col].nunique() if (not df_nc.empty and cust_col) else 0
+    st.markdown(
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total NC Complaints</div><div class="kpi-val">{total_nc}</div><div class="kpi-detail">Customer NC Register</div></div>'
+        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Open / Action Pending</div><div class="kpi-val">{open_nc}</div><div class="kpi-detail">Needs Corrective Action</div></div>'
+        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Action Taken / Closed</div><div class="kpi-val">{closed_nc}</div><div class="kpi-detail">CAPA Updated</div></div>'
+        f'<div class="kpi-card kpi-purple"><div class="kpi-label">Affected Customers</div><div class="kpi-val">{uniq_cust}</div><div class="kpi-detail">Unique Accounts</div></div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+    render_color_legend()
+
+    if df_nc.empty:
+        st.info("Customer NC Register is empty.")
+        return
+
+    nc_tabs = st.tabs(["NC Register & Cards", "7 QC Tools Suite"])
+    with nc_tabs[0]:
+        disp_nc = prepare_display_dataframe(df_nc, lookups, tab_name)
+        if not disp_nc.empty and has_action("export"):
+            st.download_button("Export NC Register (.xlsx)", data=dataframe_to_xlsx_bytes(disp_nc, "Customer_NC_Register"), file_name=f"Customer_NC_Register_{date.today()}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        st.dataframe(style_erp_dataframe(disp_nc), use_container_width=True, hide_index=True, height=300)
+
+        st.markdown('<div class="screen-heading">NC Detail Cards</div>', unsafe_allow_html=True)
+        for idx, r in df_nc.iterrows():
+            nc_id = normalize_text_display(r.get(nc_no_col, f"NC-{idx+1}")) if nc_no_col else f"NC-{idx+1}"
+            c_name = normalize_text_display(r.get(cust_col, "-")) if cust_col else "-"
+            comp = normalize_text_display(r.get(comp_col, "-")) if comp_col else "-"
+            ca = normalize_text_display(r.get(ca_col, "")) if ca_col else ""
+            badge = '<span class="badge-good">ACTION TAKEN</span>' if is_meaningful_shortage(ca) else '<span class="priority-badge">OPEN NC</span>'
+            st.markdown(
+                f'<div class="qc-card"><div class="qc-head"><div><b>{escape(nc_id)}</b> &bull; {escape(c_name)}</div>{badge}</div>'
+                f'<div><b>Complaint:</b> {escape(comp)}</div>'
+                f'<div style="margin-top:4px;"><b>Corrective Action:</b> {escape(ca or "Pending")}</div></div>',
+                unsafe_allow_html=True,
+            )
+
+    with nc_tabs[1]:
+        labels = [f"{normalize_text_display(r.get(nc_no_col, f'Row {i+1}'))} - {normalize_text_display(r.get(cust_col, ''))}" for i, r in df_nc.iterrows()]
+        sel_i = st.selectbox("Select NC Record for 7 QC Analysis", range(len(labels)), format_func=lambda i: labels[i], key="qc_sel_nc")
+        cur_r = df_nc.iloc[sel_i]
+        cur_nc_no = normalize_text_display(cur_r.get(nc_no_col, f"NC-{sel_i+1}")) if nc_no_col else f"NC-{sel_i+1}"
+        cur_comp = normalize_text_display(cur_r.get(comp_col, "")) if comp_col else ""
+
+        t1, t2, t3, t4, t5, t6, t7 = st.tabs(["1. Pareto", "2. Fishbone", "3. 5-Why", "4. Check Sheet", "5. Histogram", "6. Control Chart", "7. Scatter"])
+        with t1:
+            base_col = comp_col or cust_col or df_nc.columns[0]
+            vc = df_nc[base_col].astype(str).apply(normalize_text_display).value_counts().head(8)
+            cum_pct = (vc.cumsum() / max(1, vc.sum())) * 100
+            fig = go.Figure()
+            fig.add_bar(x=vc.index.tolist(), y=vc.values.tolist(), name="Count", marker_color="#1d4ed8")
+            fig.add_scatter(x=vc.index.tolist(), y=cum_pct.tolist(), name="Cumulative %", yaxis="y2", mode="lines+markers", marker_color="#dc2626")
+            fig.update_layout(yaxis2=dict(overlaying="y", side="right", range=[0, 105]), height=320, title="Pareto Chart (80/20)")
+            st.plotly_chart(fig, use_container_width=True)
+        with t2:
+            c_cols = st.columns(3)
+            causes = {
+                "Man": c_cols[0].text_input("Man", "Operator skill gap", key="fb_man"),
+                "Machine": c_cols[1].text_input("Machine", "Test rig / fixture", key="fb_mac"),
+                "Material": c_cols[2].text_input("Material", "Incoming lot / ring gauge", key="fb_mat"),
+                "Method": c_cols[0].text_input("Method", "SOP / inspection step", key="fb_met"),
+                "Environment": c_cols[1].text_input("Environment", "Shopfloor condition", key="fb_env"),
+                "Measurement": c_cols[2].text_input("Measurement", "Gauge R&R verification", key="fb_mea"),
+            }
+            st.markdown(_build_fishbone_svg(cur_nc_no, cur_comp, causes), unsafe_allow_html=True)
+        with t3:
+            w1 = st.text_input("Why 1", cur_comp, key="w1")
+            w2 = st.text_input("Why 2", "", key="w2")
+            w3 = st.text_input("Why 3", "", key="w3")
+            w4 = st.text_input("Why 4", "", key="w4")
+            w5 = st.text_input("Why 5 (Root Cause)", "", key="w5")
+            st.info(f"Root Cause Summary ({cur_nc_no}): {w5 or w3 or w1}")
+        with t4:
+            chk_df = pd.DataFrame({"Check Point": ["Sample Size", "Visual Check", "Dimension / OD", "Load Test", "CAPA Attached"], "Status": ["OK", "OK", "Check", "Check", "Pending"], "Remarks": ["", "", "", "", ""]})
+            st.data_editor(chk_df, use_container_width=True, hide_index=True, key="qc_checksheet")
+        with t5:
+            raw_vals = st.text_input("Sample Measurements (comma separated)", "28.01, 28.02, 28.03, 28.01, 28.00, 28.02", key="qc_hist_vals")
+            nums = [parse_float(x) for x in raw_vals.split(",") if parse_float(x) > 0]
+            if nums:
+                fig_h = go.Figure(go.Histogram(x=nums, nbinsx=6, marker_color="#0284c7"))
+                fig_h.update_layout(height=280, title="Distribution Histogram")
+                st.plotly_chart(fig_h, use_container_width=True)
+        with t6:
+            nums = [parse_float(x) for x in st.session_state.get("qc_hist_vals", "28.01,28.02,28.03,28.01,28.00,28.02").split(",") if parse_float(x) > 0]
+            if len(nums) >= 2:
+                mean_v = sum(nums) / len(nums)
+                fig_c = go.Figure()
+                fig_c.add_scatter(y=nums, mode="lines+markers", name="Sample", line=dict(color="#1d4ed8"))
+                fig_c.add_hline(y=mean_v, line_dash="dash", line_color="#059669", annotation_text=f"Mean {mean_v:.3f}")
+                fig_c.update_layout(height=280, title="X-bar Control Chart")
+                st.plotly_chart(fig_c, use_container_width=True)
+        with t7:
+            x_vals = [parse_float(x) for x in st.text_input("X Series", "1,2,3,4,5,6", key="qc_sx").split(",")]
+            y_vals = [parse_float(y) for y in st.text_input("Y Series", "28.01,28.02,28.03,28.01,28.00,28.02", key="qc_sy").split(",")]
+            n_len = min(len(x_vals), len(y_vals))
+            if n_len >= 2:
+                fig_s = go.Figure(go.Scatter(x=x_vals[:n_len], y=y_vals[:n_len], mode="markers", marker=dict(size=10, color="#7c3aed")))
+                fig_s.update_layout(height=280, title="Scatter Correlation")
+                st.plotly_chart(fig_s, use_container_width=True)
+
+
 def render_employee_permissions_page():
     if not has_action("manage_app"):
         st.error("Permission Denied.")
@@ -1090,6 +1253,16 @@ def render_manage_app_console():
     with t3:
         logs = st.session_state.get("audit_logs", [])
         st.dataframe(pd.DataFrame(logs), use_container_width=True, hide_index=True) if logs else st.info("No audit logs.")
+
+
+def render_add_edit_tabs(selected_page: str, df: pd.DataFrame, lookups: dict):
+    headers = st.session_state.get(f"headers_{selected_page}") or pull_sheet_to_store(selected_page)[1]
+    tab_labels = ["List / View"]
+    if has_action("add") and headers:
+        tab_labels.append("Add Record")
+    if has_action("edit") and headers and not df.empty:
+        tab_labels.append("Edit Record")
+    return st.tabs(tab_labels), headers
 
 
 # ================= APP START =================
@@ -1214,20 +1387,66 @@ elif selected_page == "__DASHBOARD__":
     if not disp.empty and has_action("export"):
         st.download_button("Export Excel (.xlsx)", data=dataframe_to_xlsx_bytes(disp, screen_label), file_name=f"{screen_label}_{date.today()}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=440)
+elif selected_page == "Customer NC Register":
+    render_customer_nc_register_page(lookups)
 else:
     df = load_local_df(selected_page)
-    disp = prepare_display_dataframe(df, lookups, selected_page)
-    c1, c2 = st.columns([4.5, 1.5])
-    q = c1.text_input("Search", key=f"q_{selected_page}")
-    if q.strip() and not disp.empty:
-        ql = q.strip().lower()
-        mask = pd.Series(False, index=disp.index)
-        for col in disp.columns:
-            mask = mask | disp[col].astype(str).str.lower().str.contains(ql, na=False, regex=False)
-        disp = disp[mask]
-    if not disp.empty and has_action("export"):
-        c2.download_button("Export Excel (.xlsx)", data=dataframe_to_xlsx_bytes(disp, screen_label), file_name=f"{screen_label}_{date.today()}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
-    st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=460)
+    render_colorful_screen_dashboard(df, selected_page, lookups)
+    render_color_legend()
+    tabs, headers = render_add_edit_tabs(selected_page, df, lookups)
+    with tabs[0]:
+        disp = prepare_display_dataframe(df, lookups, selected_page)
+        c1, c2 = st.columns([4.5, 1.5])
+        q = c1.text_input("Search", key=f"q_{selected_page}")
+        if q.strip() and not disp.empty:
+            ql = q.strip().lower()
+            mask = pd.Series(False, index=disp.index)
+            for col in disp.columns:
+                mask = mask | disp[col].astype(str).str.lower().str.contains(ql, na=False, regex=False)
+            disp = disp[mask]
+        if not disp.empty and has_action("export"):
+            c2.download_button("Export Excel (.xlsx)", data=dataframe_to_xlsx_bytes(disp, screen_label), file_name=f"{screen_label}_{date.today()}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+        st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=460)
+
+    t_idx = 1
+    if has_action("add") and headers:
+        with tabs[t_idx]:
+            new_row = {}
+            cols_ui = st.columns(2)
+            for hi, hn in enumerate(headers):
+                if str(hn).strip():
+                    new_row[hn] = cols_ui[hi % 2].text_input(hn, key=f"add_{selected_page}_{hn}")
+            if st.button("Save Entry", type="primary", key=f"save_{selected_page}"):
+                r = push_row_to_google(selected_page, "add", new_row)
+                if r.get("ok"):
+                    pull_sheet_to_store(selected_page, force_refresh=True)
+                    st.success("Saved.")
+                    st.rerun()
+        t_idx += 1
+
+    if has_action("edit") and headers and not df.empty:
+        with tabs[t_idx]:
+            chosen_id = st.selectbox("Select Sl.No", df["id"].tolist(), key=f"edit_id_{selected_page}")
+            row_idx = df.index[df["id"] == chosen_id][0]
+            upd_row = {}
+            cols_ui = st.columns(2)
+            for hi, hn in enumerate(headers):
+                if str(hn).strip():
+                    cdb = to_col_name(hn, hi)
+                    upd_row[hn] = cols_ui[hi % 2].text_input(hn, value=str(df.loc[row_idx, cdb]) if cdb in df.columns else "", key=f"ed_{selected_page}_{chosen_id}_{hn}")
+            b1, b2 = st.columns(2)
+            if b1.button("Update Entry", type="primary", key=f"upd_{selected_page}"):
+                r = push_row_to_google(selected_page, "update", upd_row, row_number=int(row_idx) + 2)
+                if r.get("ok"):
+                    pull_sheet_to_store(selected_page, force_refresh=True)
+                    st.success("Updated.")
+                    st.rerun()
+            if has_action("delete") and b2.button("Delete Entry", key=f"del_{selected_page}"):
+                r = push_row_to_google(selected_page, "delete", {}, row_number=int(row_idx) + 2)
+                if r.get("ok"):
+                    pull_sheet_to_store(selected_page, force_refresh=True)
+                    st.success("Deleted.")
+                    st.rerun()
 
 if live_sync and has_action("auto_sync"):
     time.sleep(AUTO_SYNC_SECONDS)
