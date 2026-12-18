@@ -3675,7 +3675,7 @@ else:
             df_combined_view = build_combined_master_items_df(selected_page, df, df_child_items, c_link_keys, lookups=lookups)
 
     render_colorful_screen_dashboard(df, selected_page, lookups)
-render_universal_sheet_analytics(df, selected_page, lookups)
+    render_universal_sheet_analytics(df, selected_page, lookups)
     has_child_pair = selected_page in PARENT_CHILD_MAP
     if has_child_pair:
         tab_names = ["List / View", PARENT_CHILD_MAP[selected_page][2], "Edit Record"]
