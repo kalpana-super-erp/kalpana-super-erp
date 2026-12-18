@@ -4270,3 +4270,686 @@ if selected_page == "Customer NC Register":
 if live_sync:
     time.sleep(AUTO_SYNC_SECONDS)
     st.rerun()
+import io
+import json
+from datetime import date
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+import streamlit.components.v1 as components
+
+st.set_page_config(
+    page_title="Kalpana Super ERP — Customer NC 7QC Suite",
+    page_icon="🐟",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+# -----------------------------
+# ERP-Aligned Mobile-First CSS
+# -----------------------------
+st.markdown(
+    """
+    <style>
+      .erp-banner {
+        background: linear-gradient(90deg, #0b4f8a 0%, #146cb8 100%);
+        color: #ffffff;
+        padding: 12px 18px;
+        border-radius: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+      }
+      .erp-title { font-size: 18px; font-weight: 800; letter-spacing: 0.4px; }
+      .erp-sub { font-size: 12px; opacity: 0.92; }
+
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(150px, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      @media (max-width: 768px) {
+        .kpi-grid { grid-template-columns: repeat(2, minmax(130px, 1fr)); }
+        .erp-title { font-size: 15px; }
+      }
+      .kpi-card {
+        border-radius: 8px;
+        padding: 12px 14px;
+        color: #fff;
+        font-weight: 700;
+      }
+      .kpi-blue { background: #1565c0; }
+      .kpi-green { background: #0d9468; }
+      .kpi-red { background: #d62839; }
+      .kpi-amber { background: #e88d04; }
+      .kpi-val { font-size: 24px; line-height: 1.15; margin: 4px 0; }
+      .kpi-lbl { font-size: 11px; text-transform: uppercase; opacity: 0.95; }
+      .kpi-note { font-size: 11px; opacity: 0.9; }
+
+      .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+      .pill {
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        border: 1px solid rgba(0,0,0,0.12);
+      }
+      .pill-red { background: #fde8ea; color: #b4232c; }
+      .pill-green { background: #e3f7ef; color: #0b6e4f; }
+      .pill-blue { background: #e6f0fa; color: #0b4f8a; }
+
+      .qc-card {
+        background: #ffffff;
+        border: 1px solid #dce5ef;
+        border-radius: 10px;
+        padding: 14px;
+        margin-bottom: 14px;
+        box-shadow: 0 1px 4px rgba(15,23,42,0.06);
+      }
+      .qc-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid #eef2f6;
+        padding-bottom: 8px;
+        margin-bottom: 10px;
+      }
+      .priority-badge {
+        background: #d62839;
+        color: #fff;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# -----------------------------
+# Initial NC Register Data
+# -----------------------------
+DEFAULT_RECORDS = [
+    {
+        "Sl.No": 1,
+        "Customer NC Reg NO": "CNC-01/26-27",
+        "Date": "8-Aug-26",
+        "Customer Name": "Roots Multiclean Pvt Ltd- Uni",
+        "Debit Note NO": "5900001348",
+        "Col 5": "28.07.2026",
+        "Part Name": "928532",
+        "Part Number": "850Watts 110V/100V/50Hz/60Hz CSCR W44 Motor-41156",
+        "Serial NO": "26-1351",
+        "Complaint Details": "Machine test failure under load condition",
+        "Issue Category": "Machine Test Failure (Load)",
+        "Corrective Action": "We have informed the supplier to dispatch the material to us only after load test verification.",
+        "Status": "CLOSED",
+        "Observed OD (mm)": None,
+    },
+    {
+        "Sl.No": 2,
+        "Customer NC Reg NO": "CNC-02/26-27",
+        "Date": "8-Aug-26",
+        "Customer Name": "Roots Multiclean Pvt Ltd- Uni",
+        "Debit Note NO": "5900001348",
+        "Col 5": "28.07.2026",
+        "Part Name": "928532",
+        "Part Number": "850Watts 110V/100V/50Hz/60Hz CSCR W44 Motor-41156",
+        "Serial NO": "26-1359",
+        "Complaint Details": "Machine test failure under load condition",
+        "Issue Category": "Machine Test Failure (Load)",
+        "Corrective Action": "We have informed the supplier to dispatch the material to us only after load test verification.",
+        "Status": "CLOSED",
+        "Observed OD (mm)": None,
+    },
+    {
+        "Sl.No": 3,
+        "Customer NC Reg NO": "CNC-03/26-27",
+        "Date": "17-Aug-26",
+        "Customer Name": "Roots Multiclean Pvt Ltd- Uni",
+        "Debit Note NO": "5900001492",
+        "Col 5": "12.08.2026",
+        "Part Name": "553340074",
+        "Part Number": "3.0HP 4P 230V/50Hz Foot Cum B14FL Motor-HPJ",
+        "Serial NO": "26-5827",
+        "Complaint Details": "OD 28 mm (+0.009,-0.004) Observed 28.01 to 28.03 mm",
+        "Issue Category": "OD Dimensional Out-of-Spec",
+        "Corrective Action": "100% inspection will be carried out using a Ring Gauge to ensure that the OD stays within spec.",
+        "Status": "CLOSED",
+        "Observed OD (mm)": 28.02,
+    },
+]
+
+if "nc_df" not in st.session_state:
+    st.session_state.nc_df = pd.DataFrame(DEFAULT_RECORDS)
+
+if "hidden_sections" not in st.session_state:
+    st.session_state.hidden_sections = {
+        "check_sheet": False,
+        "pareto": False,
+        "fishbone": False,
+        "stratification": False,
+        "histogram": False,
+        "scatter": False,
+        "control_chart": False,
+    }
+
+
+def classify_issue(text: str) -> str:
+    t = (text or "").lower()
+    if "load" in t or "test failure" in t:
+        return "Machine Test Failure (Load)"
+    if "od" in t or "dimension" in t or "ring gauge" in t:
+        return "OD Dimensional Out-of-Spec"
+    if "noise" in t or "vibration" in t:
+        return "Noise / Vibration"
+    if "winding" in t or "insulation" in t or "coil" in t:
+        return "Electrical / Winding"
+    return "Other Quality NC"
+
+
+def build_report_html(title: str, df_sub: pd.DataFrame, summary_text: str) -> bytes:
+    table_html = df_sub.to_html(index=False, border=1)
+    html = f"""
+    <html><head><meta charset="utf-8"><title>{title}</title>
+    <style>
+      body {{ font-family: Arial, sans-serif; margin: 24px; color: #1e293b; }}
+      h1 {{ color: #0b4f8a; }}
+      table {{ border-collapse: collapse; width: 100%; font-size: 12px; }}
+      th, td {{ padding: 6px 8px; border: 1px solid #cbd5e1; text-align: left; }}
+      th {{ background: #0b4f8a; color: #fff; }}
+    </style></head><body>
+      <h1>{title}</h1>
+      <p>{summary_text}</p>
+      {table_html}
+    </body></html>
+    """
+    return html.encode("utf-8")
+
+
+def download_pack(section_key: str, label: str, df_sub: pd.DataFrame, extra_note: str = ""):
+    c1, c2 = st.columns(2)
+    with c1:
+        st.download_button(
+            f"⬇️ {label} (CSV)",
+            data=df_sub.to_csv(index=False).encode("utf-8"),
+            file_name=f"{section_key}_report.csv",
+            mime="text/csv",
+            key=f"dl_csv_{section_key}",
+            use_container_width=True,
+        )
+    with c2:
+        st.download_button(
+            f"📄 {label} (HTML)",
+            data=build_report_html(label, df_sub, extra_note),
+            file_name=f"{section_key}_report.html",
+            mime="text/html",
+            key=f"dl_html_{section_key}",
+            use_container_width=True,
+        )
+
+
+def render_fish_fishbone_svg(effect_label: str, count_label: str, ribs: dict) -> str:
+    """Renders a natural, colorful fish-shaped Ishikawa / Fishbone SVG diagram."""
+    bones = [
+        ("Man", "#0ea5e9", ribs.get("Man", ["Operator skill", "Load setup"])),
+        ("Machine", "#f97316", ribs.get("Machine", ["Rig calibration", "Test bench"])),
+        ("Method", "#8b5cf6", ribs.get("Method", ["Missing QC gate", "SOP drift"])),
+        ("Material", "#10b981", ribs.get("Material", ["Winding batch", "CSCR spec"])),
+        ("Measurement", "#eab308", ribs.get("Measurement", ["Gauge/Hz check", "Sensor drift"])),
+        ("Environment", "#ec4899", ribs.get("Environment", ["Temp/humidity", "Shop power"])),
+    ]
+
+    top_coords = [220, 430, 640]
+    bot_coords = [260, 470, 680]
+
+    rib_svg = []
+    for i, (name, color, items) in enumerate(bones):
+        is_top = i % 2 == 0
+        x_spine = top_coords[i // 2] if is_top else bot_coords[i // 2]
+        x_tip = x_spine - 85
+        y_tip = 75 if is_top else 445
+        y_spine = 260
+
+        rib_svg.append(
+            f'<line x1="{x_tip}" y1="{y_tip}" x2="{x_spine}" y2="{y_spine}" '
+            f'stroke="{color}" stroke-width="6" stroke-linecap="round"/>'
+        )
+        rib_svg.append(
+            f'<rect x="{x_tip - 68}" y="{y_tip - 24 if is_top else y_tip + 6}" width="136" height="24" '
+            f'rx="12" fill="{color}"/>'
+        )
+        rib_svg.append(
+            f'<text x="{x_tip}" y="{y_tip - 8 if is_top else y_tip + 22}" text-anchor="middle" '
+            f'fill="#ffffff" font-size="12" font-weight="700" font-family="Arial, sans-serif">{name}</text>'
+        )
+
+        for idx, item in enumerate(items[:2]):
+            t = 0.35 + idx * 0.32
+            bx = x_tip + (x_spine - x_tip) * t
+            by = y_tip + (y_spine - y_tip) * t
+            tx = bx - 52
+            ty = by - 14 if is_top else by + 18
+            rib_svg.append(
+                f'<line x1="{bx:.1f}" y1="{by:.1f}" x2="{tx:.1f}" y2="{ty:.1f}" '
+                f'stroke="{color}" stroke-width="2.5"/>'
+            )
+            rib_svg.append(
+                f'<text x="{tx - 4:.1f}" y="{ty + 4:.1f}" text-anchor="end" '
+                f'fill="#1e293b" font-size="10.5" font-weight="600" font-family="Arial, sans-serif">{item[:26]}</text>'
+            )
+
+    ribs_joined = "\n".join(rib_svg)
+
+    return f"""
+    <div style="width:100%; overflow-x:auto;">
+      <svg viewBox="0 0 1120 520" width="100%" style="min-width:680px; height:auto; display:block;" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="fishBodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.24"/>
+            <stop offset="50%" stop-color="#34d399" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.25"/>
+          </linearGradient>
+          <linearGradient id="fishHeadGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ef4444"/>
+            <stop offset="100%" stop-color="#b91c1c"/>
+          </linearGradient>
+          <linearGradient id="fishTailGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#0284c7"/>
+            <stop offset="100%" stop-color="#06b6d4"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Tail Fin -->
+        <path d="M 145 260 C 90 190, 45 140, 22 155 C 48 210, 52 240, 58 260 C 52 280, 48 310, 22 365 C 45 380, 90 330, 145 260 Z"
+              fill="url(#fishTailGrad)" stroke="#0369a1" stroke-width="2.5"/>
+
+        <!-- Dorsal & Pelvic Fins -->
+        <path d="M 380 148 Q 520 78 680 154 Z" fill="#22c55e" fill-opacity="0.35" stroke="#15803d" stroke-width="2"/>
+        <path d="M 410 372 Q 535 442 665 366 Z" fill="#f59e0b" fill-opacity="0.35" stroke="#b45309" stroke-width="2"/>
+
+        <!-- Fish Body Outline -->
+        <path d="M 145 260 C 235 135, 560 112, 825 190 C 905 215, 935 240, 945 260 C 935 280, 905 305, 825 330 C 560 408, 235 385, 145 260 Z"
+              fill="url(#fishBodyGrad)" stroke="#0f172a" stroke-width="2.5"/>
+
+        <!-- Decorative Scales Arcs -->
+        <path d="M 270 215 A 45 45 0 0 1 270 305" fill="none" stroke="#0284c7" stroke-opacity="0.22" stroke-width="2"/>
+        <path d="M 340 195 A 65 65 0 0 1 340 325" fill="none" stroke="#0d9488" stroke-opacity="0.22" stroke-width="2"/>
+        <path d="M 555 188 A 72 72 0 0 1 555 332" fill="none" stroke="#d97706" stroke-opacity="0.22" stroke-width="2"/>
+
+        <!-- Backbone Spine -->
+        <line x1="115" y1="260" x2="835" y2="260" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/>
+
+        <!-- Fish Ribs (6M Causes) -->
+        {ribs_joined}
+
+        <!-- Fish Head (Major Issue) -->
+        <path d="M 815 186 C 915 192, 1025 214, 1092 260 C 1025 306, 915 328, 815 334 C 845 285, 845 235, 815 186 Z"
+              fill="url(#fishHeadGrad)" stroke="#7f1d1d" stroke-width="2.5"/>
+        <!-- Gill Curve -->
+        <path d="M 855 196 C 882 238, 882 282, 855 324" fill="none" stroke="#fecaca" stroke-width="3"/>
+        <!-- Eye -->
+        <circle cx="1015" cy="240" r="14" fill="#ffffff"/>
+        <circle cx="1019" cy="240" r="7" fill="#0f172a"/>
+        <circle cx="1022" cy="236" r="2.5" fill="#ffffff"/>
+
+        <!-- Head Label -->
+        <text x="935" y="254" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800" font-family="Arial, sans-serif">
+          {effect_label[:24]}
+        </text>
+        <text x="935" y="276" text-anchor="middle" fill="#fde68a" font-size="12" font-weight="700" font-family="Arial, sans-serif">
+          {count_label}
+        </text>
+      </svg>
+    </div>
+    """
+
+
+# -----------------------------
+# Header Banner (ERP Aligned)
+# -----------------------------
+st.markdown(
+    """
+    <div class="erp-banner">
+      <div>
+        <div class="erp-title">KALPANA SUPER ERP — QUALITY → CUSTOMER NC REGISTER (7QC)</div>
+        <div class="erp-sub">Mobile-Ready • Multi-Select Filter • Add NC • Hide/Show Tools • Per-Page Download</div>
+      </div>
+      <div class="erp-sub">FastCached Sync • Live 7QC Analytics</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# -----------------------------
+# Navigation Pages
+# -----------------------------
+page = st.radio(
+    "Page Navigation",
+    ["1. Priority & Register", "2. 7 QC Tools Suite", "3. Fishbone Fish Studio", "4. Add NC & Export"],
+    horizontal=True,
+    label_visibility="collapsed",
+)
+
+df_all = st.session_state.nc_df.copy()
+df_all["Issue Category"] = df_all.apply(
+    lambda r: r.get("Issue Category") or classify_issue(r.get("Complaint Details", "")), axis=1
+)
+
+# -----------------------------
+# Global Multi-Select Filters
+# -----------------------------
+with st.expander("🎛️ Filter / Select Records (Ethu Venumo Atha Select Pannunga)", expanded=True):
+    f1, f2, f3, f4 = st.columns(4)
+    nc_opts = sorted(df_all["Customer NC Reg NO"].dropna().unique().tolist())
+    cat_opts = sorted(df_all["Issue Category"].dropna().unique().tolist())
+    part_opts = sorted(df_all["Part Number"].dropna().unique().tolist())
+    status_opts = sorted(df_all["Status"].dropna().unique().tolist())
+
+    sel_nc = f1.multiselect("NC Reg No", nc_opts, default=nc_opts)
+    sel_cat = f2.multiselect("Issue Category", cat_opts, default=cat_opts)
+    sel_part = f3.multiselect("Part Number", part_opts, default=part_opts)
+    sel_status = f4.multiselect("Status", status_opts, default=status_opts)
+    search_q = st.text_input("Search (Serial No, Debit Note, Complaint, Corrective Action)", "")
+
+df = df_all[
+    df_all["Customer NC Reg NO"].isin(sel_nc)
+    & df_all["Issue Category"].isin(sel_cat)
+    & df_all["Part Number"].isin(sel_part)
+    & df_all["Status"].isin(sel_status)
+].copy()
+
+if search_q.strip():
+    q = search_q.strip().lower()
+    mask = df.apply(lambda row: q in " ".join(row.astype(str)).lower(), axis=1)
+    df = df[mask]
+
+total_n = len(df)
+closed_n = int((df["Status"].str.upper() == "CLOSED").sum()) if total_n else 0
+open_n = total_n - closed_n
+
+cat_counts = df["Issue Category"].value_counts() if total_n else pd.Series(dtype=int)
+top_issue = cat_counts.index[0] if len(cat_counts) else "N/A"
+top_count = int(cat_counts.iloc[0]) if len(cat_counts) else 0
+repeat_n = int((cat_counts[cat_counts >= 2]).sum()) if len(cat_counts) else 0
+repeat_pct = (repeat_n / total_n * 100) if total_n else 0.0
+
+# KPI Strip
+st.markdown(
+    f"""
+    <div class="kpi-grid">
+      <div class="kpi-card kpi-blue">
+        <div class="kpi-lbl">Total (Filtered NC)</div>
+        <div class="kpi-val">{total_n}</div>
+        <div class="kpi-note">Selected Records</div>
+      </div>
+      <div class="kpi-card kpi-green">
+        <div class="kpi-lbl">Open / Active</div>
+        <div class="kpi-val">{open_n}</div>
+        <div class="kpi-note">Pending Action</div>
+      </div>
+      <div class="kpi-card kpi-red">
+        <div class="kpi-lbl">Major Priority #1</div>
+        <div class="kpi-val">{top_count}</div>
+        <div class="kpi-note">{top_issue}</div>
+      </div>
+      <div class="kpi-card kpi-amber">
+        <div class="kpi-lbl">Closed / Achieved</div>
+        <div class="kpi-val">{closed_n} / {total_n}</div>
+        <div class="kpi-note">Repeat: {repeat_pct:.1f}%</div>
+      </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# -----------------------------
+# PAGE 1: Priority & Register
+# -----------------------------
+if page == "1. Priority & Register":
+    st.markdown("### 🚨 Issue Priority Ranking (Edha First Pakkanum?)")
+    if total_n:
+        prio_rows = []
+        for idx, (issue, cnt) in enumerate(cat_counts.items(), start=1):
+            parts_aff = ", ".join(sorted(df[df["Issue Category"] == issue]["Serial NO"].astype(str).unique()))
+            prio_rows.append(
+                {
+                    "Priority": f"#{idx} {'(MAJOR)' if idx == 1 else ''}",
+                    "Issue Category": issue,
+                    "NC Count": int(cnt),
+                    "Share %": round(cnt / total_n * 100, 1),
+                    "Serial Nos": parts_aff,
+                }
+            )
+        prio_df = pd.DataFrame(prio_rows)
+        st.dataframe(prio_df, use_container_width=True, hide_index=True)
+
+    st.markdown("### 📋 Customer NC Register Table")
+    st.dataframe(df, use_container_width=True, hide_index=True)
+    download_pack("page1_priority_register", "Page 1 NC Register", df, f"Top Issue: {top_issue} ({top_count}/{total_n})")
+
+# -----------------------------
+# PAGE 2: 7 QC Tools Suite
+# -----------------------------
+elif page == "2. 7 QC Tools Suite":
+    st.markdown("### 🛠️ 7 QC Tools — Hide/Show Controls")
+    h_cols = st.columns(4)
+    tool_labels = [
+        ("check_sheet", "1. Check Sheet"),
+        ("pareto", "2. Pareto"),
+        ("fishbone", "3. Fishbone"),
+        ("stratification", "4. Stratification"),
+        ("histogram", "5. Histogram"),
+        ("scatter", "6. Scatter"),
+        ("control_chart", "7. Control Chart"),
+    ]
+    for i, (key, lbl) in enumerate(tool_labels):
+        st.session_state.hidden_sections[key] = h_cols[i % 4].checkbox(
+            f"Hide {lbl}", value=st.session_state.hidden_sections[key], key=f"hide_{key}"
+        )
+
+    # 1. Check Sheet
+    if not st.session_state.hidden_sections["check_sheet"]:
+        st.markdown('<div class="qc-card"><div class="qc-head"><b>1. Check Sheet</b><span class="priority-badge">Data Tally</span></div>', unsafe_allow_html=True)
+        cs = df.groupby(["Issue Category", "Part Number", "Status"]).size().reset_index(name="Count") if total_n else pd.DataFrame()
+        st.dataframe(cs, use_container_width=True, hide_index=True)
+        download_pack("qc_check_sheet", "Check Sheet", cs)
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    # 2. Pareto
+    if not st.session_state.hidden_sections["pareto"] and total_n:
+        st.markdown('<div class="qc-card"><div class="qc-head"><b>2. Pareto Chart (80/20 Priority)</b><span class="priority-badge">#1 First</span></div>', unsafe_allow_html=True)
+        p_df = cat_counts.reset_index()
+        p_df.columns = ["Issue", "Count"]
+        p_df["Cum %"] = p_df["Count"].cumsum() / total_n * 100
+        fig_p = go.Figure()
+        fig_p.add_bar(x=p_df["Issue"], y=p_df["Count"], name="NC Count", marker_color="#d62839")
+        fig_p.add_scatter(x=p_df["Issue"], y=p_df["Cum %"], name="Cumulative %", yaxis="y2", mode="lines+markers", line=dict(color="#0b4f8a", width=3))
+        fig_p.update_layout(yaxis=dict(title="Count"), yaxis2=dict(title="Cum %", overlaying="y", side="right", range=[0, 110]), height=340)
+        st.plotly_chart(fig_p, use_container_width=True)
+        download_pack("qc_pareto", "Pareto Chart Data", p_df)
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    # 3. Fishbone
+    if not st.session_state.hidden_sections["fishbone"]:
+        st.markdown('<div class="qc-card"><div class="qc-head"><b>3. Fishbone (Fish Diagram)</b><span class="priority-badge">Root Cause</span></div>', unsafe_allow_html=True)
+        default_ribs = {
+            "Man": ["Load bench skill", "Operator setup"],
+            "Machine": ["Test rig sensor", "Supplier load skip"],
+            "Method": ["Missing pre-QC", "Ring gauge SOP"],
+            "Material": ["CSCR/winding batch", "Bar stock OD"],
+            "Measurement": ["Hz/V check", "Micrometer drift"],
+            "Environment": ["Shop temp", "Voltage sag"],
+        }
+        components.html(
+            render_fish_fishbone_svg(top_issue, f"{top_count}/{total_n} ({top_count/total_n*100:.1f}%)" if total_n else "0", default_ribs),
+            height=540,
+            scrolling=True,
+        )
+        download_pack("qc_fishbone", "Fishbone Summary", pd.DataFrame([{"Issue": k, "Causes": "; ".join(v)} for k, v in default_ribs.items()]))
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    # 4. Stratification
+    if not st.session_state.hidden_sections["stratification"] and total_n:
+        st.markdown('<div class="qc-card"><div class="qc-head"><b>4. Stratification (Part vs Issue)</b></div>', unsafe_allow_html=True)
+        st_df = df.groupby(["Part Number", "Issue Category"]).size().reset_index(name="Count")
+        fig_s = go.Figure()
+        for cat in st_df["Issue Category"].unique():
+            sub = st_df[st_df["Issue Category"] == cat]
+            fig_s.add_bar(name=cat, x=sub["Part Number"], y=sub["Count"])
+        fig_s.update_layout(barmode="stack", height=320)
+        st.plotly_chart(fig_s, use_container_width=True)
+        download_pack("qc_stratification", "Stratification", st_df)
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    # 5. Histogram
+    if not st.session_state.hidden_sections["histogram"]:
+        st.markdown('<div class="qc-card"><div class="qc-head"><b>5. Histogram (Observed OD Distribution)</b></div>', unsafe_allow_html=True)
+        od_vals = df["Observed OD (mm)"].dropna() if "Observed OD (mm)" in df.columns else pd.Series(dtype=float)
+        if len(od_vals):
+            fig_h = go.Figure(go.Histogram(x=od_vals, nbinsx=8, marker_color="#146cb8"))
+            fig_h.update_layout(xaxis_title="Observed OD (mm)", yaxis_title="Frequency", height=280)
+            st.plotly_chart(fig_h, use_container_width=True)
+        else:
+            st.info("Add numeric Observed OD (mm) values when adding NCs to plot Histogram.")
+        download_pack("qc_histogram", "Histogram Data", df[["Customer NC Reg NO", "Observed OD (mm)"]])
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    # 6. Scatter Diagram
+    if not st.session_state.hidden_sections["scatter"]:
+        st.markdown('<div class="qc-card"><div class="qc-head"><b>6. Scatter Diagram (Sl.No vs Observed OD)</b></div>', unsafe_allow_html=True)
+        sc_df = df.dropna(subset=["Observed OD (mm)"]) if "Observed OD (mm)" in df.columns else pd.DataFrame()
+        if len(sc_df):
+            fig_sc = go.Figure(go.Scatter(x=sc_df["Sl.No"], y=sc_df["Observed OD (mm)"], mode="markers+lines", marker=dict(size=10, color="#d62839")))
+            fig_sc.update_layout(xaxis_title="Sl.No", yaxis_title="Observed OD (mm)", height=280)
+            st.plotly_chart(fig_sc, use_container_width=True)
+        else:
+            st.info("Add numeric Observed OD (mm) values to see Scatter correlation.")
+        download_pack("qc_scatter", "Scatter Data", sc_df if len(sc_df) else df)
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    # 7. Control Chart (SPC)
+    if not st.session_state.hidden_sections["control_chart"]:
+        st.markdown('<div class="qc-card"><div class="qc-head"><b>7. Control Chart (SPC Trend)</b></div>', unsafe_allow_html=True)
+        spc_df = df.copy()
+        spc_df["Issue Severity"] = spc_df["Issue Category"].map(lambda x: 2 if "Load" in x else 1)
+        mean_v = spc_df["Issue Severity"].mean() if len(spc_df) else 0
+        fig_c = go.Figure()
+        fig_c.add_scatter(x=spc_df["Customer NC Reg NO"], y=spc_df["Issue Severity"], mode="lines+markers", name="Severity Index")
+        fig_c.add_hline(y=mean_v, line_dash="dash", line_color="#0d9468", annotation_text="Mean")
+        fig_c.update_layout(height=280)
+        st.plotly_chart(fig_c, use_container_width=True)
+        download_pack("qc_control_chart", "Control Chart SPC", spc_df[["Customer NC Reg NO", "Issue Category", "Issue Severity"]])
+        st.markdown("</div>", unsafe_allow_html=True)
+
+# -----------------------------
+# PAGE 3: Fishbone Fish Studio
+# -----------------------------
+elif page == "3. Fishbone Fish Studio":
+    st.markdown("### 🐟 Colorful Fish-Shaped Fishbone Studio")
+    hide_fish = st.checkbox("Hide Fishbone Canvas", value=False)
+    if not hide_fish:
+        c1, c2 = st.columns(2)
+        effect_txt = c1.text_input("Fish Head (Effect)", value=top_issue if total_n else "Machine Test Failure")
+        count_txt = c2.text_input("Head Badge", value=f"{top_count}/{total_n} NCs" if total_n else "0 NCs")
+
+        ribs_custom = {}
+        r_cols = st.columns(3)
+        defaults = {
+            "Man": "Operator skill, Load setup",
+            "Machine": "Test bench drift, Supplier skip",
+            "Method": "Missing pre-QC, Ring gauge SOP",
+            "Material": "CSCR/winding batch, OD bar",
+            "Measurement": "Hz/V calibration, Micrometer",
+            "Environment": "Temp/humidity, Power sag",
+        }
+        for idx, (k, def_val) in enumerate(defaults.items()):
+            raw = r_cols[idx % 3].text_input(f"{k} causes (comma separated)", value=def_val, key=f"rib_{k}")
+            ribs_custom[k] = [x.strip() for x in raw.split(",") if x.strip()]
+
+        svg_code = render_fish_fishbone_svg(effect_txt, count_txt, ribs_custom)
+        components.html(svg_code, height=560, scrolling=True)
+
+        st.download_button(
+            "🐟 Download Fishbone Diagram (SVG)",
+            data=svg_code.encode("utf-8"),
+            file_name="fishbone_fish_diagram.svg",
+            mime="image/svg+xml",
+            use_container_width=True,
+        )
+        download_pack(
+            "page3_fishbone",
+            "Fishbone Causes",
+            pd.DataFrame([{"Category": k, "Causes": ", ".join(v)} for k, v in ribs_custom.items()]),
+            effect_txt,
+        )
+
+# -----------------------------
+# PAGE 4: Add NC & Export
+# -----------------------------
+elif page == "4. Add NC & Export":
+    st.markdown("### ➕ Add New NC Record (Auto-Updates All 7 QC Tools)")
+    with st.form("add_nc_form", clear_on_submit=True):
+        a1, a2, a3 = st.columns(3)
+        nc_no = a1.text_input("Customer NC Reg NO", value=f"CNC-0{len(df_all)+1}/26-27")
+        nc_date = a2.text_input("Date", value=date.today().strftime("%d-%b-%y"))
+        cust = a3.text_input("Customer Name", value="Roots Multiclean Pvt Ltd- Uni")
+
+        b1, b2, b3 = st.columns(3)
+        debit = b1.text_input("Debit Note NO", value="5900001500")
+        part_name = b2.text_input("Part Name / Code", value="928532")
+        serial_no = b3.text_input("Serial NO", value="26-1400")
+
+        part_num = st.text_input("Part Number", value="850Watts 110V/100V/50Hz/60Hz CSCR W44 Motor-41156")
+        complaint = st.text_input("Complaint Details", value="Machine test failure under load condition")
+        category = st.selectbox(
+            "Issue Category",
+            [
+                "Machine Test Failure (Load)",
+                "OD Dimensional Out-of-Spec",
+                "Noise / Vibration",
+                "Electrical / Winding",
+                "Other Quality NC",
+            ],
+        )
+        corrective = st.text_area("Corrective Action", value="100% pre-dispatch verification & CAPA check.")
+        c1, c2 = st.columns(2)
+        status = c1.selectbox("Status", ["OPEN", "CLOSED"])
+        obs_od = c2.number_input("Observed OD (mm) (optional, 0 if N/A)", min_value=0.0, max_value=500.0, value=0.0, step=0.01)
+
+        submitted = st.form_submit_button("Save to NC Register")
+        if submitted:
+            new_row = {
+                "Sl.No": int(df_all["Sl.No"].max() + 1) if len(df_all) else 1,
+                "Customer NC Reg NO": nc_no,
+                "Date": nc_date,
+                "Customer Name": cust,
+                "Debit Note NO": debit,
+                "Col 5": date.today().strftime("%d.%m.%Y"),
+                "Part Name": part_name,
+                "Part Number": part_num,
+                "Serial NO": serial_no,
+                "Complaint Details": complaint,
+                "Issue Category": category,
+                "Corrective Action": corrective,
+                "Status": status,
+                "Observed OD (mm)": obs_od if obs_od > 0 else None,
+            }
+            st.session_state.nc_df = pd.concat([st.session_state.nc_df, pd.DataFrame([new_row])], ignore_index=True)
+            st.success(f"Added {nc_no}! All 7 QC charts & priority rankings are now updated.")
+
+    st.markdown("### 📦 Full Register Export (JSON + CSV + HTML)")
+    st.download_button(
+        "🧾 Download Full Register (JSON)",
+        data=json.dumps(st.session_state.nc_df.to_dict(orient="records"), indent=2).encode("utf-8"),
+        file_name="customer_nc_register_full.json",
+        mime="application/json",
+        use_container_width=True,
+    )
+    download_pack("page4_full_export", "Full NC Register", st.session_state.nc_df)
