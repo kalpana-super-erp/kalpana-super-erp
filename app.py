@@ -4128,3 +4128,157 @@ def render_customer_nc_register_page(lookups: dict):
         hide_index=True,
         height=280,
     )
+def render_universal_sheet_analytics(df: pd.DataFrame, page_key: str, lookups: dict):
+    """
+    Universal colourful analytics for ALL sheets (especially Customer NC Register):
+    - Repeatable Issue / Complaint % & Progress Bar
+    - Status Breakdown Chart (Open / Closed / Partial)
+    - Top Repeated Complaint / Part / Item Bar Chart
+    - Customer-wise / Month-wise Trend Chart
+    """
+    if df is None or df.empty:
+        return
+
+    code_to_cust = (lookups or {}).get("customer_code_to_name", {})
+    total_rows = len(df)
+
+    # 1. Auto-detect key columns for ANY sheet
+    issue_col = next(
+        (c for c in df.columns if any(k in c for k in ("complaint", "issue", "problem", "defect", "reason", "shortage_item", "breakdown", "remarks"))),
+        None,
+    )
+    part_col = next(
+        (c for c in df.columns if any(k in c for k in ("part_number", "part_no", "motor_name", "item_name", "item_code", "part_name"))),
+        None,
+    )
+    cust_col = next(
+        (c for c in df.columns if "customer" in c and "name" in c),
+        None,
+    )
+    st_col = ("overall_status" if "overall_status" in df.columns else next((c for c in df.columns if "status" in c), None))
+    dt_col = next(
+        (c for c in df.columns if "date" in c and "updated" not in c and "synced" not in c and "debit" not in c),
+        None,
+    )
+
+    # 2. Calculate Repeatable Issue %
+    repeat_cnt = 0
+    unique_issues = 0
+    top_repeat_label = "-"
+    top_repeat_cnt = 0
+    issue_counts_series = pd.Series(dtype=int)
+
+    target_rep_col = issue_col or part_col
+    if target_rep_col:
+        cleaned_vals = df[target_rep_col].astype(str).apply(normalize_text_display)
+        cleaned_vals = cleaned_vals[~cleaned_vals.isin(["", "-", "NAN", "NONE", "NIL"])]
+        if not cleaned_vals.empty:
+            vc = cleaned_vals.value_counts()
+            unique_issues = len(vc)
+            repeat_cnt = int(vc[vc > 1].sum())
+            top_repeat_label = str(vc.index[0])
+            top_repeat_cnt = int(vc.iloc[0])
+            issue_counts_series = vc.head(6)
+
+    repeat_pct = round((repeat_cnt / total_rows) * 100, 1) if total_rows > 0 else 0.0
+    unique_pct = round(100.0 - repeat_pct, 1) if total_rows > 0 else 0.0
+
+    # 3. Closure %
+    closed_cnt = 0
+    if st_col:
+        st_up = df[st_col].astype(str).str.strip().str.upper()
+        closed_cnt = int(st_up.isin(["CLOSE", "CLOSED", "COMPLETED", "APPROVED", "ACHIEVED", "MET", "GOOD", "DONE"]).sum())
+    closed_pct = round((closed_cnt / total_rows) * 100, 1) if total_rows > 0 else 0.0
+
+    # 4. Colourful Repeat % Highlight Cards
+    st.markdown(
+        f"""
+        <div class="highlights-strip" style="justify-content:space-between; align-items:center;">
+            <span class="hl-pill {'alert-pill' if repeat_pct >= 30 else 'ok-pill'}">
+                Repeatable Issue: {repeat_pct}% ({repeat_cnt}/{total_rows} rows)
+            </span>
+            <span class="hl-pill ok-pill">
+                Unique / One-Time: {unique_pct}% ({unique_issues} types)
+            </span>
+            <span class="hl-pill" style="background:#dbeafe; border-color:#93c5fd; color:#1e40af;">
+                Top Repeat: {escape(top_repeat_label[:42])}{'...' if len(top_repeat_label) > 42 else ''} ({top_repeat_cnt}x)
+            </span>
+            <span class="hl-pill ok-pill">
+                Closure Rate: {closed_pct}%
+            </span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Progress bar for Repeatable Issue %
+    bar_color = "#dc2626" if repeat_pct >= 50 else ("#d97706" if repeat_pct >= 25 else "#059669")
+    st.markdown(
+        f"""
+        <div style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:8px; padding:8px 12px; margin-bottom:10px;">
+            <div style="display:flex; justify-content:space-between; font-size:0.74rem; font-weight:800; color:#0f172a; margin-bottom:4px;">
+                <span>Repeatable Issue Percentage ({escape(page_key.replace('_', ' '))})</span>
+                <span style="color:{bar_color};">{repeat_pct}% Repeated &bull; {unique_pct}% Unique</span>
+            </div>
+            <div style="width:100%; height:14px; background:#e2e8f0; border-radius:999px; overflow:hidden; display:flex;">
+                <div style="width:{repeat_pct}%; background:linear-gradient(90deg, {bar_color}, #f87171); height:100%;"></div>
+                <div style="width:{unique_pct}%; background:linear-gradient(90deg, #10b981, #34d399); height:100%;"></div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # 5. Graphs Inside an Expander (Open by default on Customer NC Register!)
+    is_nc_page = "nc" in page_key.lower() or "capa" in page_key.lower()
+    with st.expander("Graphs & Visual Analytics (Repeat %, Part-Wise, Customer-Wise & Trend)", expanded=is_nc_page):
+        g1, g2, g3 = st.columns(3)
+
+        # Graph 1: Top Repeated Complaints / Issues
+        with g1:
+            st.markdown("**1. Top Repeated Issues / Complaints**")
+            if not issue_counts_series.empty:
+                df_g1 = issue_counts_series.reset_index()
+                df_g1.columns = ["Issue", "Count"]
+                df_g1["Issue"] = df_g1["Issue"].apply(lambda s: s[:28] + ".." if len(s) > 28 else s)
+                st.bar_chart(df_g1.set_index("Issue"), color="#e11d48", height=220)
+            else:
+                st.info("No issue/complaint data to plot.")
+
+        # Graph 2: Status Distribution OR Part-wise Count
+        with g2:
+            if st_col:
+                st.markdown("**2. Status Breakdown**")
+                st_vc = df[st_col].astype(str).apply(normalize_text_display).replace("", "UNSPECIFIED").value_counts().head(6)
+                df_g2 = st_vc.reset_index()
+                df_g2.columns = ["Status", "Count"]
+                st.bar_chart(df_g2.set_index("Status"), color="#2563eb", height=220)
+            elif part_col:
+                st.markdown("**2. Part / Motor-Wise Count**")
+                p_vc = df[part_col].astype(str).apply(normalize_text_display).replace("", "-").value_counts().head(6)
+                df_g2 = p_vc.reset_index()
+                df_g2.columns = ["Part", "Count"]
+                st.bar_chart(df_g2.set_index("Part"), color="#2563eb", height=220)
+
+        # Graph 3: Customer-Wise OR Month-Wise Trend
+        with g3:
+            if dt_col:
+                st.markdown("**3. Month-Wise Trend**")
+                m_labels = []
+                for raw_d in df[dt_col].tolist():
+                    pd_obj = try_parse_date(str(raw_d))
+                    if pd_obj:
+                        m_labels.append(pd_obj.strftime("%b %Y"))
+                if m_labels:
+                    m_vc = pd.Series(m_labels).value_counts().sort_index()
+                    st.bar_chart(m_vc, color="#059669", height=220)
+                elif cust_col:
+                    c_vc = df[cust_col].apply(lambda x: code_to_cust.get(normalize_text_key(x), normalize_text_display(x))).value_counts().head(6)
+                    st.bar_chart(c_vc, color="#059669", height=220)
+            elif cust_col:
+                st.markdown("**3. Customer-Wise Count**")
+                c_vc = df[cust_col].apply(lambda x: code_to_cust.get(normalize_text_key(x), normalize_text_display(x))).value_counts().head(6)
+                st.bar_chart(c_vc, color="#059669", height=220)
+            else:
+                st.info("No date/customer column found for trend.")
+)
