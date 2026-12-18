@@ -4281,4 +4281,3 @@ def render_universal_sheet_analytics(df: pd.DataFrame, page_key: str, lookups: d
                 st.bar_chart(c_vc, color="#059669", height=220)
             else:
                 st.info("No date/customer column found for trend.")
-)
