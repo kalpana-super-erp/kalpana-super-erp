@@ -72,11 +72,12 @@ DEPARTMENTS = {
         "Production_Actual",
     ],
     "Quality": [
-        "CAPA_Log",
-        "QA_Inward_Inspection",
-        "QA_Inprocess_Inspection",
-        "QA_Final_Inspection",
-    ],
+    "Customer NC Register",
+    "CAPA_Log",
+    "QA_Inward_Inspection",
+    "QA_Inprocess_Inspection",
+    "QA_Final_Inspection",
+],
     "Maintenance": [
         "Breakdown Register",
     ],
@@ -123,6 +124,7 @@ PAGE_LABELS = {
     "Purchase_Master": "Purchase",
     "Job_Work_DC": "Job Work DC",
     "MoM_Master": "MoM",
+    "Customer NC Register": "Customer NC Register",
 }
 
 MASTER_TABS_PRELOAD = [
@@ -3797,7 +3799,332 @@ else:
 
     with tab_edit:
         render_edit_record_section(selected_page, df, lookups, mode_tag="edit")
-
+if selected_page == "Customer NC Register":
+    render_customer_nc_register_page(lookups)
 if live_sync:
     time.sleep(AUTO_SYNC_SECONDS)
     st.rerun()
+CUSTOMER_NC_HEADERS = [
+    "CUSTOMER NC REG NO",
+    "DATE",
+    "CUSTOMER NAME",
+    "DEBIT NOTE NO",
+    "Column_5",
+    "PART NAME",
+    "PART NO",
+    "SERIAL NO",
+    "COMPLAINT DETAILS",
+    "CORRECTIVE ACTION",
+    "EFFECTIVENESS MONITORING",
+    "STATUS OPEN/CLOSED",
+]
+
+
+def _render_nc_status_badge(status_val: str) -> str:
+    s_up = normalize_text_display(status_val).upper()
+    if any(k in s_up for k in ("CLOSE", "CLOSED", "COMPLETED", "DONE")):
+        return f'<span class="badge-good">{escape(status_val or "CLOSED")}</span>'
+    if any(k in s_up for k in ("OPEN", "PENDING", "OVERDUE", "NOT ACHIEVED")):
+        return f'<span class="badge-bad">{escape(status_val or "OPEN")}</span>'
+    return f'<span class="badge-warn">{escape(status_val or "IN PROGRESS")}</span>'
+
+
+def _render_nc_eff_badge(eff_val: str) -> str:
+    e_up = normalize_text_display(eff_val).upper()
+    if any(k in e_up for k in ("OK", "GOOD", "EFFECTIVE", "VERIFIED", "PASS")):
+        return f'<span class="badge-good">{escape(eff_val or "OK")}</span>'
+    if any(k in e_up for k in ("NOT OK", "BAD", "FAIL", "PENDING", "OPEN")):
+        return f'<span class="badge-bad">{escape(eff_val or "PENDING")}</span>'
+    return f'<span class="badge-blue">{escape(eff_val or "-")}</span>'
+
+
+def render_customer_nc_register_page(lookups: dict):
+    tab_name = "Customer NC Register"
+    df_nc = load_local_df(tab_name, auto_pull_if_missing=True)
+
+    st.markdown(
+        """
+        <style>
+        .nc-card {
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+            border: 1px solid #cbd5e1;
+            border-left: 6px solid #0284c7;
+            border-radius: 9px;
+            padding: 10px 14px;
+            margin-bottom: 10px;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.07);
+        }
+        .nc-card.nc-closed {
+            border-left-color: #059669;
+            background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%);
+        }
+        .nc-card.nc-open {
+            border-left-color: #dc2626;
+            background: linear-gradient(135deg, #ffffff 0%, #fef2f2 100%);
+        }
+        .nc-top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding-bottom: 7px;
+            margin-bottom: 8px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .nc-reg-title {
+            font-size: 0.92rem;
+            font-weight: 900;
+            color: #0f172a;
+        }
+        .nc-meta-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 7px;
+            margin-bottom: 8px;
+        }
+        .nc-mini-box {
+            background: #ffffff;
+            border: 1px solid #dbeafe;
+            border-radius: 6px;
+            padding: 5px 8px;
+        }
+        .nc-mini-k {
+            font-size: 0.62rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #475569;
+        }
+        .nc-mini-v {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin-top: 1px;
+            word-break: break-word;
+        }
+        .nc-detail-row {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+        .nc-text-box {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 7px 10px;
+        }
+        .nc-text-box.nc-complaint {
+            background: #fff1f2;
+            border-color: #fecdd3;
+        }
+        .nc-text-box.nc-action {
+            background: #eff6ff;
+            border-color: #bfdbfe;
+        }
+        @media (max-width: 768px) {
+            .nc-meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .nc-detail-row { grid-template-columns: 1fr; }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    render_colorful_screen_dashboard(df_nc, tab_name, lookups)
+    render_color_legend()
+
+    total_nc = len(df_nc)
+    closed_nc = 0
+    open_nc = 0
+    eff_ok_nc = 0
+
+    st_col = next((c for c in df_nc.columns if "status" in c), None) if not df_nc.empty else None
+    eff_col = next((c for c in df_nc.columns if "effectiveness" in c), None) if not df_nc.empty else None
+
+    if not df_nc.empty:
+        for _, r in df_nc.iterrows():
+            sv = normalize_text_display(r.get(st_col, "")).upper() if st_col else ""
+            if any(k in sv for k in ("CLOSE", "CLOSED", "COMPLETED", "DONE")):
+                closed_nc += 1
+            else:
+                open_nc += 1
+
+            ev = normalize_text_display(r.get(eff_col, "")).upper() if eff_col else ""
+            if any(k in ev for k in ("OK", "GOOD", "EFFECTIVE", "VERIFIED", "PASS")):
+                eff_ok_nc += 1
+
+    st.markdown(
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total Customer NC</div><div class="kpi-val">{total_nc:,}</div><div class="kpi-detail">Customer NC Register &bull; Live Sheet</div></div>'
+        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Closed NC</div><div class="kpi-val">{closed_nc:,}</div><div class="kpi-detail">Green Status &bull; Resolved &amp; Closed</div></div>'
+        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Open / Pending NC</div><div class="kpi-val">{open_nc:,}</div><div class="kpi-detail">Red Status &bull; Action Required</div></div>'
+        f'<div class="kpi-card kpi-purple"><div class="kpi-label">Effectiveness OK</div><div class="kpi-val">{eff_ok_nc:,} / {total_nc:,}</div><div class="kpi-detail">CAPA Verification Status</div></div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    # Top action buttons: Add New NC / Refresh
+    if "nc_add_open" not in st.session_state:
+        st.session_state["nc_add_open"] = False
+
+    a_col1, a_col2, a_col3 = st.columns([1.4, 1.4, 3.2])
+    if a_col1.button("+ New Customer NC", key="nc_toggle_add_btn", type="primary", use_container_width=True):
+        st.session_state["nc_add_open"] = not st.session_state["nc_add_open"]
+        st.rerun()
+
+    if a_col2.button("Sync NC Sheet", key="nc_force_sync_btn", use_container_width=True):
+        with st.spinner("Syncing Customer NC Register..."):
+            pull_sheet_to_store(tab_name, force_refresh=True)
+        st.rerun()
+
+    if st.session_state["nc_add_open"]:
+        headers_src = st.session_state.get(f"headers_{tab_name}") or CUSTOMER_NC_HEADERS
+        with st.container(border=True):
+            st.markdown('<div class="screen-heading">Add New Customer NC Record</div>', unsafe_allow_html=True)
+            nc_form_state = {"values_so_far": {}, "ref_date": date.today()}
+            new_nc_data = {}
+            c_left, c_right = st.columns(2)
+            for idx_h, h_item in enumerate(headers_src):
+                h_str = str(h_item or "").strip()
+                if not h_str:
+                    continue
+                target_ui = c_left if (idx_h % 2 == 0) else c_right
+                def_v = ""
+                if "date" in h_str.lower() and "debit" not in h_str.lower():
+                    def_v = date.today().strftime("%d/%m/%Y")
+                elif "status" in h_str.lower():
+                    def_v = "OPEN"
+                new_nc_data[h_str] = render_smart_input(
+                    target_ui,
+                    h_str,
+                    def_v,
+                    "nc_add",
+                    lookups,
+                    nc_form_state,
+                    tab_name=tab_name,
+                )
+
+            s_c1, s_c2 = st.columns(2)
+            if s_c1.button("Save Customer NC", key="nc_save_new_btn", type="primary", use_container_width=True):
+                payload_out = normalize_outgoing_payload(tab_name, new_nc_data, lookups)
+                with st.spinner("Saving to Google Sheet..."):
+                    res_p = push_row_to_google(tab_name, "add", payload_out)
+                    if res_p.get("ok"):
+                        pull_sheet_to_store(tab_name, force_refresh=True)
+                        st.session_state["nc_add_open"] = False
+                        st.success("Customer NC saved successfully!")
+                        st.rerun()
+                    else:
+                        st.error(f"Save failed: {res_p.get('error')}")
+            if s_c2.button("Cancel", key="nc_cancel_new_btn", use_container_width=True):
+                st.session_state["nc_add_open"] = False
+                st.rerun()
+
+    if df_nc.empty:
+        st.info("Customer NC Register sheet is empty.")
+        return
+
+    code_to_cust = lookups.get("customer_code_to_name", {})
+    cust_col = next((c for c in df_nc.columns if "customer" in c and "name" in c), None)
+
+    cust_opts = ["ALL CUSTOMERS"]
+    if cust_col:
+        mapped_custs = {
+            code_to_cust.get(normalize_text_key(v), normalize_text_display(v))
+            for v in df_nc[cust_col].tolist()
+            if normalize_text_display(v)
+        }
+        cust_opts += sorted(mapped_custs, key=str.lower)
+
+    st_opts = ["ALL STATUS"]
+    if st_col:
+        uniq_st = sorted({normalize_text_display(v) for v in df_nc[st_col].tolist() if normalize_text_display(v)}, key=str.lower)
+        st_opts += uniq_st
+
+    f1, f2, f3 = st.columns([2.2, 1.8, 1.5])
+    search_q = f1.text_input("Search NC No / Part / Serial / Debit Note / Complaint", placeholder="Type CNC-01, serial no, part name...", key="nc_filter_search")
+    picked_cust = f2.selectbox("Customer Name", cust_opts, key="nc_filter_cust")
+    picked_st = f3.selectbox("Status", st_opts, key="nc_filter_status")
+
+    filtered_df = df_nc.copy()
+    if cust_col and picked_cust != "ALL CUSTOMERS":
+        filtered_df = filtered_df[
+            filtered_df[cust_col].apply(
+                lambda x: code_to_cust.get(normalize_text_key(x), normalize_text_display(x)) == picked_cust
+            )
+        ]
+    if st_col and picked_st != "ALL STATUS":
+        filtered_df = filtered_df[filtered_df[st_col].apply(normalize_text_display) == picked_st]
+
+    if search_q.strip():
+        ql = search_q.strip().lower()
+        q_mask = pd.Series(False, index=filtered_df.index)
+        for c in filtered_df.columns:
+            q_mask = q_mask | filtered_df[c].astype(str).str.lower().str.contains(ql, na=False, regex=False)
+        filtered_df = filtered_df[q_mask]
+
+    st.markdown(
+        f'<div class="screen-heading">Customer NC Detailed Cards ({len(filtered_df)} of {total_nc} Records)</div>',
+        unsafe_allow_html=True,
+    )
+
+    if filtered_df.empty:
+        st.warning("No Customer NC records match the selected filters.")
+        return
+
+    reg_col = next((c for c in df_nc.columns if "nc_reg" in c or "customer_nc" in c or "nc_no" in c), None)
+    dt_col = next((c for c in df_nc.columns if c == "date" or c.endswith("_date")), None)
+    debit_col = next((c for c in df_nc.columns if "debit" in c), None)
+    ref_dt_col = next((c for c in df_nc.columns if c == "column_5" or "ref" in c or "dn_date" in c), None)
+    pname_col = next((c for c in df_nc.columns if "part_name" in c), None)
+    pno_col = next((c for c in df_nc.columns if "part_no" in c or "part_number" in c), None)
+    ser_col = next((c for c in df_nc.columns if "serial" in c), None)
+    comp_col = next((c for c in df_nc.columns if "complaint" in c), None)
+    act_col = next((c for c in df_nc.columns if "corrective" in c or "action" in c), None)
+
+    for idx_r, (_, row) in enumerate(filtered_df.iterrows(), start=1):
+        nc_no = normalize_text_display(row.get(reg_col, "")) if reg_col else f"NC #{idx_r}"
+        nc_date = normalize_text_display(row.get(dt_col, "")) if dt_col else "-"
+        raw_cust = normalize_text_display(row.get(cust_col, "")) if cust_col else "-"
+        cust_disp = code_to_cust.get(normalize_text_key(raw_cust), raw_cust) or "-"
+        debit_no = normalize_text_display(row.get(debit_col, "")) if debit_col else "-"
+        debit_dt = normalize_text_display(row.get(ref_dt_col, "")) if ref_dt_col else "-"
+        part_nm = normalize_text_display(row.get(pname_col, "")) if pname_col else "-"
+        part_no = normalize_text_display(row.get(pno_col, "")) if pno_col else "-"
+        serial_no = normalize_text_display(row.get(ser_col, "")) if ser_col else "-"
+        complaint_txt = normalize_text_display(row.get(comp_col, "")) if comp_col else "-"
+        action_txt = normalize_text_display(row.get(act_col, "")) if act_col else "-"
+        eff_txt = normalize_text_display(row.get(eff_col, "")) if eff_col else "-"
+        st_txt = normalize_text_display(row.get(st_col, "")) if st_col else "OPEN"
+
+        is_closed = any(k in st_txt.upper() for k in ("CLOSE", "CLOSED", "COMPLETED", "DONE"))
+        card_cls = "nc-card nc-closed" if is_closed else "nc-card nc-open"
+
+        st.markdown(
+            f'<div class="{card_cls}">'
+            f'<div class="nc-top-bar">'
+            f'<div class="nc-reg-title">{idx_r}. {escape(nc_no)} &bull; <span style="color:#1d4ed8;">{escape(cust_disp)}</span></div>'
+            f'<div>{_render_nc_eff_badge(eff_txt)} &nbsp; {_render_nc_status_badge(st_txt)}</div>'
+            f'</div>'
+            f'<div class="nc-meta-grid">'
+            f'<div class="nc-mini-box"><div class="nc-mini-k">NC Date</div><div class="nc-mini-v">{escape(nc_date)}</div></div>'
+            f'<div class="nc-mini-box"><div class="nc-mini-k">Debit Note No</div><div class="nc-mini-v">{escape(debit_no)} {f"({escape(debit_dt)})" if debit_dt and debit_dt != "-" else ""}</div></div>'
+            f'<div class="nc-mini-box"><div class="nc-mini-k">Part Name / No</div><div class="nc-mini-v">{escape(part_nm)} &bull; {escape(part_no)}</div></div>'
+            f'<div class="nc-mini-box"><div class="nc-mini-k">Serial No</div><div class="nc-mini-v">{escape(serial_no)}</div></div>'
+            f'</div>'
+            f'<div class="nc-detail-row">'
+            f'<div class="nc-text-box nc-complaint"><div class="nc-mini-k" style="color:#991b1b;">Complaint Details</div><div class="nc-mini-v">{escape(complaint_txt)}</div></div>'
+            f'<div class="nc-text-box nc-action"><div class="nc-mini-k" style="color:#1e40af;">Corrective Action &amp; Effectiveness</div><div class="nc-mini-v">{escape(action_txt)}<br><span style="font-size:0.70rem; color:#475569;">Effectiveness: <b>{escape(eff_txt)}</b></span></div></div>'
+            f'</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+    st.markdown('<div class="screen-heading">Customer NC Register Table View</div>', unsafe_allow_html=True)
+    disp_nc = prepare_display_dataframe(filtered_df, lookups, tab_name)
+    st.dataframe(
+        style_erp_dataframe(disp_nc),
+        use_container_width=True,
+        hide_index=True,
+        height=280,
+    )
