@@ -5,15 +5,12 @@ import hmac
 import io
 import re
 import time
-import uuid
-import zipfile
 from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
 import pandas as pd
-import plotly.graph_objects as go
 import requests
 import streamlit as st
 import urllib3
@@ -46,6 +43,7 @@ WEB_APP_URL = _get_secret(
 )
 SECRET_KEY = _get_secret("SECRET_KEY", "SUPERAPP2026")
 AUTO_SYNC_SECONDS = 60
+IDLE_TIMEOUT_SECONDS = 30 * 60  # 30 minutes auto-logout on inactivity
 
 COMPANY_NAME = "KALPANA ENGINEERING WORKS"
 COMPANY_SINCE_YEAR = 1981
@@ -407,25 +405,46 @@ st.markdown(
 )
 
 
-# ================= AUTH, SIGNED TOKEN, PERMISSIONS & AUDIT =================
+# ================= AUTH, SIGNED TOKEN, 30-MIN IDLE TIMEOUT & AUDIT =================
 def _hash_password(password: str, salt: str) -> str:
     return hashlib.sha256(f"{salt}:{password}".encode("utf-8")).hexdigest()
 
 
-def _sign_session_token(username: str, pw_hash: str) -> str:
-    sig = hmac.new(SECRET_KEY.encode("utf-8"), f"{username}:{pw_hash[:16]}".encode("utf-8"), hashlib.sha256).hexdigest()[:24]
-    return f"{username}.{sig}"
+def _sign_session_token(username: str, pw_hash: str, expires_at: int) -> str:
+    payload = f"{username}.{expires_at}"
+    sig = hmac.new(SECRET_KEY.encode("utf-8"), f"{payload}:{pw_hash[:16]}".encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+    return f"{payload}.{sig}"
 
 
 def _verify_session_token(token: str, users_db: dict) -> str:
-    if not token or "." not in token:
+    if not token:
         return ""
-    username, sig = token.rsplit(".", 1)
-    rec = users_db.get(username)
-    if not rec or not rec.get("active", True):
-        return ""
-    expected = hmac.new(SECRET_KEY.encode("utf-8"), f"{username}:{rec.get('pw_hash', '')[:16]}".encode("utf-8"), hashlib.sha256).hexdigest()[:24]
-    return username if hmac.compare_digest(sig, expected) else ""
+    parts = token.split(".")
+    if len(parts) == 3:
+        username, exp_str, sig = parts
+        try:
+            expires_at = int(exp_str)
+        except ValueError:
+            return ""
+        if int(time.time()) > expires_at:
+            return ""
+        rec = users_db.get(username)
+        if not rec or not rec.get("active", True):
+            return ""
+        expected = hmac.new(
+            SECRET_KEY.encode("utf-8"),
+            f"{username}.{expires_at}:{rec.get('pw_hash', '')[:16]}".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()[:24]
+        return username if hmac.compare_digest(sig, expected) else ""
+    if len(parts) == 2:
+        username, sig = parts
+        rec = users_db.get(username)
+        if not rec or not rec.get("active", True):
+            return ""
+        expected = hmac.new(SECRET_KEY.encode("utf-8"), f"{username}:{rec.get('pw_hash', '')[:16]}".encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+        return username if hmac.compare_digest(sig, expected) else ""
+    return ""
 
 
 def _build_employee_password(emp_name: str) -> str:
@@ -491,6 +510,9 @@ def init_auth_and_audit():
         st.session_state["users_db"] = db
     st.session_state.setdefault("auth_user", None)
     st.session_state.setdefault("_session_auth_token", "")
+    st.session_state.setdefault("_session_expires_at", 0)
+    st.session_state.setdefault("_last_activity_ts", 0.0)
+    st.session_state.setdefault("_idle_logged_out_msg", False)
     st.session_state.setdefault("audit_logs", [])
 
 
@@ -530,6 +552,7 @@ def provision_employees_as_viewers(force: bool = False):
 
         if matched_u:
             rec = users_db[matched_u]
+            stable_salt = rec.get("salt") or salt
             rec["emp_id"] = emp_id or rec.get("emp_id", "")
             rec["emp_name"] = emp_name
             rec["name"] = emp_name
@@ -539,8 +562,8 @@ def provision_employees_as_viewers(force: bool = False):
             rec["pages"] = list(viewer_preset["pages"])
             rec["actions"] = ["view", "export"]
             rec["default_password"] = pw
-            rec["salt"] = salt
-            rec["pw_hash"] = _hash_password(pw, salt)
+            rec["salt"] = stable_salt
+            rec["pw_hash"] = _hash_password(pw, stable_salt)
         else:
             uname = _build_employee_username(emp_name, emp_id, existing_keys)
             existing_keys.add(uname)
@@ -556,15 +579,33 @@ def provision_employees_as_viewers(force: bool = False):
     st.session_state["emp_users_provisioned"] = True
 
 
+def _clear_auth_session(idle_expired: bool = False):
+    st.session_state["auth_user"] = None
+    st.session_state["_session_auth_token"] = ""
+    st.session_state["_session_expires_at"] = 0
+    st.session_state["_last_activity_ts"] = 0.0
+    st.session_state["_idle_logged_out_msg"] = bool(idle_expired)
+    try:
+        if "auth" in st.query_params:
+            del st.query_params["auth"]
+    except Exception:
+        pass
+
+
 def _sync_user_session(username: str):
     rec = st.session_state["users_db"][username]
+    now_ts = int(time.time())
+    expires_at = now_ts + IDLE_TIMEOUT_SECONDS
     st.session_state["auth_user"] = {
         "username": username, "emp_id": rec.get("emp_id", ""), "name": rec.get("name", username),
         "role": rec.get("role", "Viewer"), "departments": list(rec.get("departments", [])),
         "pages": list(rec.get("pages", [])), "actions": list(rec.get("actions", [])),
     }
-    tok = _sign_session_token(username, rec.get("pw_hash", ""))
+    tok = _sign_session_token(username, rec.get("pw_hash", ""), expires_at)
     st.session_state["_session_auth_token"] = tok
+    st.session_state["_session_expires_at"] = expires_at
+    st.session_state["_last_activity_ts"] = float(now_ts)
+    st.session_state["_idle_logged_out_msg"] = False
     try:
         st.query_params["auth"] = tok
     except Exception:
@@ -653,24 +694,26 @@ def _get_real_motor_cards() -> list:
 def render_login_gate():
     init_auth_and_audit()
     users_db = st.session_state["users_db"]
+    now_ts = time.time()
 
     if st.session_state.get("auth_user"):
         uname = st.session_state["auth_user"].get("username", "")
-        if uname in users_db and users_db[uname].get("active", True):
-            tok = st.session_state.get("_session_auth_token") or _sign_session_token(uname, users_db[uname].get("pw_hash", ""))
-            st.session_state["_session_auth_token"] = tok
-            try:
-                if not st.query_params.get("auth"):
-                    st.query_params["auth"] = tok
-            except Exception:
-                pass
+        last_act = float(st.session_state.get("_last_activity_ts", now_ts) or now_ts)
+        if now_ts - last_act > IDLE_TIMEOUT_SECONDS:
+            log_audit("SESSION_TIMEOUT", f"Auto-logged out {uname} after 30 mins idle")
+            _clear_auth_session(idle_expired=True)
+        elif uname in users_db and users_db[uname].get("active", True):
+            _sync_user_session(uname)
             return
 
-    tok_candidate = str(st.query_params.get("auth", "") or "") or str(st.session_state.get("_session_auth_token", "") or "")
-    verified = _verify_session_token(tok_candidate, users_db)
-    if verified:
-        _sync_user_session(verified)
-        return
+    if not st.session_state.get("auth_user"):
+        tok_candidate = str(st.query_params.get("auth", "") or "") or str(st.session_state.get("_session_auth_token", "") or "")
+        verified = _verify_session_token(tok_candidate, users_db)
+        if verified:
+            _sync_user_session(verified)
+            return
+        if tok_candidate and not st.session_state.get("_idle_logged_out_msg"):
+            st.session_state["_idle_logged_out_msg"] = True
 
     logo_uri = _load_logo_data_uri()
     st.markdown(
@@ -680,9 +723,12 @@ def render_login_gate():
         f'<div class="login-since-pill">SINCE {COMPANY_SINCE_YEAR} <span class="login-years-chip">{COMPANY_YEARS}+ YEARS</span></div></div>',
         unsafe_allow_html=True,
     )
+    if st.session_state.get("_idle_logged_out_msg"):
+        st.warning("Session expired after 30 minutes of inactivity. Please sign in again.")
+
     col_l, col_m, col_r = st.columns([3.2, 4.6, 3.2], gap="medium")
     with col_l:
-        st.markdown('<div class="login-side-card"><div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Employee Login Format</div>&bull; Username: employee name (lowercase)<br/>&bull; Default Password: First 4 letters + <b>@123</b><br/>&bull; Default Role: Viewer (View &amp; Download)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="login-side-card"><div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Employee Login Format</div>&bull; Username: employee name (lowercase)<br/>&bull; Default Password: First 4 letters + <b>@123</b><br/>&bull; Auto Logout: <b>30 mins idle</b></div>', unsafe_allow_html=True)
     with col_m:
         st.markdown('<div class="login-form-card"><div style="font-size:1.02rem;font-weight:900;color:#091e3a;text-align:center;margin-bottom:6px;">Sign In to ERP</div>', unsafe_allow_html=True)
         with st.form("erp_login_form", clear_on_submit=False):
@@ -1480,7 +1526,7 @@ def render_employee_permissions_page(show_header_card: bool = True):
     if show_header_card:
         st.markdown('<div class="perm-card"><div style="font-size:0.95rem;font-weight:900;color:#0f172a;">Set Employee Permissions</div><div style="font-size:0.75rem;color:#334155;">Select any employee below to update Role, Departments, Pages, and Actions.</div></div>', unsafe_allow_html=True)
 
-    c_re1, c_re2 = st.columns([2, 6])
+    c_re1, _ = st.columns([2, 6])
     if c_re1.button("Reset All Employees to Viewer", type="secondary", use_container_width=True):
         provision_employees_as_viewers(force=True)
         log_audit("RESET_VIEWERS", "All employees set to Viewer (view, export)")
@@ -1619,7 +1665,10 @@ if qp.get("dept") in allowed_depts:
         st.session_state[f"active_page_{qp['dept']}"] = qp["page"]
     for k in ("dept", "page"):
         if k in st.query_params:
-            del st.query_params[k]
+            try:
+                del st.query_params[k]
+            except Exception:
+                pass
 
 selected_dept = st.session_state["active_dept"]
 dept_pages = [p for p in DEPARTMENTS[selected_dept] if can_access_page(selected_dept, p) and (p.startswith("__") or p in all_tabs)] or ["__DASHBOARD__"]
@@ -1629,18 +1678,14 @@ if st.session_state.get(p_key) not in dept_pages:
 selected_page = st.session_state[p_key]
 screen_label = PAGE_LABELS.get(selected_page, selected_page.replace("_", " "))
 
+rem_mins = max(0, int((float(st.session_state.get("_last_activity_ts", time.time())) + IDLE_TIMEOUT_SECONDS - time.time()) // 60))
+
 hb1, hb2 = st.columns([5.2, 1.3])
-hb1.markdown(f'<div class="erp-banner"><div class="erp-banner-title">KALPANA SUPER ERP</div><div class="erp-banner-sub">{escape(current_user["name"])} ({escape(current_user["role"])}) &bull; {COMPANY_NAME} &bull; {COMPANY_SINCE}</div></div>', unsafe_allow_html=True)
+hb1.markdown(f'<div class="erp-banner"><div class="erp-banner-title">KALPANA SUPER ERP</div><div class="erp-banner-sub">{escape(current_user["name"])} ({escape(current_user["role"])}) &bull; Idle Timeout: {rem_mins}m &bull; {COMPANY_NAME} &bull; {COMPANY_SINCE}</div></div>', unsafe_allow_html=True)
 hb2.markdown("<div style='padding-top:8px;'></div>", unsafe_allow_html=True)
 if hb2.button("Logout", key="logout_btn", use_container_width=True):
     log_audit("LOGOUT", "Signed out")
-    st.session_state["auth_user"] = None
-    st.session_state["_session_auth_token"] = ""
-    try:
-        if "auth" in st.query_params:
-            del st.query_params["auth"]
-    except Exception:
-        pass
+    _clear_auth_session(idle_expired=False)
     st.rerun()
 
 auth_tok = quote(str(st.session_state.get("_session_auth_token") or st.query_params.get("auth", "") or ""))
