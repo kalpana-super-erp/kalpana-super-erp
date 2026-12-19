@@ -386,7 +386,7 @@ st.markdown(
     .login-side-card { background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border: 1px solid #cbd5e1; border-left: 4px solid #0284c7; border-radius: 10px; padding: 12px 14px; color: #0f172a; font-size: 0.78rem; line-height: 1.55; }
     .login-form-card { background: #ffffff; border: 1px solid #94a3b8; border-top: 4px solid #1d4ed8; border-radius: 12px; padding: 14px 18px 6px 18px; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10); }
 
-    /* Clean Motor Gallery — No text overlays, crisp clarity */
+    /* Clean Motor Gallery — Original photos only, no overlays, no animation */
     .motor-gallery-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
     .motor-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10); display: flex; flex-direction: column; }
     .motor-img-wrap { width: 100%; height: 190px; background: #ffffff; display: flex; align-items: center; justify-content: center; padding: 8px; overflow: hidden; }
@@ -671,73 +671,27 @@ def _load_logo_data_uri() -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
-def _placeholder_motor_svg(label: str) -> str:
-    svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300">'
-        '<rect width="480" height="300" fill="#f8fafc"/>'
-        '<rect x="24" y="24" width="432" height="252" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>'
-        '<text x="240" y="155" fill="#475569" font-family="Arial,sans-serif" font-weight="bold" font-size="18" text-anchor="middle">'
-        f'{escape(label)}</text></svg>'
-    )
-    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
-def _fallback_motor_art(kind: str) -> str:
-    if kind == "vibrator":
-        body = (
-            '<rect x="130" y="95" width="220" height="110" rx="14" fill="#4d7c0f" stroke="#1e293b" stroke-width="3"/>'
-            '<rect x="200" y="62" width="80" height="35" rx="6" fill="#1e293b"/>'
-            '<rect x="55" y="136" width="75" height="28" rx="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>'
-            '<rect x="350" y="136" width="75" height="28" rx="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>'
-        )
-    elif kind == "long_shaft":
-        body = (
-            '<rect x="165" y="145" width="150" height="115" rx="18" fill="#4d7c0f" stroke="#1e293b" stroke-width="3"/>'
-            '<rect x="224" y="28" width="32" height="122" rx="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>'
-            '<ellipse cx="240" cy="145" rx="92" ry="14" fill="#65a30d" stroke="#1e293b" stroke-width="2"/>'
-        )
-    elif kind == "oem":
-        body = (
-            '<rect x="110" y="92" width="175" height="118" rx="14" fill="#4d7c0f" stroke="#1e293b" stroke-width="3"/>'
-            '<rect x="285" y="102" width="95" height="98" rx="12" fill="#3f6212" stroke="#1e293b" stroke-width="3"/>'
-            '<rect x="42" y="137" width="68" height="28" rx="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>'
-            '<line x1="332" y1="62" x2="332" y2="102" stroke="#0f172a" stroke-width="6"/>'
-            '<circle cx="332" cy="56" r="11" fill="#0f172a"/>'
-        )
-    else:
-        body = (
-            '<rect x="120" y="88" width="215" height="124" rx="16" fill="#e2e8f0" stroke="#475569" stroke-width="3"/>'
-            '<rect x="335" y="104" width="48" height="92" rx="8" fill="#cbd5e1" stroke="#475569" stroke-width="3"/>'
-            '<rect x="48" y="136" width="72" height="28" rx="4" fill="#94a3b8" stroke="#334155" stroke-width="2"/>'
-            '<rect x="145" y="212" width="165" height="18" rx="4" fill="#64748b"/>'
-        )
-    svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300">'
-        '<rect width="480" height="300" fill="#ffffff"/>'
-        f'{body}</svg>'
-    )
-    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
-
-
 def _get_clean_motor_cards() -> list:
     specs = [
         (
             "Standard Motors (0.25 HP - 20 HP)",
             "IE2 / IE3 Foot & Flange Induction",
-            ["std_motor.jpg", "std_motor.jpeg", "std_motor.png", "white_motor.jpg", "white_motor.jpeg"],
+            ["std_motor.jpg", "std_motor.jpeg", "std_motor.png", "std_motor.webp", "white_motor.jpg", "white_motor.jpeg"],
         ),
         (
             "Vibrator Motors (Special)",
             "Double Side Shaft Screening & Compaction Drive",
-            ["vibrator.jpg", "vibrator.jpeg", "vibrator.png", "double_shaft.jpg", "double_shaft.jpeg"],
+            ["vibrator.jpg", "vibrator.jpeg", "vibrator.png", "vibrator.webp", "double_shaft.jpg", "double_shaft.jpeg"],
         ),
         (
             "Long Shaft Motors",
             "Extended Shaft Blower & Mixer Builds",
-            ["long_shaft.jpg", "long_shaft.jpeg", "long_shaft.png"],
+            ["long_shaft.jpg", "long_shaft.jpeg", "long_shaft.png", "long_shaft.webp"],
         ),
         (
             "OEM & Custom Assemblies",
             "Brake Motor & Special Voltage Builds",
-            ["oem_motor.jpg", "oem_motor.jpeg", "oem_motor.png", "brake_motor.jpg", "brake_motor.jpeg"],
+            ["oem_motor.jpg", "oem_motor.jpeg", "oem_motor.png", "oem_motor.webp", "brake_motor.jpg", "brake_motor.jpeg"],
         ),
     ]
 
@@ -864,9 +818,11 @@ def render_login_gate():
         f'</div>'
         for title, sub, src in _get_clean_motor_cards()
     )
-
+    st.markdown(
+        f'<div class="motor-gallery-grid">{cards_html}</div>'
+        f'<div class="login-bottom-strip">{COMPANY_NAME} &bull; {COMPANY_SINCE}</div>',
+        unsafe_allow_html=True,
     )
-    st.markdown(f'<div class="motor-gallery-grid">{cards_html}</div><div class="login-bottom-strip">{COMPANY_NAME} &bull; {COMPANY_SINCE}</div>', unsafe_allow_html=True)
     st.stop()
 
 
