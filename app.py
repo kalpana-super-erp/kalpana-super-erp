@@ -306,7 +306,7 @@ st.markdown(
     <style>
     [data-testid="stHeader"] { background: transparent !important; height: 0px !important; min-height: 0px !important; }
     [data-testid="stToolbar"], [data-testid="stDecoration"] { display: none !important; }
-    .block-container { padding-top: 0.45rem !important; padding-bottom: 1.4rem !important; max-width: 99.5% !important; font-size: 0.82rem !important; }
+    .block-container { padding-top: 0.35rem !important; padding-bottom: 1.2rem !important; max-width: 99.5% !important; font-size: 0.82rem !important; }
 
     .erp-banner { background: linear-gradient(90deg, #091e3a 0%, #163a70 55%, #0284c7 100%); color: #ffffff; padding: 9px 15px; border-radius: 7px; margin-bottom: 7px; border-bottom: 3px solid #38bdf8; box-shadow: 0 3px 10px rgba(9, 30, 58, 0.22); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
     .erp-banner-title { font-size: 1.05rem; font-weight: 800; letter-spacing: 0.5px; color: #ffffff; }
@@ -385,106 +385,55 @@ st.markdown(
     .qc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid #eef2f6; padding-bottom: 7px; margin-bottom: 9px; }
     .priority-badge { background: #d62839; color: #fff; padding: 2px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; }
 
-    /* Roots-style Full-Bleed Login Background with Kalpana Engineering Works Motor Showcase */
-    .roots-login-canvas {
-        position: relative;
-        min-height: 78vh;
-        border-radius: 16px;
-        overflow: hidden;
-        padding: 18px 20px 14px 20px;
-        background:
-            linear-gradient(180deg, rgba(255, 248, 242, 0.90) 0%, rgba(248, 238, 232, 0.88) 64%, rgba(255, 252, 249, 0.96) 100%),
-            radial-gradient(circle at 18% 20%, rgba(245, 158, 11, 0.22), transparent 40%),
-            radial-gradient(circle at 82% 22%, rgba(2, 132, 199, 0.22), transparent 42%);
-        border: 1px solid #fed7aa;
-        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
-    }
-    .roots-topbar {
+    /* Compact Roots-style Sign-In Header & Cards (Zero unclosed divs) */
+    .login-top-bar {
         display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
-        margin-bottom: 10px;
+        background: linear-gradient(90deg, #fff7ed 0%, #eff6ff 55%, #fef3c7 100%);
+        border: 1px solid #cbd5e1; border-bottom: 3px solid #d97706;
+        border-radius: 12px; padding: 10px 16px; margin-bottom: 10px;
     }
-    .roots-logo-chip {
-        display: inline-flex; align-items: center; gap: 10px;
-        background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 6px 12px;
+    .login-brand-row { display: flex; align-items: center; gap: 12px; }
+    .login-logo-box { width: 58px; height: 66px; object-fit: contain; border-radius: 6px; border: 1px solid #94a3b8; background: #ffffff; padding: 2px; }
+    .login-company-h1 { font-size: 1.35rem; font-weight: 900; color: #091e3a; letter-spacing: 0.5px; line-height: 1.1; }
+    .login-company-sub { font-size: 0.78rem; font-weight: 700; color: #0369a1; }
+    .login-since-tag { background: linear-gradient(135deg, #c2410c 0%, #f59e0b 100%); color: #ffffff; font-weight: 900; font-size: 0.78rem; padding: 6px 14px; border-radius: 999px; }
+
+    .login-side-card {
+        background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+        border: 1px solid #cbd5e1; border-left: 4px solid #0284c7;
+        border-radius: 10px; padding: 12px 14px; color: #0f172a;
+        font-size: 0.78rem; line-height: 1.55;
+    }
+    .login-form-card {
+        background: #ffffff; border: 1px solid #94a3b8; border-top: 4px solid #1d4ed8;
+        border-radius: 12px; padding: 14px 18px 6px 18px;
+        box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10);
+    }
+
+    .motor-gallery-grid {
+        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px;
+    }
+    .motor-card {
+        background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden;
         box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
     }
-    .roots-logo-chip img { width: 42px; height: 48px; object-fit: contain; border-radius: 6px; }
-    .roots-since-badge {
-        background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
-        color: #ffffff; font-weight: 900; font-size: 0.78rem; padding: 7px 14px; border-radius: 999px;
-        letter-spacing: 0.4px; box-shadow: 0 4px 10px rgba(217, 119, 6, 0.25);
+    .motor-card-title {
+        padding: 7px 8px; font-size: 0.75rem; font-weight: 800; color: #0f172a;
+        text-align: center; background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+        border-top: 1px solid #cbd5e1;
     }
-    .roots-center-title { text-align: center; margin: 4px 0 14px 0; }
-    .roots-company-name {
-        font-size: 1.65rem; font-weight: 900; letter-spacing: 0.8px;
-        background: linear-gradient(90deg, #c2410c 0%, #0f356b 55%, #0284c7 100%);
-        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-        line-height: 1.15;
+    .login-bottom-strip {
+        margin-top: 10px; text-align: center; font-size: 0.84rem; font-weight: 800;
+        color: #0f172a; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 7px 12px;
     }
-    .roots-portal-sub { font-size: 0.86rem; font-weight: 800; color: #334155; letter-spacing: 1.2px; margin-top: 2px; }
-
-    .roots-info-card {
-        background: rgba(255, 255, 255, 0.84);
-        border: 1px solid #e2e8f0;
-        border-left: 5px solid #d97706;
-        border-radius: 12px;
-        padding: 14px 16px;
-        color: #0f172a;
-        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
-    }
-    .roots-login-card {
-        background: #ffffff;
-        border: 1px solid #cbd5e1;
-        border-top: 5px solid #0284c7;
-        border-radius: 14px;
-        padding: 18px 20px;
-        box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
-    }
-    .motor-strip-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 10px;
-        margin-top: 16px;
-    }
-    .motor-photo-card {
-        background: rgba(255, 255, 255, 0.94);
-        border: 1px solid #cbd5e1;
-        border-radius: 12px;
-        overflow: hidden;
-        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.10);
-        text-align: center;
-    }
-    .motor-photo-card img {
-        width: 100%;
-        height: 128px;
-        object-fit: cover;
-        display: block;
-        background: #0f172a;
-    }
-    .motor-photo-caption {
-        padding: 7px 8px;
-        font-size: 0.74rem;
-        font-weight: 800;
-        color: #0f172a;
-        background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
-    }
-    .roots-footer-tagline {
-        text-align: center;
-        margin-top: 14px;
-        font-size: 1.02rem;
-        font-weight: 900;
-        letter-spacing: 0.6px;
-        color: #0f172a;
-    }
-    .roots-footer-tagline span { color: #c2410c; }
 
     [data-testid="stDataFrame"] td, [data-testid="stDataFrame"] th { white-space: normal !important; word-wrap: break-word !important; overflow-wrap: anywhere !important; line-height: 1.35 !important; }
     @media (max-width: 900px) {
-        .motor-strip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .motor-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 768px) {
         .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-        .motor-strip-grid { grid-template-columns: 1fr; }
+        .motor-gallery-grid { grid-template-columns: 1fr; }
         [data-testid="column"] { width: 100% !important; flex: 1 1 100% !important; min-width: 100% !important; }
     }
     </style>
@@ -603,40 +552,70 @@ def _load_logo_data_uri() -> str:
                 return _file_to_data_uri(p, "image/png")
             except Exception:
                 pass
+    # Crisp Kalpana "ENERGY SAVINGS... Since 1981" emblem fallback
     svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="84" height="96" viewBox="0 0 84 96">'
-        '<rect x="4" y="4" width="76" height="68" rx="6" fill="#1e247a" stroke="#0284c7" stroke-width="2"/>'
-        '<text x="42" y="42" fill="#ffffff" font-family="Georgia,serif" font-style="italic" font-weight="bold" font-size="18" text-anchor="middle">Kalpana</text>'
-        '<line x1="12" y1="53" x2="72" y2="43" stroke="#e2e8f0" stroke-width="3"/>'
-        '<text x="42" y="66" fill="#7dd3fc" font-family="Arial,sans-serif" font-weight="bold" font-size="7.5" text-anchor="middle">ENERGY SAVINGS...</text>'
-        '<text x="42" y="88" fill="#0f172a" font-family="Arial,sans-serif" font-weight="bold" font-size="11" text-anchor="middle">Since 1981</text>'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="104" viewBox="0 0 90 104">'
+        '<defs><radialGradient id="kg" cx="50%" cy="45%" r="60%"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#1e1b6b"/></radialGradient></defs>'
+        '<rect x="3" y="3" width="84" height="76" rx="6" fill="url(#kg)" stroke="#1e1b6b" stroke-width="2"/>'
+        '<text x="45" y="46" fill="#ffffff" font-family="Georgia,serif" font-style="italic" font-weight="bold" font-size="21" text-anchor="middle">Kalpana</text>'
+        '<path d="M12 58 L78 46" stroke="#f1f5f9" stroke-width="3.2" stroke-linecap="round"/>'
+        '<text x="45" y="73" fill="#7dd3fc" font-family="Arial,sans-serif" font-weight="bold" font-size="8" text-anchor="middle">ENERGY SAVINGS...</text>'
+        '<text x="45" y="96" fill="#0f172a" font-family="Arial,sans-serif" font-weight="bold" font-size="12" text-anchor="middle">Since 1981</text>'
         '</svg>'
     )
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
-def _get_motor_photo_cards() -> list:
-    # Check local repo images first (e.g. assets/motors/std_motor.jpg, vibrator.jpg, long_shaft.jpg, oem.jpg)
-    local_specs = [
-        ("Standard Motors (0.25 HP - 20 HP)", ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png", "assets/std_motor.jpg"], "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Three_Phase_Induction_Motor.jpg/640px-Three_Phase_Induction_Motor.jpg"),
-        ("Vibrator Motors (Special)", ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png", "assets/vibrator.jpg"], "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9e/Vibratory_motor.jpg/640px-Vibratory_motor.jpg"),
-        ("Long Shaft Motors", ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png", "assets/long_shaft.jpg"], "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Three_Phase_Induction_Motor.jpg/640px-Three_Phase_Induction_Motor.jpg"),
-        ("OEM & Custom Assemblies", ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png", "assets/oem_motor.jpg"], "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9e/Vibratory_motor.jpg/640px-Vibratory_motor.jpg"),
-    ]
-    cards = []
-    for title, candidates, fallback_url in local_specs:
-        src = fallback_url
-        for cand in candidates:
-            p = Path(cand)
-            if p.exists():
-                mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
-                try:
-                    src = _file_to_data_uri(p, mime)
-                    break
-                except Exception:
-                    pass
-        cards.append((title, src))
-    return cards
+def _motor_card_svg(kind: str) -> str:
+    if kind == "std":
+        return (
+            '<svg viewBox="0 0 300 130" width="100%" style="display:block;background:linear-gradient(135deg,#0f172a,#1e3a8a);">'
+            '<rect x="48" y="96" width="180" height="12" rx="3" fill="#94a3b8"/>'
+            '<rect x="74" y="32" width="128" height="68" rx="10" fill="#0284c7" stroke="#bae6fd" stroke-width="2"/>'
+            '<g stroke="#e0f2fe" stroke-width="2.5">'
+            '<line x1="92" y1="38" x2="92" y2="94"/><line x1="110" y1="38" x2="110" y2="94"/>'
+            '<line x1="128" y1="38" x2="128" y2="94"/><line x1="146" y1="38" x2="146" y2="94"/>'
+            '<line x1="164" y1="38" x2="164" y2="94"/><line x1="182" y1="38" x2="182" y2="94"/></g>'
+            '<rect x="116" y="16" width="44" height="18" rx="3" fill="#38bdf8"/>'
+            '<rect x="202" y="56" width="52" height="20" rx="2" fill="#e2e8f0"/>'
+            '<text x="150" y="124" fill="#ffffff" font-size="11" font-weight="bold" text-anchor="middle">IE2/IE3 Foot &amp; Flange</text></svg>'
+        )
+    if kind == "vib":
+        return (
+            '<svg viewBox="0 0 300 130" width="100%" style="display:block;background:linear-gradient(135deg,#451a03,#b45309);">'
+            '<rect x="52" y="36" width="196" height="58" rx="16" fill="#f59e0b" stroke="#fef3c7" stroke-width="2"/>'
+            '<rect x="26" y="53" width="26" height="24" rx="4" fill="#fde68a"/>'
+            '<rect x="248" y="53" width="26" height="24" rx="4" fill="#fde68a"/>'
+            '<circle cx="96" cy="65" r="12" fill="#fef08a"/><circle cx="204" cy="65" r="12" fill="#fef08a"/>'
+            '<text x="150" y="124" fill="#fef3c7" font-size="11" font-weight="bold" text-anchor="middle">Heavy-Duty Vibrator</text></svg>'
+        )
+    if kind == "shaft":
+        return (
+            '<svg viewBox="0 0 300 130" width="100%" style="display:block;background:linear-gradient(135deg,#064e3b,#059669);">'
+            '<rect x="24" y="38" width="100" height="62" rx="8" fill="#10b981" stroke="#d1fae5" stroke-width="2"/>'
+            '<rect x="124" y="62" width="152" height="14" rx="3" fill="#f1f5f9"/>'
+            '<rect x="262" y="54" width="16" height="30" rx="2" fill="#38bdf8"/>'
+            '<text x="150" y="124" fill="#d1fae5" font-size="11" font-weight="bold" text-anchor="middle">Extended Shaft Drive</text></svg>'
+        )
+    return (
+        '<svg viewBox="0 0 300 130" width="100%" style="display:block;background:linear-gradient(135deg,#3b0764,#7e22ce);">'
+        '<rect x="64" y="34" width="172" height="64" rx="10" fill="#a855f7" stroke="#f3e8ff" stroke-width="2"/>'
+        '<circle cx="150" cy="66" r="20" fill="#ede9fe"/><circle cx="150" cy="66" r="8" fill="#581c87"/>'
+        '<text x="150" y="124" fill="#f3e8ff" font-size="11" font-weight="bold" text-anchor="middle">Custom OEM Builds</text></svg>'
+    )
+
+
+def _get_motor_media_html(title: str, local_candidates: list, svg_kind: str) -> str:
+    for cand in local_candidates:
+        p = Path(cand)
+        if p.exists():
+            mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
+            try:
+                uri = _file_to_data_uri(p, mime)
+                return f'<img src="{uri}" alt="{escape(title)}" style="width:100%;height:130px;object-fit:cover;display:block;background:#0f172a;"/>'
+            except Exception:
+                pass
+    return _motor_card_svg(svg_kind)
 
 
 def render_login_gate():
@@ -651,41 +630,32 @@ def render_login_gate():
         return
 
     logo_uri = _load_logo_data_uri()
-    cards_html = "".join(
-        f'<div class="motor-photo-card"><img src="{escape(src)}" alt="{escape(title)}" loading="lazy"/><div class="motor-photo-caption">{escape(title)}</div></div>'
-        for title, src in _get_motor_photo_cards()
-    )
-
     st.markdown(
-        f'<div class="roots-login-canvas">'
-        f'<div class="roots-topbar">'
-        f'<div class="roots-logo-chip"><img src="{logo_uri}" alt="Kalpana Logo"/>'
-        f'<div><div style="font-size:0.84rem;font-weight:900;color:#091e3a;">KALPANA SUPER ERP</div>'
-        f'<div style="font-size:0.68rem;font-weight:700;color:#0284c7;">Industrial Motor Portal</div></div></div>'
-        f'<div class="roots-since-badge">{COMPANY_SINCE}</div>'
+        f'<div class="login-top-bar">'
+        f'<div class="login-brand-row">'
+        f'<img class="login-logo-box" src="{logo_uri}" alt="Kalpana Logo"/>'
+        f'<div><div class="login-company-h1">{COMPANY_NAME}</div>'
+        f'<div class="login-company-sub">Kalpana Super ERP &bull; Precision Electric Motors Portal</div></div>'
         f'</div>'
-        f'<div class="roots-center-title">'
-        f'<div class="roots-company-name">{COMPANY_NAME}</div>'
-        f'<div class="roots-portal-sub">SUPPLY &amp; MANUFACTURING ERP PORTAL</div>'
+        f'<div class="login-since-tag">{COMPANY_SINCE}</div>'
         f'</div>',
         unsafe_allow_html=True,
     )
 
-    col_left, col_center, col_right = st.columns([3.3, 4.4, 3.3], gap="medium")
-    with col_left:
+    col_l, col_m, col_r = st.columns([3.2, 4.6, 3.2], gap="medium")
+    with col_l:
         st.markdown(
-            '<div class="roots-info-card">'
-            '<div style="font-size:0.92rem;font-weight:900;color:#091e3a;margin-bottom:6px;">Welcome to Kalpana Portal!</div>'
-            '<div style="font-size:0.78rem;color:#334155;line-height:1.5;">'
-            '&bull; Live Partial / Open / Pending Sale Orders<br/>'
-            '&bull; Customer-Wise Order &amp; Shortage Tracking<br/>'
-            '&bull; Pending SO Shortage Material Excel Export<br/>'
+            '<div class="login-side-card">'
+            '<div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Portal Highlights</div>'
+            '&bull; Partial / Open / Pending Sale Orders<br/>'
+            '&bull; Customer-Wise Order Filter<br/>'
+            '&bull; Shortage Material Excel Export<br/>'
             '&bull; Quality Objectives &amp; 7 QC Suite'
-            '</div></div>',
+            '</div>',
             unsafe_allow_html=True,
         )
-    with col_center:
-        st.markdown('<div class="roots-login-card"><div style="font-size:1.05rem;font-weight:900;color:#091e3a;text-align:center;margin-bottom:8px;">Sign In to ERP</div>', unsafe_allow_html=True)
+    with col_m:
+        st.markdown('<div class="login-form-card"><div style="font-size:1.02rem;font-weight:900;color:#091e3a;text-align:center;margin-bottom:6px;">Sign In to ERP</div>', unsafe_allow_html=True)
         with st.form("erp_login_form", clear_on_submit=False):
             u = st.text_input("Username").strip().lower()
             p = st.text_input("Password", type="password")
@@ -702,23 +672,31 @@ def render_login_gate():
                 log_audit("LOGIN_FAILED", f"Failed login for '{u}'")
                 st.error("Invalid credentials or inactive account.")
         st.markdown("</div>", unsafe_allow_html=True)
-    with col_right:
+    with col_r:
         st.markdown(
-            '<div class="roots-info-card" style="border-left-color:#0284c7;">'
-            '<div style="font-size:0.92rem;font-weight:900;color:#091e3a;margin-bottom:6px;">Motor Manufacturing Range</div>'
-            '<div style="font-size:0.78rem;color:#334155;line-height:1.5;">'
-            '&bull; Standard Motors: 0.25 HP to 20 HP<br/>'
+            '<div class="login-side-card" style="border-left-color:#d97706;">'
+            '<div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Motor Range</div>'
+            '&bull; Standard Motors: 0.25 HP - 20 HP<br/>'
             '&bull; Special Vibrator Motors<br/>'
-            '&bull; Extended Long Shaft Motors<br/>'
+            '&bull; Long Shaft Motors<br/>'
             '&bull; Custom OEM Assemblies'
-            '</div></div>',
+            '</div>',
             unsafe_allow_html=True,
         )
 
+    motor_specs = [
+        ("Standard Motors (0.25 HP - 20 HP)", ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png"], "std"),
+        ("Vibrator Motors (Special)", ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png"], "vib"),
+        ("Long Shaft Motors", ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png"], "shaft"),
+        ("OEM & Custom Assemblies", ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png"], "oem"),
+    ]
+    cards_html = "".join(
+        f'<div class="motor-card">{_get_motor_media_html(t, cands, kind)}<div class="motor-card-title">{escape(t)}</div></div>'
+        for t, cands, kind in motor_specs
+    )
     st.markdown(
-        f'<div class="motor-strip-grid">{cards_html}</div>'
-        f'<div class="roots-footer-tagline">DELIVERING COMPLETE RANGE OF <span>PRECISION ELECTRIC MOTORS</span> &bull; {COMPANY_SINCE}</div>'
-        f'</div>',
+        f'<div class="motor-gallery-grid">{cards_html}</div>'
+        f'<div class="login-bottom-strip">{COMPANY_NAME} &bull; {COMPANY_SINCE} &bull; Add photos in <code>assets/motors/</code> for real shopfloor images</div>',
         unsafe_allow_html=True,
     )
     st.stop()
