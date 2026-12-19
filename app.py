@@ -764,6 +764,7 @@ def split_shortage_entries(raw_shortage: str):
             chunk,
             flags=re.IGNORECASE,
         )
+
         for tok in tokens:
             t = normalize_text_display(tok)
             if is_meaningful_shortage(t):
@@ -1676,10 +1677,11 @@ elif selected_page == "__DASHBOARD__":
     unique_sos = df_view["so_number"].nunique() if (not df_view.empty and "so_number" in df_view.columns) else total_lines
     sh_col = next((c for c in df_view.columns if "shortage" in c and "item" in c), None)
     sh_items = sum(len(split_shortage_entries(v)) for v in df_view[sh_col].tolist()) if sh_col else 0
-    sh_nos = sum(q for v in df_view[sh_col].tolist() for _, q in split_shortage_entries(v)) if sh_col else 0.0
+    sh_nos = sum(ent["qty_nos"] for v in df_view[sh_col].tolist() for ent in split_shortage_entries(v)) if sh_col else 0.0
     crossed = int((df_view["_del_cat_code"] == "CROSSED").sum()) if "_del_cat_code" in df_view.columns else 0
     cr_pct = round((crossed / total_lines) * 100, 1) if total_lines else 0.0
-    sh_pct = round((sum(1 for v in df_view[sh_col].tolist() if is_meaningful_shortage(v)) / total_lines) * 100, 1) if (sh_col and total_lines) else 0.0
+    sh_pct = round((sum(1 for v in df_view[sh_col].tolist() if len(split_shortage_entries(v)) > 0) / total_lines) * 100, 1) if (sh_col and total_lines) else 0.0
+
 
     st.markdown(
         f'<div class="kpi-grid">'
