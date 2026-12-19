@@ -139,7 +139,9 @@ DEPARTMENTS = {
 }
 
 ALL_DEPT_NAMES = list(DEPARTMENTS.keys())
+NON_ADMIN_DEPTS = [d for d in ALL_DEPT_NAMES if d != "Manage App"]
 ALL_PAGE_CODES = [p for pages in DEPARTMENTS.values() for p in pages]
+VIEWER_PAGES = [p for d in NON_ADMIN_DEPTS for p in DEPARTMENTS[d]]
 
 ROLE_PRESETS = {
     "Admin": {
@@ -148,8 +150,8 @@ ROLE_PRESETS = {
         "actions": list(ALL_ACTIONS),
     },
     "Manager": {
-        "departments": [d for d in ALL_DEPT_NAMES if d != "Manage App"],
-        "pages": [p for p in ALL_PAGE_CODES if not p.startswith("__MANAGE") and not p.startswith("__EMPLOYEE_PERMISSIONS")],
+        "departments": NON_ADMIN_DEPTS,
+        "pages": VIEWER_PAGES,
         "actions": ["view", "add", "edit", "delete", "approve", "export", "bulk_import", "view_costs", "auto_sync"],
     },
     "Operator": {
@@ -162,8 +164,8 @@ ROLE_PRESETS = {
         "actions": ["view", "add", "edit", "auto_sync"],
     },
     "Viewer": {
-        "departments": ["Live Center", "Sales & Dispatch", "Quality", "HR"],
-        "pages": ["__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__", "SO_Master", "Customer NC Register", "__PERFORMANCE_CARD__"],
+        "departments": NON_ADMIN_DEPTS,
+        "pages": VIEWER_PAGES,
         "actions": ["view", "export"],
     },
 }
@@ -184,14 +186,6 @@ PAGE_LABELS = {
     "MoM_Master": "MoM",
     "Customer NC Register": "Customer NC Register",
 }
-
-MASTER_TABS_PRELOAD = [
-    "Customer_Master",
-    "Items_Master",
-    "Motor_Master",
-    "Supplier Master",
-    "Employee_Master",
-]
 
 PROFESSIONAL_COLUMN_MAP = {
     "id": "Sl.No",
@@ -330,22 +324,10 @@ st.markdown(
     .sw-crossed { background: #fee2e2; } .sw-7days { background: #fef3c7; } .sw-upcoming { background: #dbeafe; }
     .sw-id { background: #e0f2fe; } .sw-code { background: #dcfce7; } .sw-shortage { background: #fee2e2; }
 
-    .detail-drawer {
-        background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%);
-        border: 2px solid #0284c7; border-left: 6px solid #1d4ed8;
-        border-radius: 10px; padding: 12px 16px; margin: 8px 0 12px 0;
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
-    }
-    .detail-drawer-head {
-        display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
-        border-bottom: 2px solid #bae6fd; padding-bottom: 8px; margin-bottom: 10px;
-    }
-    .detail-grid {
-        display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px;
-    }
-    .detail-cell {
-        background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 10px;
-    }
+    .detail-drawer { background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%); border: 2px solid #0284c7; border-left: 6px solid #1d4ed8; border-radius: 10px; padding: 12px 16px; margin: 8px 0 12px 0; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14); }
+    .detail-drawer-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; border-bottom: 2px solid #bae6fd; padding-bottom: 8px; margin-bottom: 10px; }
+    .detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+    .detail-cell { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 10px; }
     .detail-cell.alert-red { background: #fef2f2; border-color: #fca5a5; }
     .detail-cell.alert-amber { background: #fffbeb; border-color: #fcd34d; }
     .detail-cell.alert-blue { background: #eff6ff; border-color: #93c5fd; }
@@ -369,6 +351,16 @@ st.markdown(
     .obj-st-good { text-align: center !important; background: #dcfce7 !important; color: #166534 !important; font-weight: 800 !important; }
     .obj-st-warn { text-align: center !important; background: #fef3c7 !important; color: #92400e !important; font-weight: 800 !important; }
 
+    .perm-card { background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%); border: 1px solid #93c5fd; border-left: 5px solid #1d4ed8; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08); }
+    .perm-table { width: 100%; border-collapse: collapse; background: #ffffff; border-radius: 8px; overflow: hidden; }
+    .perm-table th { background: linear-gradient(90deg, #091e3a 0%, #1d4ed8 100%); color: #ffffff; font-size: 0.73rem; font-weight: 800; padding: 8px 8px; border: 1px solid #cbd5e1; text-align: left; }
+    .perm-table td { border: 1px solid #cbd5e1; padding: 7px 8px; font-size: 0.72rem; font-weight: 600; color: #0f172a; vertical-align: middle; }
+    .pill-admin { background: #dbeafe; color: #1e3a8a; border: 1px solid #60a5fa; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: 0.69rem; }
+    .pill-manager { background: #fef3c7; color: #92400e; border: 1px solid #fbbf24; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: 0.69rem; }
+    .pill-operator { background: #ede9fe; color: #5b21b6; border: 1px solid #a78bfa; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: 0.69rem; }
+    .pill-viewer { background: #dcfce7; color: #166534; border: 1px solid #4ade80; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: 0.69rem; }
+    .pw-chip { background: #fff7ed; color: #9a3412; border: 1px solid #fdba74; padding: 2px 7px; border-radius: 5px; font-family: monospace; font-weight: 800; font-size: 0.71rem; }
+
     .cal-grid-table { width: 100%; border-collapse: collapse; table-layout: fixed; background: #ffffff; }
     .cal-grid-table th { background: linear-gradient(180deg, #1e3a8a 0%, #0284c7 100%); color: #ffffff; font-size: 0.72rem; font-weight: 800; padding: 6px 4px; text-align: center; border: 1px solid #cbd5e1; }
     .cal-day-cell { border: 1px solid #cbd5e1; height: 86px; vertical-align: top; padding: 3px 4px; background: #ffffff; }
@@ -387,8 +379,6 @@ st.markdown(
 
     .badge-good { background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 2px 9px; border-radius: 999px; font-size: 0.70rem; font-weight: 800; display: inline-block; }
     .badge-blue { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; padding: 2px 9px; border-radius: 999px; font-size: 0.70rem; font-weight: 800; display: inline-block; }
-    .qc-card { background: #ffffff; border: 1px solid #dce5ef; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
-    .qc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid #eef2f6; padding-bottom: 7px; margin-bottom: 9px; }
     .priority-badge { background: #d62839; color: #fff; padding: 2px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; }
 
     /* Login UI */
@@ -442,6 +432,26 @@ def _verify_session_token(token: str, users_db: dict) -> str:
     return username if hmac.compare_digest(sig, expected) else ""
 
 
+def _build_employee_password(emp_name: str) -> str:
+    letters = re.sub(r"[^A-Za-z]", "", str(emp_name or "")).upper()
+    prefix = (letters[:4] if letters else "USER").ljust(4, "X")
+    return f"{prefix}@123"
+
+
+def _build_employee_username(emp_name: str, emp_id: str, existing: set) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "", str(emp_name or "").lower())
+    base = slug[:12] or re.sub(r"[^a-z0-9]+", "", str(emp_id or "").lower()) or "emp"
+    if base not in existing:
+        return base
+    eid = re.sub(r"[^a-z0-9]+", "", str(emp_id or "").lower())
+    if eid and f"{base}_{eid}" not in existing:
+        return f"{base}_{eid}"
+    i = 2
+    while f"{base}{i}" in existing:
+        i += 1
+    return f"{base}{i}"
+
+
 def _default_users_db() -> dict:
     presets = [
         ("admin", "System Administrator", "Admin", "Kalpana@2026", "kalpana_admin_salt_2026"),
@@ -454,7 +464,7 @@ def _default_users_db() -> dict:
         p = ROLE_PRESETS[role]
         db[uname] = {
             "emp_id": "", "emp_name": name, "name": name, "role": role, "active": True,
-            "salt": salt, "pw_hash": _hash_password(pw, salt),
+            "default_password": pw, "salt": salt, "pw_hash": _hash_password(pw, salt),
             "departments": list(p["departments"]), "pages": list(p["pages"]), "actions": list(p["actions"]),
         }
     return db
@@ -470,11 +480,12 @@ def init_auth_and_audit():
                     role = str(ucfg.get("role", "Viewer"))
                     preset = ROLE_PRESETS.get(role, ROLE_PRESETS["Viewer"])
                     salt = str(ucfg.get("salt", f"secret_{uk}_salt"))
-                    pw_hash = str(ucfg.get("pw_hash", "")) or (_hash_password(str(ucfg["password"]), salt) if ucfg.get("password") else "")
+                    raw_pw = str(ucfg.get("password", ""))
+                    pw_hash = str(ucfg.get("pw_hash", "")) or (_hash_password(raw_pw, salt) if raw_pw else "")
                     db[uk] = {
                         "emp_id": str(ucfg.get("emp_id", "")), "emp_name": str(ucfg.get("name", uk.title())),
                         "name": str(ucfg.get("name", uk.title())), "role": role, "active": bool(ucfg.get("active", True)),
-                        "salt": salt, "pw_hash": pw_hash,
+                        "default_password": raw_pw or "Secret", "salt": salt, "pw_hash": pw_hash,
                         "departments": list(ucfg.get("departments", preset["departments"])),
                         "pages": list(ucfg.get("pages", preset["pages"])),
                         "actions": list(ucfg.get("actions", preset["actions"])),
@@ -484,6 +495,76 @@ def init_auth_and_audit():
         st.session_state["users_db"] = db
     st.session_state.setdefault("auth_user", None)
     st.session_state.setdefault("audit_logs", [])
+
+
+def provision_employees_as_viewers(force: bool = False):
+    df_emp = load_local_df("Employee_Master", auto_pull_if_missing=False)
+    if df_emp.empty:
+        return
+    users_db = st.session_state.get("users_db", {})
+    if not users_db:
+        return
+    if st.session_state.get("emp_users_provisioned") and not force:
+        return
+
+    id_col = next((c for c in df_emp.columns if "employee" in c and "id" in c), None) or next((c for c in df_emp.columns if c == "id"), None)
+    name_col = next((c for c in df_emp.columns if "employee" in c and "name" in c), None) or next((c for c in df_emp.columns if "name" in c), None)
+    if not name_col:
+        return
+
+    viewer_preset = ROLE_PRESETS["Viewer"]
+    existing_keys = set(users_db.keys())
+    emp_id_to_user = {str(v.get("emp_id", "")).strip(): k for k, v in users_db.items() if str(v.get("emp_id", "")).strip()}
+
+    for _, row in df_emp.iterrows():
+        emp_name = normalize_text_display(row.get(name_col, ""))
+        if not emp_name:
+            continue
+        emp_id = normalize_text_display(row.get(id_col, "")) if id_col else ""
+        pw = _build_employee_password(emp_name)
+        salt = f"emp_salt_{re.sub(r'[^a-z0-9]', '', emp_name.lower())[:10]}"
+
+        matched_u = emp_id_to_user.get(emp_id) if emp_id else None
+        if not matched_u:
+            for k, v in users_db.items():
+                if normalize_text_key(v.get("name", "")) == normalize_text_key(emp_name):
+                    matched_u = k
+                    break
+
+        if matched_u:
+            rec = users_db[matched_u]
+            rec["emp_id"] = emp_id or rec.get("emp_id", "")
+            rec["emp_name"] = emp_name
+            rec["name"] = emp_name
+            rec["role"] = "Viewer"
+            rec["active"] = True
+            rec["departments"] = list(viewer_preset["departments"])
+            rec["pages"] = list(viewer_preset["pages"])
+            rec["actions"] = ["view", "export"]
+            rec["default_password"] = pw
+            rec["salt"] = salt
+            rec["pw_hash"] = _hash_password(pw, salt)
+        else:
+            uname = _build_employee_username(emp_name, emp_id, existing_keys)
+            existing_keys.add(uname)
+            users_db[uname] = {
+                "emp_id": emp_id,
+                "emp_name": emp_name,
+                "name": emp_name,
+                "role": "Viewer",
+                "active": True,
+                "default_password": pw,
+                "salt": salt,
+                "pw_hash": _hash_password(pw, salt),
+                "departments": list(viewer_preset["departments"]),
+                "pages": list(viewer_preset["pages"]),
+                "actions": ["view", "export"],
+            }
+            if emp_id:
+                emp_id_to_user[emp_id] = uname
+
+    st.session_state["users_db"] = users_db
+    st.session_state["emp_users_provisioned"] = True
 
 
 def _sync_user_session(username: str):
@@ -505,17 +586,25 @@ def log_audit(event: str, detail: str, sheet: str = ""):
 
 def has_action(action_name: str) -> bool:
     u = st.session_state.get("auth_user") or {}
-    return True if u.get("role") == "Admin" else action_name in (u.get("actions") or [])
+    role = u.get("role", "Viewer")
+    if role == "Admin":
+        return True
+    if role == "Viewer":
+        return action_name in ("view", "export")
+    return action_name in (u.get("actions") or [])
 
 
 def can_access_page(dept_name: str, page_code: str) -> bool:
     u = st.session_state.get("auth_user") or {}
     if not u:
         return False
-    if u.get("role") == "Admin":
+    role = u.get("role", "Viewer")
+    if role == "Admin":
         return True
-    if page_code in ("__MANAGE_APP__", "__EMPLOYEE_PERMISSIONS__") and not has_action("manage_app"):
+    if dept_name == "Manage App" or page_code in ("__MANAGE_APP__", "__EMPLOYEE_PERMISSIONS__"):
         return False
+    if role == "Viewer":
+        return dept_name in NON_ADMIN_DEPTS and page_code in VIEWER_PAGES
     return dept_name in set(u.get("departments") or []) and page_code in set(u.get("pages") or [])
 
 
@@ -546,42 +635,20 @@ def _load_logo_data_uri() -> str:
 
 def _get_real_motor_cards() -> list:
     specs = [
-        (
-            "Standard Motors (0.25 HP - 20 HP)",
-            "IE2 / IE3 Foot & Flange Induction",
-            ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png", "assets/motors/std_motor.webp"],
-            "https://commons.wikimedia.org/wiki/Special:FilePath/Three_Phase_Induction_Motor.jpg?width=640",
-        ),
-        (
-            "Vibrator Motors (Special)",
-            "Screening, Hopper & Compaction Drive",
-            ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png", "assets/motors/vibrator.webp"],
-            "https://commons.wikimedia.org/wiki/Special:FilePath/Induction_motor.JPG?width=640",
-        ),
-        (
-            "Long Shaft Motors",
-            "Extended Shaft Blower & Mixer Builds",
-            ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png", "assets/motors/long_shaft.webp"],
-            "https://commons.wikimedia.org/wiki/Special:FilePath/Three_Phase_Induction_Motor.jpg?width=640",
-        ),
-        (
-            "OEM & Custom Assemblies",
-            "Slip Ring, Brake & Special Voltage",
-            ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png", "assets/motors/oem_motor.webp"],
-            "https://commons.wikimedia.org/wiki/Special:FilePath/Slip_ring_induction_motor.jpg?width=640",
-        ),
+        ("Standard Motors (0.25 HP - 20 HP)", "IE2 / IE3 Foot & Flange Induction", ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png"], "https://commons.wikimedia.org/wiki/Special:FilePath/Three_Phase_Induction_Motor.jpg?width=640"),
+        ("Vibrator Motors (Special)", "Screening, Hopper & Compaction Drive", ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png"], "https://commons.wikimedia.org/wiki/Special:FilePath/Induction_motor.JPG?width=640"),
+        ("Long Shaft Motors", "Extended Shaft Blower & Mixer Builds", ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png"], "https://commons.wikimedia.org/wiki/Special:FilePath/Three_Phase_Induction_Motor.jpg?width=640"),
+        ("OEM & Custom Assemblies", "Slip Ring, Brake & Special Voltage", ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png"], "https://commons.wikimedia.org/wiki/Special:FilePath/Slip_ring_induction_motor.jpg?width=640"),
     ]
     out = []
     for title, sub, local_cands, fallback_url in specs:
-        src = fallback_url
-        is_local = False
+        src, is_local = fallback_url, False
         for cand in local_cands:
             p = Path(cand)
             if p.exists():
-                mime = "image/png" if p.suffix.lower() == ".png" else ("image/webp" if p.suffix.lower() == ".webp" else "image/jpeg")
+                mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
                 try:
-                    src = _file_to_data_uri(p, mime)
-                    is_local = True
+                    src, is_local = _file_to_data_uri(p, mime), True
                     break
                 except Exception:
                     pass
@@ -603,28 +670,14 @@ def render_login_gate():
     logo_uri = _load_logo_data_uri()
     st.markdown(
         f'<div class="login-top-bar">'
-        f'<div class="login-brand-row">'
-        f'<img class="login-logo-box" src="{logo_uri}" alt="Kalpana Logo"/>'
-        f'<div><div class="login-company-h1">{COMPANY_NAME}</div>'
-        f'<div class="login-company-sub">Kalpana Super ERP &bull; Precision Electric Motors Portal</div></div>'
-        f'</div>'
-        f'<div class="login-since-pill">SINCE {COMPANY_SINCE_YEAR} <span class="login-years-chip">{COMPANY_YEARS}+ YEARS</span></div>'
-        f'</div>',
+        f'<div class="login-brand-row"><img class="login-logo-box" src="{logo_uri}" alt="Kalpana Logo"/>'
+        f'<div><div class="login-company-h1">{COMPANY_NAME}</div><div class="login-company-sub">Kalpana Super ERP &bull; Precision Electric Motors Portal</div></div></div>'
+        f'<div class="login-since-pill">SINCE {COMPANY_SINCE_YEAR} <span class="login-years-chip">{COMPANY_YEARS}+ YEARS</span></div></div>',
         unsafe_allow_html=True,
     )
-
     col_l, col_m, col_r = st.columns([3.2, 4.6, 3.2], gap="medium")
     with col_l:
-        st.markdown(
-            '<div class="login-side-card">'
-            '<div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Portal Highlights</div>'
-            '&bull; Partial / Open / Pending Sale Orders<br/>'
-            '&bull; Customer-Wise Order Filter<br/>'
-            '&bull; Shortage Material Excel Export<br/>'
-            '&bull; Quality Objectives &amp; 7 QC Suite'
-            '</div>',
-            unsafe_allow_html=True,
-        )
+        st.markdown('<div class="login-side-card"><div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Employee Login Format</div>&bull; Username: employee name (lowercase)<br/>&bull; Default Password: First 4 letters + <b>@123</b><br/>&bull; Default Role: Viewer (View &amp; Download)</div>', unsafe_allow_html=True)
     with col_m:
         st.markdown('<div class="login-form-card"><div style="font-size:1.02rem;font-weight:900;color:#091e3a;text-align:center;margin-bottom:6px;">Sign In to ERP</div>', unsafe_allow_html=True)
         with st.form("erp_login_form", clear_on_submit=False):
@@ -644,34 +697,14 @@ def render_login_gate():
                 st.error("Invalid credentials or inactive account.")
         st.markdown("</div>", unsafe_allow_html=True)
     with col_r:
-        st.markdown(
-            '<div class="login-side-card" style="border-left-color:#d97706;">'
-            '<div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Motor Range</div>'
-            '&bull; Standard Motors: 0.25 HP - 20 HP<br/>'
-            '&bull; Special Vibrator Motors<br/>'
-            '&bull; Long Shaft Motors<br/>'
-            '&bull; Custom OEM Assemblies'
-            '</div>',
-            unsafe_allow_html=True,
-        )
+        st.markdown('<div class="login-side-card" style="border-left-color:#d97706;"><div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Motor Range</div>&bull; Standard Motors: 0.25 HP - 20 HP<br/>&bull; Special Vibrator Motors<br/>&bull; Long Shaft Motors<br/>&bull; Custom OEM Assemblies</div>', unsafe_allow_html=True)
 
     cards_html = "".join(
-        f'<div class="motor-card">'
-        f'<img src="{escape(src)}" alt="{escape(title)}" loading="lazy" referrerpolicy="no-referrer" '
-        f'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';"/>'
-        f'<div style="display:{"none" if is_local else "flex"};height:158px;align-items:center;justify-content:center;'
-        f'background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#0284c7 100%);color:#e0f2fe;'
-        f'font-weight:800;font-size:0.80rem;padding:12px;text-align:center;">Add {escape(title.split(" ")[0].lower())}.jpg in assets/motors/</div>'
-        f'<div class="motor-card-title">{escape(title)}</div>'
-        f'<div class="motor-card-sub">{escape(sub)}</div>'
-        f'</div>'
-        for title, sub, src, is_local in _get_real_motor_cards()
+        f'<div class="motor-card"><img src="{escape(src)}" alt="{escape(title)}" loading="lazy" referrerpolicy="no-referrer"/>'
+        f'<div class="motor-card-title">{escape(title)}</div><div class="motor-card-sub">{escape(sub)}</div></div>'
+        for title, sub, src, _ in _get_real_motor_cards()
     )
-    st.markdown(
-        f'<div class="motor-gallery-grid">{cards_html}</div>'
-        f'<div class="login-bottom-strip">{COMPANY_NAME} &bull; {COMPANY_SINCE} &bull; Real Industrial Motor Showcase</div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown(f'<div class="motor-gallery-grid">{cards_html}</div><div class="login-bottom-strip">{COMPANY_NAME} &bull; {COMPANY_SINCE}</div>', unsafe_allow_html=True)
     st.stop()
 
 
@@ -748,49 +781,23 @@ def split_shortage_entries(raw_shortage: str):
     txt = str(raw_shortage or "").strip()
     if not is_meaningful_shortage(txt):
         return []
-
     norm = re.sub(r"[\r\n]+|\s*\|\s*|\s*;\s*", " | ", txt)
     parts = []
     for chunk in norm.split(" | "):
         chunk = normalize_text_display(chunk)
         if not chunk:
             continue
-        marked = re.sub(
-            r"(\b\d+(?:\.\d+)?\s*(?:nos|no\.?|pcs|pc|qty))\s+(?=(?:[A-Z0-9]{2,}[\-_]?)?[A-Z0-9]{4,})",
-            r"\1|||",
-            chunk,
-            flags=re.IGNORECASE,
-        )
+        marked = re.sub(r"(\b\d+(?:\.\d+)?\s*(?:nos|no\.?|pcs|pc|qty))\s+(?=(?:[A-Z0-9]{2,}[\-_]?)?[A-Z0-9]{4,})", r"\1|||", chunk, flags=re.IGNORECASE)
         for tok in marked.split("|||"):
             t = normalize_text_display(tok)
             if is_meaningful_shortage(t):
                 parts.append(t)
-
     parsed = []
     for p in parts:
         qty_nos = extract_nos_from_text(p)
         code_m = re.match(r"^([A-Za-z0-9\-_/]+)\s*[-–:]\s*(.+)$", p)
-        if code_m:
-            item_code = code_m.group(1).strip()
-            item_desc = code_m.group(2).strip()
-        else:
-            item_code = "-"
-            item_desc = p
-        parsed.append({
-            "item_code": item_code,
-            "item_desc": item_desc,
-            "qty_nos": qty_nos,
-            "raw": p,
-        })
+        parsed.append({"item_code": code_m.group(1).strip() if code_m else "-", "item_desc": code_m.group(2).strip() if code_m else p, "qty_nos": qty_nos, "raw": p})
     return parsed
-
-
-def parse_float(val) -> float:
-    try:
-        cleaned = re.sub(r"[^0-9.\-]", "", str(val or ""))
-        return float(cleaned) if cleaned else 0.0
-    except Exception:
-        return 0.0
 
 
 def normalize_display_date(val: str) -> str:
@@ -808,16 +815,11 @@ def try_parse_date(val: str):
     if not s or s == "-":
         return None
     s_clean = s.split(" ")[0].strip()
-    for fmt in (
-        "%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y",
-        "%d.%m.%Y", "%d-%b-%y", "%d-%b-%Y", "%d-%B-%y", "%d-%B-%Y",
-        "%d/%b/%y", "%d/%b/%Y",
-    ):
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y", "%d.%m.%Y", "%d-%b-%y", "%d-%b-%Y", "%d-%B-%y", "%d-%B-%Y", "%d/%b/%y", "%d/%b/%Y"):
         try:
             return datetime.strptime(s_clean, fmt).date()
         except ValueError:
             continue
-    # Final fallback using pandas for any other Google Sheet date format
     try:
         dt = pd.to_datetime(s, dayfirst=True, errors="coerce")
         if pd.notna(dt):
@@ -825,6 +827,7 @@ def try_parse_date(val: str):
     except Exception:
         pass
     return None
+
 
 def classify_delivery_3_categories(raw_date_val, today_dt: date = None):
     ref_today = today_dt or date.today()
@@ -958,6 +961,8 @@ def pull_sheet_to_store(tab_name: str, force_refresh: bool = False):
     st.session_state[f"mem_df_{tab_name}"] = pd.DataFrame(recs) if recs else pd.DataFrame(columns=["id"] + col_names)
     st.session_state[f"headers_{tab_name}"] = raw_headers
     st.session_state[f"last_sync_{tab_name}"] = time.time()
+    if tab_name == "Employee_Master":
+        provision_employees_as_viewers(force=True)
     return len(recs), raw_headers
 
 
@@ -1034,7 +1039,6 @@ def dataframe_to_xlsx_bytes(df: pd.DataFrame, sheet_name: str = "Export"):
             return data, "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     except Exception:
         pass
-
     safe_sheet = escape(re.sub(r"[\\/*?:\[\]]", "_", sheet_name)[:31] or "Sheet1")
     cols = [escape(str(c)) for c in df.columns]
     header_xml = "<Row>" + "".join(f'<Cell><Data ss:Type="String">{c}</Data></Cell>' for c in cols) + "</Row>"
@@ -1053,24 +1057,15 @@ def dataframe_to_xlsx_bytes(df: pd.DataFrame, sheet_name: str = "Export"):
     xml_doc = (
         '<?xml version="1.0"?>'
         '<?mso-application progid="Excel.Sheet"?>'
-        '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" '
-        'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'
-        f'<Worksheet ss:Name="{safe_sheet}"><Table>{header_xml}{"".join(body_rows)}</Table></Worksheet>'
-        '</Workbook>'
+        '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'
+        f'<Worksheet ss:Name="{safe_sheet}"><Table>{header_xml}{"".join(body_rows)}</Table></Worksheet></Workbook>'
     )
     return xml_doc.encode("utf-8"), "xls", "application/vnd.ms-excel"
 
 
 def _download_table_button(label: str, df: pd.DataFrame, sheet_name: str, base_filename: str, key: str, use_container_width: bool = False):
     payload, ext, mime = dataframe_to_xlsx_bytes(df, sheet_name)
-    st.download_button(
-        label=label,
-        data=payload,
-        file_name=f"{base_filename}_{date.today()}.{ext}",
-        mime=mime,
-        key=key,
-        use_container_width=use_container_width,
-    )
+    st.download_button(label=label, data=payload, file_name=f"{base_filename}_{date.today()}.{ext}", mime=mime, key=key, use_container_width=use_container_width)
 
 
 def render_color_legend():
@@ -1101,22 +1096,11 @@ def _filter_live_sale_orders_open_partial_pending(df: pd.DataFrame) -> pd.DataFr
             return False
         return any(any(t in v for t in open_tokens) for v in vals if v)
 
-    mask = df.apply(_keep, axis=1)
-    return df[mask].copy()
+    return df[df.apply(_keep, axis=1)].copy()
 
 
 def _build_pending_so_shortage_materials_df(df_filtered: pd.DataFrame, lookups: dict) -> pd.DataFrame:
-    cols = [
-        "Sl.No",
-        "Customer Name",
-        "Sale Order Number",
-        "Sale Order Status",
-        "Customer Delivery Date",
-        "Item Code",
-        "Shortage Material",
-        "Shortage Qty (Nos)",
-        "Shortage Updated By",
-    ]
+    cols = ["Sl.No", "Customer Name", "Sale Order Number", "Sale Order Status", "Customer Delivery Date", "Item Code", "Shortage Material", "Shortage Qty (Nos)", "Shortage Updated By"]
     if df_filtered.empty:
         return pd.DataFrame(columns=cols)
     df_mapped = apply_customer_name_mapping(df_filtered, lookups)
@@ -1126,30 +1110,20 @@ def _build_pending_so_shortage_materials_df(df_filtered: pd.DataFrame, lookups: 
     del_c = next((c for c in df_mapped.columns if "delivery" in c and "date" in c), None)
     sh_c = next((c for c in df_mapped.columns if "shortage" in c and "item" in c), None)
     upd_c = next((c for c in df_mapped.columns if "shortage" in c and "updated" in c), None)
-
-    rows = []
-    sl = 1
+    rows, sl = [], 1
     for _, r in df_mapped.iterrows():
-        entries = split_shortage_entries(r.get(sh_c, "") if sh_c else "")
-        if not entries:
-            continue
-        cust_v = normalize_text_display(r.get(cust_c, "-")) if cust_c else "-"
-        so_v = normalize_text_display(r.get(so_c, "-")) if so_c else "-"
-        st_v = normalize_text_display(r.get(st_c, "-")) if st_c else "-"
-        del_v = normalize_text_display(r.get(del_c, "-")) if del_c else "-"
-        upd_v = normalize_text_display(r.get(upd_c, "-")) if upd_c else "-"
-        for ent in entries:
+        for ent in split_shortage_entries(r.get(sh_c, "") if sh_c else ""):
             q = ent["qty_nos"]
             rows.append({
                 "Sl.No": sl,
-                "Customer Name": cust_v,
-                "Sale Order Number": so_v,
-                "Sale Order Status": st_v,
-                "Customer Delivery Date": del_v,
+                "Customer Name": normalize_text_display(r.get(cust_c, "-")) if cust_c else "-",
+                "Sale Order Number": normalize_text_display(r.get(so_c, "-")) if so_c else "-",
+                "Sale Order Status": normalize_text_display(r.get(st_c, "-")) if st_c else "-",
+                "Customer Delivery Date": normalize_text_display(r.get(del_c, "-")) if del_c else "-",
                 "Item Code": ent["item_code"],
                 "Shortage Material": ent["item_desc"],
                 "Shortage Qty (Nos)": int(round(q)) if q > 0 else "",
-                "Shortage Updated By": upd_v,
+                "Shortage Updated By": normalize_text_display(r.get(upd_c, "-")) if upd_c else "-",
             })
             sl += 1
     return pd.DataFrame(rows, columns=cols) if rows else pd.DataFrame(columns=cols)
@@ -1161,25 +1135,13 @@ def render_sale_order_detail_drawer(df_records: pd.DataFrame, lookups: dict, sta
         return
     row = df_records.iloc[idx]
     disp_row = prepare_display_dataframe(pd.DataFrame([row]), lookups, "Live_Tracking").iloc[0]
-
     so_no = str(disp_row.get("Sale Order Number", row.get("so_number", f"Order #{idx + 1}")))
     cust_n = str(disp_row.get("Customer Name", "-"))
     del_cat = str(disp_row.get("Delivery Category", ""))
-    head_badge = (
-        '<span class="priority-badge">DATE CROSSED</span>' if "CROSSED" in del_cat.upper()
-        else '<span class="badge-blue">WITHIN 7 DAYS</span>' if "7 DAYS" in del_cat.upper()
-        else '<span class="badge-good">UPCOMING</span>'
-    )
-
+    head_badge = '<span class="priority-badge">DATE CROSSED</span>' if "CROSSED" in del_cat.upper() else ('<span class="badge-blue">WITHIN 7 DAYS</span>' if "7 DAYS" in del_cat.upper() else '<span class="badge-good">UPCOMING</span>')
     st.markdown('<div class="detail-drawer">', unsafe_allow_html=True)
     h1, h2, h3, h4 = st.columns([5.2, 1.3, 1.3, 1.4])
-    h1.markdown(
-        f'<div class="detail-drawer-head" style="border:none;margin:0;padding:0;">'
-        f'<div><span style="font-size:0.95rem;font-weight:900;color:#0f172a;">Order Full Details: {escape(so_no)}</span> '
-        f'<span style="font-size:0.80rem;font-weight:700;color:#0369a1;">&bull; {escape(cust_n)} ({idx + 1} / {len(df_records)})</span> {head_badge}</div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
+    h1.markdown(f'<div><span style="font-size:0.95rem;font-weight:900;color:#0f172a;">Order Full Details: {escape(so_no)}</span> <span style="font-size:0.80rem;font-weight:700;color:#0369a1;">&bull; {escape(cust_n)} ({idx + 1} / {len(df_records)})</span> {head_badge}</div>', unsafe_allow_html=True)
     if h2.button("Prev", key=f"{state_key}_prev", disabled=(idx <= 0), use_container_width=True):
         st.session_state[state_key] = idx - 1
         st.rerun()
@@ -1189,48 +1151,8 @@ def render_sale_order_detail_drawer(df_records: pd.DataFrame, lookups: dict, sta
     if h4.button("Hide / Close", key=f"{state_key}_close", type="primary", use_container_width=True):
         st.session_state[state_key] = None
         st.rerun()
-
-    cells_html = []
-    for col_lbl, val in disp_row.items():
-        lbl_str = str(col_lbl)
-        if lbl_str.startswith("_") or "shortage items" in lbl_str.lower():
-            continue
-        s_val = normalize_text_display(val) or "-"
-        low = lbl_str.lower()
-        cls = "detail-cell"
-        if "delivery category" in low:
-            cls += " alert-red" if "CROSSED" in s_val.upper() else (" alert-amber" if "7 DAYS" in s_val.upper() else " alert-blue")
-        cells_html.append(
-            f'<div class="{cls}"><div class="detail-cell-lbl">{escape(lbl_str)}</div>'
-            f'<div class="detail-cell-val">{escape(s_val)}</div></div>'
-        )
-    st.markdown(f'<div class="detail-grid">{"".join(cells_html)}</div>', unsafe_allow_html=True)
-
-    sh_col = next((c for c in df_records.columns if "shortage" in c and "item" in c), None)
-    if sh_col:
-        entries = split_shortage_entries(row.get(sh_col, ""))
-        if entries:
-            st.markdown(
-                f'<div style="margin-top:10px;font-weight:900;color:#991b1b;font-size:0.82rem;">'
-                f'Shortage Items Breakdown ({len(entries)} items — One by One)</div>',
-                unsafe_allow_html=True,
-            )
-            items_df = pd.DataFrame([
-                {
-                    "Sl.No": i + 1,
-                    "Item Code": ent["item_code"],
-                    "Material / Part Description": ent["item_desc"],
-                    "Qty (Nos)": int(round(ent["qty_nos"])) if ent["qty_nos"] > 0 else "-",
-                }
-                for i, ent in enumerate(entries)
-            ])
-            st.dataframe(
-                style_erp_dataframe(items_df),
-                use_container_width=True,
-                hide_index=True,
-                height=min(360, 46 + len(items_df) * 36),
-            )
-    st.markdown("</div>", unsafe_allow_html=True)
+    cells_html = [f'<div class="detail-cell"><div class="detail-cell-lbl">{escape(str(col_lbl))}</div><div class="detail-cell-val">{escape(normalize_text_display(val) or "-")}</div></div>' for col_lbl, val in disp_row.items() if not str(col_lbl).startswith("_") and "shortage items" not in str(col_lbl).lower()]
+    st.markdown(f'<div class="detail-grid">{"".join(cells_html)}</div></div>', unsafe_allow_html=True)
 
 
 def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: dict):
@@ -1275,46 +1197,32 @@ def _classify_delivery_state(del_dt: date, status_str: str, today_dt: date) -> s
 
 
 def _sync_customer_complaint_counts_from_nc(df_qo: pd.DataFrame) -> pd.DataFrame:
-    """Populate Customer Complaint monthly counts, YTD Avg & Status from Customer NC Register."""
     df_nc = load_local_df("Customer NC Register", auto_pull_if_missing=True)
     if df_nc.empty or df_qo.empty:
         return df_qo
-
     date_cols = [c for c in df_nc.columns if "date" in str(c).lower()]
-    # Prefer Customer Complaint Date first, then any other Date column
-    pref_cols = [c for c in date_cols if "complaint" in str(c).lower()] + [
-        c for c in date_cols if "complaint" not in str(c).lower()
-    ]
-
+    pref_cols = [c for c in date_cols if "complaint" in str(c).lower()] + [c for c in date_cols if "complaint" not in str(c).lower()]
     counts = {}
     for _, r in df_nc.iterrows():
-        parsed_dt = None
-        for dc in pref_cols:
-            parsed_dt = try_parse_date(str(r.get(dc, "")))
-            if parsed_dt:
-                break
+        parsed_dt = next((try_parse_date(str(r.get(dc, ""))) for dc in pref_cols if try_parse_date(str(r.get(dc, "")))), None)
         if parsed_dt:
             key = (str(parsed_dt.year), parsed_dt.month)
             counts[key] = counts.get(key, 0) + 1
-
     if not counts:
         return df_qo
-
     tsk_c = next((c for c in df_qo.columns if "task_name" in c or "objective" in c), None)
     yr_c = next((c for c in df_qo.columns if c == "year" or c.endswith("_year")), None)
     ytd_c = next((c for c in df_qo.columns if "ytd" in c), None)
     st_c = next((c for c in df_qo.columns if "status" in c), None)
     if not tsk_c:
         return df_qo
-
     out = df_qo.copy()
     m_cols = {m: _find_month_column(out, m) for m in range(1, 13)}
     for idx, row in out.iterrows():
         if normalize_text_key(row.get(tsk_c, "")) != "customer complaint":
             continue
         yr_val = normalize_text_display(row.get(yr_c, "")) if yr_c else str(date.today().year)
-        month_vals = []
-        total_yr_complaints = 0
+        month_vals, total_yr_complaints = [], 0
         for m in range(1, 13):
             mc = m_cols.get(m)
             if not mc:
@@ -1340,9 +1248,7 @@ def _sync_customer_complaint_counts_from_nc(df_qo: pd.DataFrame) -> pd.DataFrame
     return out
 
 
-
 def _ensure_customer_complaint_objective(df_qo_src: pd.DataFrame) -> pd.DataFrame:
-    """Ensure 'Customer Complaint' objective (0 Number per Month, SATHIS KUMAR .M) is present in Quality Objectives."""
     cur_year = str(date.today().year)
     defaults = [
         {"year": "2025", "record_id": "QOH-2025-CC", "objective_key": "CC-2025", "task_name": "Customer Complaint", "department": "Quality Assurance", "target_plan": "0 Number per Month", "responsible_person": "SATHIS KUMAR .M", "status": "-"},
@@ -1350,30 +1256,16 @@ def _ensure_customer_complaint_objective(df_qo_src: pd.DataFrame) -> pd.DataFram
         {"year": "2027", "record_id": "QOH-2027-CC", "objective_key": "CC-2027", "task_name": "Customer Complaint", "department": "Quality Assurance", "target_plan": "0 Number per Month", "responsible_person": "SATHIS KUMAR .M", "status": "-"},
     ]
     if df_qo_src.empty:
-        base_cols = ["id", "year", "record_id", "objective_key", "task_name", "department", "target_plan", "responsible_person", "status"]
-        for m in range(1, 13):
-            base_cols.append(py_cal.month_abbr[m].lower())
-        base_cols.append("ytd_avg")
+        base_cols = ["id", "year", "record_id", "objective_key", "task_name", "department", "target_plan", "responsible_person", "status"] + [py_cal.month_abbr[m].lower() for m in range(1, 13)] + ["ytd_avg"]
         rows = []
         for i, d in enumerate(defaults, 1):
-            r = {"id": str(i), **d}
-            for m in range(1, 13):
-                r[py_cal.month_abbr[m].lower()] = "-"
-            r["ytd_avg"] = "-"
+            r = {"id": str(i), **d, **{py_cal.month_abbr[m].lower(): "-" for m in range(1, 13)}, "ytd_avg": "-"}
             rows.append(r)
-        out = pd.DataFrame(rows, columns=base_cols)
-        return _sync_customer_complaint_counts_from_nc(out)
-
+        return _sync_customer_complaint_counts_from_nc(pd.DataFrame(rows, columns=base_cols))
     tsk_c = next((c for c in df_qo_src.columns if "task_name" in c or "objective" in c), None)
     yr_c = next((c for c in df_qo_src.columns if c == "year" or c.endswith("_year")), None)
     out = df_qo_src.copy()
-    existing_pairs = set()
-    if tsk_c:
-        for _, r in out.iterrows():
-            tn = normalize_text_key(r.get(tsk_c, ""))
-            yv = normalize_text_display(r.get(yr_c, "")) if yr_c else cur_year
-            existing_pairs.add((tn, yv))
-
+    existing_pairs = {(normalize_text_key(r.get(tsk_c, "")), normalize_text_display(r.get(yr_c, "")) if yr_c else cur_year) for _, r in out.iterrows()} if tsk_c else set()
     added = []
     for d in defaults:
         if ("customer complaint", d["year"]) not in existing_pairs:
@@ -1421,7 +1313,6 @@ def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: st
     if st.session_state.get("ov_qo_edit_open") and has_action("edit"):
         emp_opts = _get_employee_options()
         with st.form("qo_quick_update_form"):
-            st.markdown("**Add / Update Quality Objective (Syncs to Google Sheet)**")
             c1, c2, c3, c4 = st.columns(4)
             f_task = c1.text_input("Task Name", value="Customer Complaint")
             f_dept = c2.text_input("Department", value="Quality Assurance")
@@ -1434,26 +1325,11 @@ def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: st
             f_val = c8.text_input("Qty / Value", value="0")
             save_qo = st.form_submit_button("Save Objective", type="primary")
         if save_qo:
-            row_payload = {
-                "Task_Name": f_task.strip(),
-                "Department": f_dept.strip(),
-                "Year": f_year.strip(),
-                "Target_Plan": f_target.strip(),
-                "Responsible_Person": f_owner.strip(),
-                "Status": f_status,
-                f_month: f_val.strip(),
-            }
-            try:
-                res = push_row_to_google(qo_source_name, "add", row_payload)
-                if res.get("ok"):
-                    pull_sheet_to_store(qo_source_name, force_refresh=True)
-                    st.success("Quality Objective saved to sheet.")
-                    st.session_state["ov_qo_edit_open"] = False
-                    st.rerun()
-                else:
-                    st.error(res.get("error", "Failed to save objective."))
-            except Exception as e:
-                st.error(f"Error: {e}")
+            res = push_row_to_google(qo_source_name, "add", {"Task_Name": f_task.strip(), "Department": f_dept.strip(), "Year": f_year.strip(), "Target_Plan": f_target.strip(), "Responsible_Person": f_owner.strip(), "Status": f_status, f_month: f_val.strip()})
+            if res.get("ok"):
+                pull_sheet_to_store(qo_source_name, force_refresh=True)
+                st.session_state["ov_qo_edit_open"] = False
+                st.rerun()
 
     m_cols = [(m, _find_month_column(qo_work, m)) for m in range(1, 13) if _find_month_column(qo_work, m)]
     tbl = ['<div style="overflow-x:auto;"><table class="appsheet-obj-table"><thead><tr><th>Task_Name</th><th>Objective_Key</th><th>Record_ID</th><th>Year</th><th>Target_Plan</th><th>Responsible_Person</th><th>Status</th>'] + [f'<th style="text-align:center;">{py_cal.month_abbr[m]}</th>' for m, _ in m_cols] + ['<th style="text-align:center;">YTD_Avg</th></tr></thead><tbody>']
@@ -1579,24 +1455,114 @@ def render_customer_nc_register_page(lookups: dict):
     st.dataframe(style_erp_dataframe(disp_nc), use_container_width=True, hide_index=True, height=340)
 
 
-def render_employee_permissions_page():
-    if not has_action("manage_app"):
-        st.error("Permission Denied.")
+def render_employee_permissions_page(show_header_card: bool = True):
+    if (st.session_state.get("auth_user") or {}).get("role") != "Admin":
+        st.error("Permission Denied. Only Admin can manage employee permissions.")
         return
+    provision_employees_as_viewers(force=False)
     users_db = st.session_state["users_db"]
-    st.dataframe(pd.DataFrame([{"Username": u, "Name": c.get("name"), "Role": c.get("role"), "Departments": ", ".join(c.get("departments", [])), "Actions": ", ".join(c.get("actions", []))} for u, c in users_db.items()]), use_container_width=True, hide_index=True)
+
+    total_users = len(users_db)
+    viewer_cnt = sum(1 for v in users_db.values() if v.get("role") == "Viewer")
+    active_cnt = sum(1 for v in users_db.values() if v.get("active", True))
+    st.markdown(
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total Accounts</div><div class="kpi-val">{total_users}</div><div class="kpi-detail">Employee_Master Synced</div></div>'
+        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Viewer Accounts</div><div class="kpi-val">{viewer_cnt}</div><div class="kpi-detail">View &amp; Download Only</div></div>'
+        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Password Policy</div><div class="kpi-val">ABCD@123</div><div class="kpi-detail">First 4 Letters + @123</div></div>'
+        f'<div class="kpi-card kpi-purple"><div class="kpi-label">Active Users</div><div class="kpi-val">{active_cnt}</div><div class="kpi-detail">Ready to Sign In</div></div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    if show_header_card:
+        st.markdown('<div class="perm-card"><div style="font-size:0.95rem;font-weight:900;color:#0f172a;">Set Employee Permissions</div><div style="font-size:0.75rem;color:#334155;">Select any employee below to update Role, Departments, Pages, and Actions.</div></div>', unsafe_allow_html=True)
+
+    c_re1, c_re2 = st.columns([2, 6])
+    if c_re1.button("Reset All Employees to Viewer", type="secondary", use_container_width=True):
+        provision_employees_as_viewers(force=True)
+        log_audit("RESET_VIEWERS", "All employees set to Viewer (view, export)")
+        st.success("All employees set to Viewer with View & Export only.")
+        st.rerun()
+
+    usernames = list(users_db.keys())
+    sel_u = st.selectbox("Select Employee / User", usernames, format_func=lambda k: f"{users_db[k].get('name', k)} ({k}) — {users_db[k].get('role', 'Viewer')}", key="perm_sel_user")
+    rec = users_db[sel_u]
+
+    with st.form("edit_employee_permission_form"):
+        f1, f2, f3 = st.columns([2, 2, 1.2])
+        new_role = f1.selectbox("Role", ["Viewer", "Operator", "Manager", "Admin"], index=["Viewer", "Operator", "Manager", "Admin"].index(rec.get("role", "Viewer")) if rec.get("role", "Viewer") in ["Viewer", "Operator", "Manager", "Admin"] else 0)
+        new_pw = f2.text_input("Password (First 4 letters + @123)", value=rec.get("default_password") or _build_employee_password(rec.get("name", sel_u)))
+        new_active = f3.checkbox("Active", value=bool(rec.get("active", True)))
+
+        preset = ROLE_PRESETS.get(new_role, ROLE_PRESETS["Viewer"])
+        default_depts = preset["departments"] if new_role == "Viewer" else rec.get("departments", preset["departments"])
+        default_actions = ["view", "export"] if new_role == "Viewer" else rec.get("actions", preset["actions"])
+
+        new_depts = st.multiselect("Allowed Departments", ALL_DEPT_NAMES, default=[d for d in default_depts if d in ALL_DEPT_NAMES])
+        new_actions = st.multiselect("Allowed Actions", ALL_ACTIONS, default=[a for a in default_actions if a in ALL_ACTIONS])
+        save_perm = st.form_submit_button("Save Permissions", type="primary")
+
+    if save_perm:
+        if new_role == "Viewer":
+            final_actions = ["view", "export"]
+            final_depts = [d for d in new_depts if d != "Manage App"] or list(NON_ADMIN_DEPTS)
+            final_pages = [p for d in final_depts for p in DEPARTMENTS[d]]
+        elif new_role == "Admin":
+            final_actions = list(ALL_ACTIONS)
+            final_depts = list(ALL_DEPT_NAMES)
+            final_pages = list(ALL_PAGE_CODES)
+        else:
+            final_actions = [a for a in new_actions if a != "manage_app"]
+            final_depts = [d for d in new_depts if d != "Manage App"]
+            final_pages = [p for d in final_depts for p in DEPARTMENTS[d]]
+
+        salt = rec.get("salt") or f"salt_{sel_u}"
+        rec["role"] = new_role
+        rec["active"] = bool(new_active)
+        rec["departments"] = final_depts
+        rec["pages"] = final_pages
+        rec["actions"] = final_actions
+        if new_pw.strip():
+            rec["default_password"] = new_pw.strip()
+            rec["pw_hash"] = _hash_password(new_pw.strip(), salt)
+        users_db[sel_u] = rec
+        st.session_state["users_db"] = users_db
+        log_audit("PERM_UPDATE", f"Updated {sel_u} -> role={new_role}, actions={final_actions}")
+        st.success(f"Permissions saved for {rec.get('name', sel_u)}.")
+        st.rerun()
+
+    rows_html = []
+    for u, c in users_db.items():
+        role = c.get("role", "Viewer")
+        pill_cls = "pill-admin" if role == "Admin" else ("pill-manager" if role == "Manager" else ("pill-operator" if role == "Operator" else "pill-viewer"))
+        pw_disp = c.get("default_password") or _build_employee_password(c.get("name", u))
+        acts_disp = "view, export" if role == "Viewer" else ", ".join(c.get("actions", []))
+        rows_html.append(
+            f"<tr><td><b>{escape(u)}</b></td><td>{escape(c.get('emp_id', '-'))}</td><td>{escape(c.get('name', u))}</td>"
+            f"<td><span class='{pill_cls}'>{escape(role)}</span></td><td><span class='pw-chip'>{escape(pw_disp)}</span></td>"
+            f"<td>{escape(', '.join(c.get('departments', [])))}</td><td><b>{escape(acts_disp)}</b></td></tr>"
+        )
+    st.markdown(
+        '<div style="overflow-x:auto;margin-top:10px;"><table class="perm-table"><thead><tr>'
+        '<th>Username</th><th>Emp ID</th><th>Employee Name</th><th>Role</th><th>Password</th><th>Departments</th><th>Actions</th>'
+        '</tr></thead><tbody>' + "".join(rows_html) + "</tbody></table></div>",
+        unsafe_allow_html=True,
+    )
 
 
 def render_manage_app_console():
-    if not has_action("manage_app"):
+    if (st.session_state.get("auth_user") or {}).get("role") != "Admin":
         st.error("Permission Denied.")
         return
     t1, t2, t3 = st.tabs(["Employee Permissions", "App & Sync", "Audit Log"])
     with t1:
-        render_employee_permissions_page()
+        render_employee_permissions_page(show_header_card=False)
     with t2:
-        if st.button("Clear Cache & Reload", type="primary"):
+        st.markdown('<div class="perm-card"><div style="font-weight:900;color:#0f172a;">Cache &amp; Google Sheet Sync</div></div>', unsafe_allow_html=True)
+        if st.button("Clear Cache & Reload All Sheets", type="primary"):
             st.cache_data.clear()
+            st.session_state["masters_initialized"] = False
             st.session_state["cache_bust"] = int(st.session_state.get("cache_bust", 0)) + 1
             st.rerun()
     with t3:
@@ -1635,6 +1601,7 @@ if not st.session_state.get("masters_initialized"):
                 pull_sheet_to_store(preload_tab)
             except Exception:
                 pass
+    provision_employees_as_viewers(force=False)
     st.session_state["masters_initialized"] = True
 lookups = build_reference_lookups()
 
@@ -1710,20 +1677,18 @@ st.markdown("</div>", unsafe_allow_html=True)
 if selected_page == "__MANAGE_APP__":
     render_manage_app_console()
 elif selected_page == "__EMPLOYEE_PERMISSIONS__":
-    render_employee_permissions_page()
+    render_employee_permissions_page(show_header_card=True)
 elif selected_page == "__OVERALL_DASHBOARD__":
     render_overall_dashboard_calendar_view(apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups), lookups)
 elif selected_page == "__DASHBOARD__":
     df_live_raw = attach_delivery_category_column(apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups), "cust_delivery_date")
     df_live = _filter_live_sale_orders_open_partial_pending(df_live_raw)
-
     cust_col = next((c for c in df_live.columns if "customer" in c and "name" in c), None) if not df_live.empty else None
     cust_options = ["ALL CUSTOMERS"] + (sorted({normalize_text_display(x) for x in df_live[cust_col] if normalize_text_display(x)}, key=str.lower) if cust_col else [])
     fc1, fc2, fc3 = st.columns([2.4, 1.5, 1.5])
     sel_customer = fc1.selectbox("Customer Wise Filter (Partial / Open / Pending SOs)", cust_options, key="live_so_cust_filter")
     status_filter = fc2.selectbox("Status Filter", ["ALL (Partial / Open / Pending)", "PARTIAL", "OPEN", "PENDING"], key="live_so_status_filter")
     sh_only = fc3.checkbox("Only Shortage SOs", value=False, key="live_so_shortage_only")
-
     df_view = df_live.copy()
     if not df_view.empty:
         if cust_col and sel_customer != "ALL CUSTOMERS":
@@ -1735,7 +1700,6 @@ elif selected_page == "__DASHBOARD__":
         if sh_only and sh_col_chk:
             df_view = df_view[df_view[sh_col_chk].apply(lambda v: len(split_shortage_entries(v)) > 0)]
     df_view = df_view.reset_index(drop=True)
-
     total_lines = len(df_view)
     unique_sos = df_view["so_number"].nunique() if (not df_view.empty and "so_number" in df_view.columns) else total_lines
     sh_col = next((c for c in df_view.columns if "shortage" in c and "item" in c), None)
@@ -1744,54 +1708,30 @@ elif selected_page == "__DASHBOARD__":
     crossed = int((df_view["_del_cat_code"] == "CROSSED").sum()) if "_del_cat_code" in df_view.columns else 0
     cr_pct = round((crossed / total_lines) * 100, 1) if total_lines else 0.0
     sh_pct = round((sum(1 for v in df_view[sh_col].tolist() if len(split_shortage_entries(v)) > 0) / total_lines) * 100, 1) if (sh_col and total_lines) else 0.0
-
     st.markdown(
         f'<div class="kpi-grid">'
-        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Active Sale Orders (Open/Partial/Pending)</div><div class="kpi-val">{total_lines}</div><div class="kpi-detail">Total Lines: {total_lines} &bull; {unique_sos} SOs</div></div>'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Active Sale Orders</div><div class="kpi-val">{total_lines}</div><div class="kpi-detail">{unique_sos} SOs</div></div>'
         f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Current Shortage</div><div class="kpi-val">{int(sh_items)}</div><div class="kpi-detail">Order Shortage: {sh_pct}%</div></div>'
-        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Total Shortage Nos</div><div class="kpi-val">{int(round(sh_nos))}</div><div class="kpi-detail">Total Shortage Items Qty ({int(sh_items)} items)</div></div>'
-        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Past Delivery Dates</div><div class="kpi-val">{crossed} / {total_lines} ({cr_pct}%)</div><div class="kpi-detail">Crossed: {crossed} of {total_lines} lines</div></div>'
+        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Total Shortage Nos</div><div class="kpi-val">{int(round(sh_nos))}</div><div class="kpi-detail">{int(sh_items)} items</div></div>'
+        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Past Delivery Dates</div><div class="kpi-val">{crossed} / {total_lines} ({cr_pct}%)</div><div class="kpi-detail">Overdue Lines</div></div>'
         f'</div>',
         unsafe_allow_html=True,
     )
     render_color_legend()
-
     disp = prepare_display_dataframe(df_view.drop(columns=["_del_cat_code"], errors="ignore"), lookups, "Live_Tracking")
-    if not disp.empty:
-        c_hide, c_exp = st.columns([4.2, 1.8])
-        hidden_cols = c_hide.multiselect("Hide Columns (Optional)", list(disp.columns), default=[], key="live_so_hide_cols")
-        if hidden_cols:
-            disp = disp.drop(columns=hidden_cols, errors="ignore")
-        if has_action("export"):
-            with c_exp:
-                st.markdown("<div style='padding-top:22px;'></div>", unsafe_allow_html=True)
-                _download_table_button("Export Filtered Sale Orders", disp, screen_label, f"Live_Sale_Orders_{sel_customer.replace(' ', '_')}", "dl_live_so_xlsx", use_container_width=True)
-
-    st.caption("Tip: Click any row in the table below to open full order details (use Prev / Next / Hide / Close).")
-    event = st.dataframe(
-        style_erp_dataframe(disp),
-        use_container_width=True,
-        hide_index=True,
-        height=390,
-        key="live_so_table",
-        on_select="rerun",
-        selection_mode="single-row",
-    )
+    if not disp.empty and has_action("export"):
+        _download_table_button("Export Filtered Sale Orders", disp, screen_label, f"Live_Sale_Orders_{sel_customer.replace(' ', '_')}", "dl_live_so_xlsx")
+    event = st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=390, key="live_so_table", on_select="rerun", selection_mode="single-row")
     selected_rows = (event.selection.rows if event and getattr(event, "selection", None) else [])
     if selected_rows:
         st.session_state["so_detail_idx"] = int(selected_rows[0])
-
     render_sale_order_detail_drawer(df_view, lookups, state_key="so_detail_idx")
-
     st.markdown('<div class="screen-heading">Pending / Open / Partial SO — Shortage Material Requirement</div>', unsafe_allow_html=True)
     df_short_mat = _build_pending_so_shortage_materials_df(df_view, lookups)
     if not df_short_mat.empty:
         if has_action("export"):
             _download_table_button("Export Shortage Materials", df_short_mat, "Shortage_Materials", "Pending_SO_Shortage_Materials", "dl_short_mat_xlsx")
         st.dataframe(style_erp_dataframe(df_short_mat), use_container_width=True, hide_index=True, height=280)
-    else:
-        st.info("No shortage materials found for the selected Partial / Open / Pending Sale Orders.")
-
 elif selected_page == "Customer NC Register":
     render_customer_nc_register_page(lookups)
 else:
@@ -1809,16 +1749,11 @@ else:
             for col in disp.columns:
                 mask = mask | disp[col].astype(str).str.lower().str.contains(ql, na=False, regex=False)
             disp = disp[mask]
-        if not disp.empty:
-            hide_c = st.multiselect("Hide Columns", list(disp.columns), default=[], key=f"hide_{selected_page}")
-            if hide_c:
-                disp = disp.drop(columns=hide_c, errors="ignore")
         if not disp.empty and has_action("export"):
             with c2:
                 st.markdown("<div style='padding-top:22px;'></div>", unsafe_allow_html=True)
                 _download_table_button("Export Excel", disp, screen_label, f"{screen_label}", f"dl_{selected_page}", use_container_width=True)
         st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=460)
-
     t_idx = 1
     if has_action("add") and headers:
         with tabs[t_idx]:
@@ -1831,10 +1766,8 @@ else:
                 r = push_row_to_google(selected_page, "add", new_row)
                 if r.get("ok"):
                     pull_sheet_to_store(selected_page, force_refresh=True)
-                    st.success("Saved.")
                     st.rerun()
         t_idx += 1
-
     if has_action("edit") and headers and not df.empty:
         with tabs[t_idx]:
             chosen_id = st.selectbox("Select Sl.No", df["id"].tolist(), key=f"edit_id_{selected_page}")
@@ -1850,13 +1783,11 @@ else:
                 r = push_row_to_google(selected_page, "update", upd_row, row_number=int(row_idx) + 2)
                 if r.get("ok"):
                     pull_sheet_to_store(selected_page, force_refresh=True)
-                    st.success("Updated.")
                     st.rerun()
             if has_action("delete") and b2.button("Delete Entry", key=f"del_{selected_page}"):
                 r = push_row_to_google(selected_page, "delete", {}, row_number=int(row_idx) + 2)
                 if r.get("ok"):
                     pull_sheet_to_store(selected_page, force_refresh=True)
-                    st.success("Deleted.")
                     st.rerun()
 
 if live_sync and has_action("auto_sync"):
