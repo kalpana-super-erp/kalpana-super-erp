@@ -49,7 +49,9 @@ SECRET_KEY = _get_secret("SECRET_KEY", "SUPERAPP2026")
 AUTO_SYNC_SECONDS = 60
 
 COMPANY_NAME = "KALPANA ENGINEERING WORKS"
-COMPANY_SINCE = "SINCE 1981"
+COMPANY_SINCE_YEAR = 1981
+COMPANY_YEARS = max(1, date.today().year - COMPANY_SINCE_YEAR)
+COMPANY_SINCE = f"SINCE {COMPANY_SINCE_YEAR} ({COMPANY_YEARS}+ YRS)"
 
 ALL_ACTIONS = [
     "view",
@@ -385,7 +387,7 @@ st.markdown(
     .qc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid #eef2f6; padding-bottom: 7px; margin-bottom: 9px; }
     .priority-badge { background: #d62839; color: #fff; padding: 2px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; }
 
-    /* Compact Roots-style Sign-In Header & Cards (Zero unclosed divs) */
+    /* Roots-style Sign-In Header & Real Motor Photo Cards */
     .login-top-bar {
         display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
         background: linear-gradient(90deg, #fff7ed 0%, #eff6ff 55%, #fef3c7 100%);
@@ -396,7 +398,16 @@ st.markdown(
     .login-logo-box { width: 58px; height: 66px; object-fit: contain; border-radius: 6px; border: 1px solid #94a3b8; background: #ffffff; padding: 2px; }
     .login-company-h1 { font-size: 1.35rem; font-weight: 900; color: #091e3a; letter-spacing: 0.5px; line-height: 1.1; }
     .login-company-sub { font-size: 0.78rem; font-weight: 700; color: #0369a1; }
-    .login-since-tag { background: linear-gradient(135deg, #c2410c 0%, #f59e0b 100%); color: #ffffff; font-weight: 900; font-size: 0.78rem; padding: 6px 14px; border-radius: 999px; }
+    .login-since-pill {
+        display: inline-flex; align-items: center; gap: 8px;
+        background: linear-gradient(135deg, #091e3a 0%, #1e3a8a 100%);
+        color: #ffffff; font-weight: 900; font-size: 0.78rem; padding: 6px 14px; border-radius: 999px;
+        border: 1px solid #f59e0b;
+    }
+    .login-years-chip {
+        background: #f59e0b; color: #091e3a; font-weight: 900; font-size: 0.74rem;
+        padding: 2px 8px; border-radius: 999px;
+    }
 
     .login-side-card {
         background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
@@ -415,15 +426,22 @@ st.markdown(
     }
     .motor-card {
         background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden;
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10);
+    }
+    .motor-card img {
+        width: 100%; height: 158px; object-fit: cover; display: block; background: #0f172a;
     }
     .motor-card-title {
         padding: 7px 8px; font-size: 0.75rem; font-weight: 800; color: #0f172a;
         text-align: center; background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
         border-top: 1px solid #cbd5e1;
     }
+    .motor-card-sub {
+        padding: 0 8px 6px 8px; font-size: 0.67rem; font-weight: 600; color: #475569;
+        text-align: center; background: #e2e8f0;
+    }
     .login-bottom-strip {
-        margin-top: 10px; text-align: center; font-size: 0.84rem; font-weight: 800;
+        margin-top: 10px; text-align: center; font-size: 0.82rem; font-weight: 800;
         color: #0f172a; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 7px 12px;
     }
 
@@ -552,7 +570,6 @@ def _load_logo_data_uri() -> str:
                 return _file_to_data_uri(p, "image/png")
             except Exception:
                 pass
-    # Crisp Kalpana "ENERGY SAVINGS... Since 1981" emblem fallback
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="104" viewBox="0 0 90 104">'
         '<defs><radialGradient id="kg" cx="50%" cy="45%" r="60%"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#1e1b6b"/></radialGradient></defs>'
@@ -560,62 +577,54 @@ def _load_logo_data_uri() -> str:
         '<text x="45" y="46" fill="#ffffff" font-family="Georgia,serif" font-style="italic" font-weight="bold" font-size="21" text-anchor="middle">Kalpana</text>'
         '<path d="M12 58 L78 46" stroke="#f1f5f9" stroke-width="3.2" stroke-linecap="round"/>'
         '<text x="45" y="73" fill="#7dd3fc" font-family="Arial,sans-serif" font-weight="bold" font-size="8" text-anchor="middle">ENERGY SAVINGS...</text>'
-        '<text x="45" y="96" fill="#0f172a" font-family="Arial,sans-serif" font-weight="bold" font-size="12" text-anchor="middle">Since 1981</text>'
+        f'<text x="45" y="96" fill="#0f172a" font-family="Arial,sans-serif" font-weight="bold" font-size="11" text-anchor="middle">Since {COMPANY_SINCE_YEAR}</text>'
         '</svg>'
     )
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
-def _motor_card_svg(kind: str) -> str:
-    if kind == "std":
-        return (
-            '<svg viewBox="0 0 300 130" width="100%" style="display:block;background:linear-gradient(135deg,#0f172a,#1e3a8a);">'
-            '<rect x="48" y="96" width="180" height="12" rx="3" fill="#94a3b8"/>'
-            '<rect x="74" y="32" width="128" height="68" rx="10" fill="#0284c7" stroke="#bae6fd" stroke-width="2"/>'
-            '<g stroke="#e0f2fe" stroke-width="2.5">'
-            '<line x1="92" y1="38" x2="92" y2="94"/><line x1="110" y1="38" x2="110" y2="94"/>'
-            '<line x1="128" y1="38" x2="128" y2="94"/><line x1="146" y1="38" x2="146" y2="94"/>'
-            '<line x1="164" y1="38" x2="164" y2="94"/><line x1="182" y1="38" x2="182" y2="94"/></g>'
-            '<rect x="116" y="16" width="44" height="18" rx="3" fill="#38bdf8"/>'
-            '<rect x="202" y="56" width="52" height="20" rx="2" fill="#e2e8f0"/>'
-            '<text x="150" y="124" fill="#ffffff" font-size="11" font-weight="bold" text-anchor="middle">IE2/IE3 Foot &amp; Flange</text></svg>'
-        )
-    if kind == "vib":
-        return (
-            '<svg viewBox="0 0 300 130" width="100%" style="display:block;background:linear-gradient(135deg,#451a03,#b45309);">'
-            '<rect x="52" y="36" width="196" height="58" rx="16" fill="#f59e0b" stroke="#fef3c7" stroke-width="2"/>'
-            '<rect x="26" y="53" width="26" height="24" rx="4" fill="#fde68a"/>'
-            '<rect x="248" y="53" width="26" height="24" rx="4" fill="#fde68a"/>'
-            '<circle cx="96" cy="65" r="12" fill="#fef08a"/><circle cx="204" cy="65" r="12" fill="#fef08a"/>'
-            '<text x="150" y="124" fill="#fef3c7" font-size="11" font-weight="bold" text-anchor="middle">Heavy-Duty Vibrator</text></svg>'
-        )
-    if kind == "shaft":
-        return (
-            '<svg viewBox="0 0 300 130" width="100%" style="display:block;background:linear-gradient(135deg,#064e3b,#059669);">'
-            '<rect x="24" y="38" width="100" height="62" rx="8" fill="#10b981" stroke="#d1fae5" stroke-width="2"/>'
-            '<rect x="124" y="62" width="152" height="14" rx="3" fill="#f1f5f9"/>'
-            '<rect x="262" y="54" width="16" height="30" rx="2" fill="#38bdf8"/>'
-            '<text x="150" y="124" fill="#d1fae5" font-size="11" font-weight="bold" text-anchor="middle">Extended Shaft Drive</text></svg>'
-        )
-    return (
-        '<svg viewBox="0 0 300 130" width="100%" style="display:block;background:linear-gradient(135deg,#3b0764,#7e22ce);">'
-        '<rect x="64" y="34" width="172" height="64" rx="10" fill="#a855f7" stroke="#f3e8ff" stroke-width="2"/>'
-        '<circle cx="150" cy="66" r="20" fill="#ede9fe"/><circle cx="150" cy="66" r="8" fill="#581c87"/>'
-        '<text x="150" y="124" fill="#f3e8ff" font-size="11" font-weight="bold" text-anchor="middle">Custom OEM Builds</text></svg>'
-    )
-
-
-def _get_motor_media_html(title: str, local_candidates: list, svg_kind: str) -> str:
-    for cand in local_candidates:
-        p = Path(cand)
-        if p.exists():
-            mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
-            try:
-                uri = _file_to_data_uri(p, mime)
-                return f'<img src="{uri}" alt="{escape(title)}" style="width:100%;height:130px;object-fit:cover;display:block;background:#0f172a;"/>'
-            except Exception:
-                pass
-    return _motor_card_svg(svg_kind)
+def _get_real_motor_cards() -> list:
+    # Real motor photographs (local repo assets/motors/* override first, else Wikimedia Commons photos)
+    specs = [
+        (
+            "Standard Motors (0.25 HP - 20 HP)",
+            "IE2 / IE3 Foot & Flange Induction",
+            ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png"],
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Three_Phase_Induction_Motor.jpg/640px-Three_Phase_Induction_Motor.jpg",
+        ),
+        (
+            "Vibrator Motors (Special)",
+            "Screening, Hopper & Compaction Drive",
+            ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png"],
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/Induction_motor.JPG/640px-Induction_motor.JPG",
+        ),
+        (
+            "Long Shaft Motors",
+            "Extended Shaft Blower & Mixer Builds",
+            ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png"],
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/Industrial_Electric_Motor_and_Drive_Mechanism.jpg/480px-Industrial_Electric_Motor_and_Drive_Mechanism.jpg",
+        ),
+        (
+            "OEM & Custom Assemblies",
+            "Slip Ring, Brake & Special Voltage",
+            ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png"],
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/1/19/Slip_ring_induction_motor.jpg/480px-Slip_ring_induction_motor.jpg",
+        ),
+    ]
+    out = []
+    for title, sub, local_cands, remote_url in specs:
+        src = remote_url
+        for cand in local_cands:
+            p = Path(cand)
+            if p.exists():
+                mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
+                try:
+                    src = _file_to_data_uri(p, mime)
+                    break
+                except Exception:
+                    pass
+        out.append((title, sub, src))
+    return out
 
 
 def render_login_gate():
@@ -637,7 +646,7 @@ def render_login_gate():
         f'<div><div class="login-company-h1">{COMPANY_NAME}</div>'
         f'<div class="login-company-sub">Kalpana Super ERP &bull; Precision Electric Motors Portal</div></div>'
         f'</div>'
-        f'<div class="login-since-tag">{COMPANY_SINCE}</div>'
+        f'<div class="login-since-pill">SINCE {COMPANY_SINCE_YEAR} <span class="login-years-chip">{COMPANY_YEARS}+ YEARS</span></div>'
         f'</div>',
         unsafe_allow_html=True,
     )
@@ -684,19 +693,17 @@ def render_login_gate():
             unsafe_allow_html=True,
         )
 
-    motor_specs = [
-        ("Standard Motors (0.25 HP - 20 HP)", ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png"], "std"),
-        ("Vibrator Motors (Special)", ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png"], "vib"),
-        ("Long Shaft Motors", ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png"], "shaft"),
-        ("OEM & Custom Assemblies", ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png"], "oem"),
-    ]
     cards_html = "".join(
-        f'<div class="motor-card">{_get_motor_media_html(t, cands, kind)}<div class="motor-card-title">{escape(t)}</div></div>'
-        for t, cands, kind in motor_specs
+        f'<div class="motor-card">'
+        f'<img src="{escape(src)}" alt="{escape(title)}" loading="lazy"/>'
+        f'<div class="motor-card-title">{escape(title)}</div>'
+        f'<div class="motor-card-sub">{escape(sub)}</div>'
+        f'</div>'
+        for title, sub, src in _get_real_motor_cards()
     )
     st.markdown(
         f'<div class="motor-gallery-grid">{cards_html}</div>'
-        f'<div class="login-bottom-strip">{COMPANY_NAME} &bull; {COMPANY_SINCE} &bull; Add photos in <code>assets/motors/</code> for real shopfloor images</div>',
+        f'<div class="login-bottom-strip">{COMPANY_NAME} &bull; {COMPANY_SINCE} &bull; Real Industrial Motor Showcase</div>',
         unsafe_allow_html=True,
     )
     st.stop()
