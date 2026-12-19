@@ -385,11 +385,14 @@ st.markdown(
     .login-years-chip { background: #f59e0b; color: #091e3a; font-weight: 900; font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; }
     .login-side-card { background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border: 1px solid #cbd5e1; border-left: 4px solid #0284c7; border-radius: 10px; padding: 12px 14px; color: #0f172a; font-size: 0.78rem; line-height: 1.55; }
     .login-form-card { background: #ffffff; border: 1px solid #94a3b8; border-top: 4px solid #1d4ed8; border-radius: 12px; padding: 14px 18px 6px 18px; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10); }
-    .motor-gallery-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
-    .motor-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10); }
-    .motor-card img { width: 100%; height: 158px; object-fit: cover; display: block; background: #0f172a; }
-    .motor-card-title { padding: 7px 8px; font-size: 0.75rem; font-weight: 800; color: #0f172a; text-align: center; background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%); border-top: 1px solid #cbd5e1; }
-    .motor-card-sub { padding: 0 8px 6px 8px; font-size: 0.67rem; font-weight: 600; color: #475569; text-align: center; background: #e2e8f0; }
+
+    /* Clean Motor Gallery — No text overlays, crisp clarity */
+    .motor-gallery-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+    .motor-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10); display: flex; flex-direction: column; }
+    .motor-img-wrap { width: 100%; height: 190px; background: #ffffff; display: flex; align-items: center; justify-content: center; padding: 8px; overflow: hidden; }
+    .motor-img-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .motor-card-title { padding: 8px 10px; font-size: 0.78rem; font-weight: 800; color: #0f172a; text-align: center; background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%); border-top: 1px solid #cbd5e1; }
+    .motor-card-sub { padding: 0 10px 8px 10px; font-size: 0.69rem; font-weight: 600; color: #475569; text-align: center; background: #e2e8f0; }
     .login-bottom-strip { margin-top: 10px; text-align: center; font-size: 0.82rem; font-weight: 800; color: #0f172a; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 7px 12px; }
 
     [data-testid="stDataFrame"] td, [data-testid="stDataFrame"] th { white-space: normal !important; word-wrap: break-word !important; overflow-wrap: anywhere !important; line-height: 1.35 !important; }
@@ -668,26 +671,61 @@ def _load_logo_data_uri() -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
-def _get_real_motor_cards() -> list:
+def _placeholder_motor_svg(label: str) -> str:
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300">'
+        '<rect width="480" height="300" fill="#f8fafc"/>'
+        '<rect x="24" y="24" width="432" height="252" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>'
+        '<text x="240" y="155" fill="#475569" font-family="Arial,sans-serif" font-weight="bold" font-size="18" text-anchor="middle">'
+        f'{escape(label)}</text></svg>'
+    )
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
+
+
+def _get_clean_motor_cards() -> list:
+    """
+    Order requested by user:
+    1. Standard Motors -> White/Light-Grey Motor
+    2. Vibrator Motors -> Double Side Shaft Motor
+    3. Long Shaft Motors -> Long Shaft Motor
+    4. OEM & Custom Assemblies -> Brake Motor
+    No text overlay on images; local files loaded as base64 data URIs so no broken external links.
+    """
     specs = [
-        ("Standard Motors (0.25 HP - 20 HP)", "IE2 / IE3 Foot & Flange Induction", ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png"], "https://commons.wikimedia.org/wiki/Special:FilePath/Three_Phase_Induction_Motor.jpg?width=640"),
-        ("Vibrator Motors (Special)", "Screening, Hopper & Compaction Drive", ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png"], "https://commons.wikimedia.org/wiki/Special:FilePath/Induction_motor.JPG?width=640"),
-        ("Long Shaft Motors", "Extended Shaft Blower & Mixer Builds", ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png"], "https://commons.wikimedia.org/wiki/Special:FilePath/Three_Phase_Induction_Motor.jpg?width=640"),
-        ("OEM & Custom Assemblies", "Slip Ring, Brake & Special Voltage", ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png"], "https://commons.wikimedia.org/wiki/Special:FilePath/Slip_ring_induction_motor.jpg?width=640"),
+        (
+            "Standard Motors (0.25 HP - 20 HP)",
+            "IE2 / IE3 Foot & Flange Induction",
+            ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png", "assets/motors/white_motor.jpg"],
+        ),
+        (
+            "Vibrator Motors (Special)",
+            "Double Side Shaft Screening & Compaction Drive",
+            ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png", "assets/motors/double_shaft.jpg"],
+        ),
+        (
+            "Long Shaft Motors",
+            "Extended Shaft Blower & Mixer Builds",
+            ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png"],
+        ),
+        (
+            "OEM & Custom Assemblies",
+            "Brake Motor & Special Voltage Builds",
+            ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png", "assets/motors/brake_motor.jpg"],
+        ),
     ]
     out = []
-    for title, sub, local_cands, fallback_url in specs:
-        src, is_local = fallback_url, False
+    for title, sub, local_cands in specs:
+        src = _placeholder_motor_svg(title)
         for cand in local_cands:
             p = Path(cand)
-            if p.exists():
+            if p.exists() and p.stat().st_size > 0:
                 mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
                 try:
-                    src, is_local = _file_to_data_uri(p, mime), True
+                    src = _file_to_data_uri(p, mime)
                     break
                 except Exception:
                     pass
-        out.append((title, sub, src, is_local))
+        out.append((title, sub, src))
     return out
 
 
@@ -696,7 +734,6 @@ def render_login_gate():
     users_db = st.session_state["users_db"]
     now_ts = time.time()
 
-    # 1. Active in-memory session check (30-min idle logout)
     if st.session_state.get("auth_user"):
         uname = st.session_state["auth_user"].get("username", "")
         last_act = float(st.session_state.get("_last_activity_ts", now_ts) or now_ts)
@@ -707,21 +744,20 @@ def render_login_gate():
             _sync_user_session(uname)
             return
 
-    # 2. Restore from URL/session token on page reload
-    tok_candidate = str(st.query_params.get("auth", "") or "") or str(st.session_state.get("_session_auth_token", "") or "")
-    if tok_candidate:
-        # Ensure Employee_Master users are loaded before verifying employee tokens
-        if not st.session_state.get("emp_users_provisioned"):
-            try:
-                pull_sheet_to_store("Employee_Master")
-                users_db = st.session_state["users_db"]
-            except Exception:
-                pass
-        verified = _verify_session_token(tok_candidate, users_db)
-        if verified:
-            _sync_user_session(verified)
-            return
-        st.session_state["_idle_logged_out_msg"] = True
+    if not st.session_state.get("auth_user"):
+        tok_candidate = str(st.query_params.get("auth", "") or "") or str(st.session_state.get("_session_auth_token", "") or "")
+        if tok_candidate:
+            if not st.session_state.get("emp_users_provisioned"):
+                try:
+                    pull_sheet_to_store("Employee_Master")
+                    users_db = st.session_state["users_db"]
+                except Exception:
+                    pass
+            verified = _verify_session_token(tok_candidate, users_db)
+            if verified:
+                _sync_user_session(verified)
+                return
+            st.session_state["_idle_logged_out_msg"] = True
 
     logo_uri = _load_logo_data_uri()
     st.markdown(
@@ -736,7 +772,16 @@ def render_login_gate():
 
     col_l, col_m, col_r = st.columns([3.2, 4.6, 3.2], gap="medium")
     with col_l:
-        st.markdown('<div class="login-side-card"><div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Employee Login Format</div>&bull; Username: employee name (lowercase)<br/>&bull; Default Password: First 4 letters + <b>@123</b><br/>&bull; Auto Logout: <b>30 mins idle</b></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="login-side-card">'
+            '<div style="font-weight:900;color:#091e3a;margin-bottom:4px;">ERP Advantages</div>'
+            '&bull; Live Sale Order &amp; Shortage Tracking<br/>'
+            '&bull; Department-Wise Quality Objectives<br/>'
+            '&bull; Role-Based Access &amp; Audit Trail<br/>'
+            '&bull; Instant Excel Export &amp; Sheet Sync'
+            '</div>',
+            unsafe_allow_html=True,
+        )
     with col_m:
         st.markdown('<div class="login-form-card"><div style="font-size:1.02rem;font-weight:900;color:#091e3a;text-align:center;margin-bottom:6px;">Sign In to ERP</div>', unsafe_allow_html=True)
         with st.form("erp_login_form", clear_on_submit=False):
@@ -756,12 +801,24 @@ def render_login_gate():
                 st.error("Invalid credentials or inactive account.")
         st.markdown("</div>", unsafe_allow_html=True)
     with col_r:
-        st.markdown('<div class="login-side-card" style="border-left-color:#d97706;"><div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Motor Range</div>&bull; Standard Motors: 0.25 HP - 20 HP<br/>&bull; Special Vibrator Motors<br/>&bull; Long Shaft Motors<br/>&bull; Custom OEM Assemblies</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="login-side-card" style="border-left-color:#d97706;">'
+            '<div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Motor Range</div>'
+            '&bull; Standard Motors: 0.25 HP - 20 HP<br/>'
+            '&bull; Double Side Shaft Vibrator Motors<br/>'
+            '&bull; Long Shaft Motors<br/>'
+            '&bull; Brake Motors &amp; Custom OEM'
+            '</div>',
+            unsafe_allow_html=True,
+        )
 
     cards_html = "".join(
-        f'<div class="motor-card"><img src="{escape(src)}" alt="{escape(title)}" loading="lazy" referrerpolicy="no-referrer"/>'
-        f'<div class="motor-card-title">{escape(title)}</div><div class="motor-card-sub">{escape(sub)}</div></div>'
-        for title, sub, src, _ in _get_real_motor_cards()
+        f'<div class="motor-card">'
+        f'<div class="motor-img-wrap"><img src="{escape(src)}" alt="{escape(title)}" loading="lazy"/></div>'
+        f'<div class="motor-card-title">{escape(title)}</div>'
+        f'<div class="motor-card-sub">{escape(sub)}</div>'
+        f'</div>'
+        for title, sub, src in _get_clean_motor_cards()
     )
     st.markdown(f'<div class="motor-gallery-grid">{cards_html}</div><div class="login-bottom-strip">{COMPANY_NAME} &bull; {COMPANY_SINCE}</div>', unsafe_allow_html=True)
     st.stop()
