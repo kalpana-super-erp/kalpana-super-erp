@@ -1671,12 +1671,15 @@ if qp.get("dept") in allowed_depts:
     avail = [p for p in DEPARTMENTS[qp["dept"]] if can_access_page(qp["dept"], p) and (p.startswith("__") or p in all_tabs)]
     if qp.get("page") in avail:
         st.session_state[f"active_page_{qp['dept']}"] = qp["page"]
-    for k in ("dept", "page"):
-        if k in st.query_params:
-            try:
-                del st.query_params[k]
-            except Exception:
-                pass
+    try:
+        if "dept" in st.query_params:
+            del st.query_params["dept"]
+        if "page" in st.query_params:
+            del st.query_params["page"]
+        if st.session_state.get("_session_auth_token") and not st.query_params.get("auth"):
+            st.query_params["auth"] = st.session_state["_session_auth_token"]
+    except Exception:
+        pass
 
 selected_dept = st.session_state["active_dept"]
 dept_pages = [p for p in DEPARTMENTS[selected_dept] if can_access_page(selected_dept, p) and (p.startswith("__") or p in all_tabs)] or ["__DASHBOARD__"]
