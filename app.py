@@ -22,7 +22,7 @@ import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 st.set_page_config(
-    page_title="Kalpana Super ERP",
+    page_title="Kalpana Super ERP — KALPANA ENGINEERING WORKS",
     page_icon="K",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -47,6 +47,9 @@ WEB_APP_URL = _get_secret(
 )
 SECRET_KEY = _get_secret("SECRET_KEY", "SUPERAPP2026")
 AUTO_SYNC_SECONDS = 60
+
+COMPANY_NAME = "KALPANA ENGINEERING WORKS"
+COMPANY_SINCE = "SINCE 1981"
 
 ALL_ACTIONS = [
     "view",
@@ -382,81 +385,106 @@ st.markdown(
     .qc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid #eef2f6; padding-bottom: 7px; margin-bottom: 9px; }
     .priority-badge { background: #d62839; color: #fff; padding: 2px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; }
 
-    /* Sign-In Page - Kalpana Since 1981 Colorful Motor Showcase */
-    .login-stage {
+    /* Roots-style Full-Bleed Login Background with Kalpana Engineering Works Motor Showcase */
+    .roots-login-canvas {
         position: relative;
-        background:
-            radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.34), transparent 36%),
-            radial-gradient(circle at 88% 22%, rgba(245, 158, 11, 0.32), transparent 38%),
-            radial-gradient(circle at 50% 92%, rgba(16, 185, 129, 0.25), transparent 45%),
-            linear-gradient(135deg, #071936 0%, #0f356b 48%, #1e3a8a 100%);
-        border: 1px solid #38bdf8;
+        min-height: 78vh;
         border-radius: 16px;
-        padding: 20px 22px 18px 22px;
-        margin-top: 6px;
-        box-shadow: 0 16px 40px rgba(7, 25, 54, 0.35);
         overflow: hidden;
+        padding: 18px 20px 14px 20px;
+        background:
+            linear-gradient(180deg, rgba(255, 248, 242, 0.90) 0%, rgba(248, 238, 232, 0.88) 64%, rgba(255, 252, 249, 0.96) 100%),
+            radial-gradient(circle at 18% 20%, rgba(245, 158, 11, 0.22), transparent 40%),
+            radial-gradient(circle at 82% 22%, rgba(2, 132, 199, 0.22), transparent 42%);
+        border: 1px solid #fed7aa;
+        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
     }
-    .login-hero-top {
-        display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
-        background: rgba(255, 255, 255, 0.96); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px;
-        border-left: 6px solid #0284c7;
+    .roots-topbar {
+        display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+        margin-bottom: 10px;
     }
-    .login-brand-wrap { display: flex; align-items: center; gap: 14px; }
-    .login-logo-img { width: 66px; height: 74px; object-fit: contain; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; padding: 2px; }
-    .login-brand-title { font-size: 1.25rem; font-weight: 900; color: #091e3a; letter-spacing: 0.4px; }
-    .login-brand-sub { font-size: 0.80rem; font-weight: 700; color: #0284c7; }
-    .since-pill { background: linear-gradient(135deg, #b45309 0%, #f59e0b 100%); color: #fff; font-weight: 900; font-size: 0.78rem; padding: 6px 14px; border-radius: 999px; letter-spacing: 0.4px; }
-    .login-card-panel {
-        background: rgba(255, 255, 255, 0.98);
-        border: 1px solid #bae6fd;
+    .roots-logo-chip {
+        display: inline-flex; align-items: center; gap: 10px;
+        background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 6px 12px;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+    }
+    .roots-logo-chip img { width: 42px; height: 48px; object-fit: contain; border-radius: 6px; }
+    .roots-since-badge {
+        background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
+        color: #ffffff; font-weight: 900; font-size: 0.78rem; padding: 7px 14px; border-radius: 999px;
+        letter-spacing: 0.4px; box-shadow: 0 4px 10px rgba(217, 119, 6, 0.25);
+    }
+    .roots-center-title { text-align: center; margin: 4px 0 14px 0; }
+    .roots-company-name {
+        font-size: 1.65rem; font-weight: 900; letter-spacing: 0.8px;
+        background: linear-gradient(90deg, #c2410c 0%, #0f356b 55%, #0284c7 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        line-height: 1.15;
+    }
+    .roots-portal-sub { font-size: 0.86rem; font-weight: 800; color: #334155; letter-spacing: 1.2px; margin-top: 2px; }
+
+    .roots-info-card {
+        background: rgba(255, 255, 255, 0.84);
+        border: 1px solid #e2e8f0;
+        border-left: 5px solid #d97706;
+        border-radius: 12px;
+        padding: 14px 16px;
+        color: #0f172a;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+    }
+    .roots-login-card {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
         border-top: 5px solid #0284c7;
         border-radius: 14px;
-        padding: 20px 22px;
-        box-shadow: 0 10px 28px rgba(2, 132, 199, 0.20);
+        padding: 18px 20px;
+        box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
     }
-    .motor-showcase-panel {
-        background: rgba(9, 30, 58, 0.72);
-        backdrop-filter: blur(6px);
-        border: 1px solid rgba(125, 211, 252, 0.45);
-        border-radius: 14px;
-        padding: 16px 18px;
-        color: #ffffff;
+    .motor-strip-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 16px;
     }
-    .motor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
-    .motor-tile {
-        background: linear-gradient(145deg, rgba(255,255,255,0.14), rgba(255,255,255,0.05));
-        border: 1px solid rgba(186, 230, 253, 0.35);
-        border-radius: 10px;
-        padding: 10px 12px;
-        transition: transform 0.25s ease;
-    }
-    .motor-tile:hover { transform: translateY(-2px); border-color: #38bdf8; }
-    .motor-tile-title { font-size: 0.84rem; font-weight: 800; color: #e0f2fe; }
-    .motor-tile-spec { font-size: 0.72rem; color: #bae6fd; margin-top: 2px; }
-    @keyframes shaftSpin {
-        0% { transform: rotate(0deg); }
-        100% { transform: rotate(360deg); }
-    }
-    @keyframes vibPulse {
-        0%, 100% { transform: translateX(0px); }
-        50% { transform: translateX(3px); }
-    }
-    .spin-rotor { transform-box: fill-box; transform-origin: center; animation: shaftSpin 2.6s linear infinite; }
-    .vib-group { animation: vibPulse 0.45s ease-in-out infinite; }
-    .login-footer-strip {
-        margin-top: 14px;
+    .motor-photo-card {
         background: rgba(255, 255, 255, 0.94);
-        border-radius: 10px;
-        padding: 9px 14px;
-        display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
-        font-size: 0.76rem; font-weight: 700; color: #0f172a;
+        border: 1px solid #cbd5e1;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.10);
+        text-align: center;
     }
+    .motor-photo-card img {
+        width: 100%;
+        height: 128px;
+        object-fit: cover;
+        display: block;
+        background: #0f172a;
+    }
+    .motor-photo-caption {
+        padding: 7px 8px;
+        font-size: 0.74rem;
+        font-weight: 800;
+        color: #0f172a;
+        background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+    }
+    .roots-footer-tagline {
+        text-align: center;
+        margin-top: 14px;
+        font-size: 1.02rem;
+        font-weight: 900;
+        letter-spacing: 0.6px;
+        color: #0f172a;
+    }
+    .roots-footer-tagline span { color: #c2410c; }
 
     [data-testid="stDataFrame"] td, [data-testid="stDataFrame"] th { white-space: normal !important; word-wrap: break-word !important; overflow-wrap: anywhere !important; line-height: 1.35 !important; }
+    @media (max-width: 900px) {
+        .motor-strip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     @media (max-width: 768px) {
         .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-        .motor-grid { grid-template-columns: 1fr; }
+        .motor-strip-grid { grid-template-columns: 1fr; }
         [data-testid="column"] { width: 100% !important; flex: 1 1 100% !important; min-width: 100% !important; }
     }
     </style>
@@ -563,15 +591,18 @@ def can_access_page(dept_name: str, page_code: str) -> bool:
     return dept_name in set(u.get("departments") or []) and page_code in set(u.get("pages") or [])
 
 
+def _file_to_data_uri(path: Path, mime: str) -> str:
+    b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{b64}"
+
+
 def _load_logo_data_uri() -> str:
     for p in (Path("logo.png"), Path("assets/logo.png"), Path("static/logo.png")):
         if p.exists():
             try:
-                b64 = base64.b64encode(p.read_bytes()).decode("ascii")
-                return f"data:image/png;base64,{b64}"
+                return _file_to_data_uri(p, "image/png")
             except Exception:
                 pass
-    # Fallback SVG logo matching Kalpana Since 1981 styling
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="84" height="96" viewBox="0 0 84 96">'
         '<rect x="4" y="4" width="76" height="68" rx="6" fill="#1e247a" stroke="#0284c7" stroke-width="2"/>'
@@ -584,41 +615,28 @@ def _load_logo_data_uri() -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
-def _motor_animation_svg() -> str:
-    return """
-    <svg viewBox="0 0 760 155" width="100%" style="background:linear-gradient(90deg,#0b2545 0%,#134074 55%,#0ea5e9 100%);border-radius:10px;border:1px solid #7dd3fc;">
-      <!-- Standard Induction Motor (0.25 HP to 20 HP) -->
-      <g transform="translate(26,28)">
-        <rect x="0" y="62" width="140" height="10" rx="3" fill="#cbd5e1"/>
-        <rect x="18" y="20" width="104" height="64" rx="10" fill="#0284c7" stroke="#e0f2fe" stroke-width="2"/>
-        <line x1="30" y1="26" x2="30" y2="78" stroke="#bae6fd" stroke-width="2"/>
-        <line x1="44" y1="26" x2="44" y2="78" stroke="#bae6fd" stroke-width="2"/>
-        <line x1="58" y1="26" x2="58" y2="78" stroke="#bae6fd" stroke-width="2"/>
-        <line x1="72" y1="26" x2="72" y2="78" stroke="#bae6fd" stroke-width="2"/>
-        <line x1="86" y1="26" x2="86" y2="78" stroke="#bae6fd" stroke-width="2"/>
-        <line x1="100" y1="26" x2="100" y2="78" stroke="#bae6fd" stroke-width="2"/>
-        <rect x="122" y="42" width="36" height="20" rx="2" fill="#f8fafc"/>
-        <g class="spin-rotor"><circle cx="140" cy="52" r="7" fill="none" stroke="#0f172a" stroke-width="2"/><line x1="133" y1="52" x2="147" y2="52" stroke="#0f172a" stroke-width="2"/></g>
-        <text x="70" y="106" fill="#ffffff" font-size="11" font-weight="bold" text-anchor="middle">0.25 HP - 20 HP</text>
-      </g>
-      <!-- Special Vibrator Motor -->
-      <g class="vib-group" transform="translate(225,28)">
-        <rect x="12" y="24" width="136" height="56" rx="14" fill="#d97706" stroke="#fef3c7" stroke-width="2"/>
-        <rect x="0" y="42" width="14" height="20" rx="3" fill="#fde68a"/>
-        <rect x="146" y="42" width="14" height="20" rx="3" fill="#fde68a"/>
-        <circle cx="48" cy="52" r="10" fill="#fef08a"/><circle cx="112" cy="52" r="10" fill="#fef08a"/>
-        <text x="80" y="106" fill="#fef3c7" font-size="11" font-weight="bold" text-anchor="middle">Vibrator Motor</text>
-      </g>
-      <!-- Long Shaft Motor -->
-      <g transform="translate(435,28)">
-        <rect x="18" y="76" width="90" height="9" rx="2" fill="#cbd5e1"/>
-        <rect x="12" y="24" width="92" height="56" rx="8" fill="#059669" stroke="#d1fae5" stroke-width="2"/>
-        <rect x="104" y="46" width="175" height="13" rx="3" fill="#f1f5f9"/>
-        <rect x="268" y="40" width="18" height="25" rx="2" fill="#38bdf8"/>
-        <text x="145" y="106" fill="#d1fae5" font-size="11" font-weight="bold" text-anchor="middle">Long Shaft Motor</text>
-      </g>
-    </svg>
-    """
+def _get_motor_photo_cards() -> list:
+    # Check local repo images first (e.g. assets/motors/std_motor.jpg, vibrator.jpg, long_shaft.jpg, oem.jpg)
+    local_specs = [
+        ("Standard Motors (0.25 HP - 20 HP)", ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png", "assets/std_motor.jpg"], "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Three_Phase_Induction_Motor.jpg/640px-Three_Phase_Induction_Motor.jpg"),
+        ("Vibrator Motors (Special)", ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png", "assets/vibrator.jpg"], "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9e/Vibratory_motor.jpg/640px-Vibratory_motor.jpg"),
+        ("Long Shaft Motors", ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png", "assets/long_shaft.jpg"], "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Three_Phase_Induction_Motor.jpg/640px-Three_Phase_Induction_Motor.jpg"),
+        ("OEM & Custom Assemblies", ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png", "assets/oem_motor.jpg"], "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9e/Vibratory_motor.jpg/640px-Vibratory_motor.jpg"),
+    ]
+    cards = []
+    for title, candidates, fallback_url in local_specs:
+        src = fallback_url
+        for cand in candidates:
+            p = Path(cand)
+            if p.exists():
+                mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
+                try:
+                    src = _file_to_data_uri(p, mime)
+                    break
+                except Exception:
+                    pass
+        cards.append((title, src))
+    return cards
 
 
 def render_login_gate():
@@ -633,22 +651,41 @@ def render_login_gate():
         return
 
     logo_uri = _load_logo_data_uri()
+    cards_html = "".join(
+        f'<div class="motor-photo-card"><img src="{escape(src)}" alt="{escape(title)}" loading="lazy"/><div class="motor-photo-caption">{escape(title)}</div></div>'
+        for title, src in _get_motor_photo_cards()
+    )
+
     st.markdown(
-        f'<div class="login-stage">'
-        f'<div class="login-hero-top">'
-        f'<div class="login-brand-wrap">'
-        f'<img class="login-logo-img" src="{logo_uri}" alt="Kalpana Logo"/>'
-        f'<div><div class="login-brand-title">KALPANA SUPER ERP</div>'
-        f'<div class="login-brand-sub">Industrial Motor Manufacturing &bull; Single Sign-In &bull; RBAC</div></div>'
+        f'<div class="roots-login-canvas">'
+        f'<div class="roots-topbar">'
+        f'<div class="roots-logo-chip"><img src="{logo_uri}" alt="Kalpana Logo"/>'
+        f'<div><div style="font-size:0.84rem;font-weight:900;color:#091e3a;">KALPANA SUPER ERP</div>'
+        f'<div style="font-size:0.68rem;font-weight:700;color:#0284c7;">Industrial Motor Portal</div></div></div>'
+        f'<div class="roots-since-badge">{COMPANY_SINCE}</div>'
         f'</div>'
-        f'<div class="since-pill">Serving Since 1981</div>'
+        f'<div class="roots-center-title">'
+        f'<div class="roots-company-name">{COMPANY_NAME}</div>'
+        f'<div class="roots-portal-sub">SUPPLY &amp; MANUFACTURING ERP PORTAL</div>'
         f'</div>',
         unsafe_allow_html=True,
     )
 
-    col_left, col_right = st.columns([5.2, 6.8], gap="large")
+    col_left, col_center, col_right = st.columns([3.3, 4.4, 3.3], gap="medium")
     with col_left:
-        st.markdown('<div class="login-card-panel"><h3 style="margin:0 0 8px 0;color:#0f172a;">Sign In to ERP</h3>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="roots-info-card">'
+            '<div style="font-size:0.92rem;font-weight:900;color:#091e3a;margin-bottom:6px;">Welcome to Kalpana Portal!</div>'
+            '<div style="font-size:0.78rem;color:#334155;line-height:1.5;">'
+            '&bull; Live Partial / Open / Pending Sale Orders<br/>'
+            '&bull; Customer-Wise Order &amp; Shortage Tracking<br/>'
+            '&bull; Pending SO Shortage Material Excel Export<br/>'
+            '&bull; Quality Objectives &amp; 7 QC Suite'
+            '</div></div>',
+            unsafe_allow_html=True,
+        )
+    with col_center:
+        st.markdown('<div class="roots-login-card"><div style="font-size:1.05rem;font-weight:900;color:#091e3a;text-align:center;margin-bottom:8px;">Sign In to ERP</div>', unsafe_allow_html=True)
         with st.form("erp_login_form", clear_on_submit=False):
             u = st.text_input("Username").strip().lower()
             p = st.text_input("Password", type="password")
@@ -665,27 +702,23 @@ def render_login_gate():
                 log_audit("LOGIN_FAILED", f"Failed login for '{u}'")
                 st.error("Invalid credentials or inactive account.")
         st.markdown("</div>", unsafe_allow_html=True)
-
     with col_right:
         st.markdown(
-            f'<div class="motor-showcase-panel">'
-            f'<div style="font-size:0.95rem;font-weight:900;color:#ffffff;margin-bottom:8px;">Kalpana Motor Range &bull; Animated Shopfloor View</div>'
-            f'{_motor_animation_svg()}'
-            f'<div class="motor-grid">'
-            f'<div class="motor-tile"><div class="motor-tile-title">Standard Motors (0.25 HP - 20 HP)</div><div class="motor-tile-spec">Foot / Flange / Face Mount &bull; IE2/IE3 Energy Saving</div></div>'
-            f'<div class="motor-tile"><div class="motor-tile-title">Vibrator Motors (Special)</div><div class="motor-tile-spec">High-frequency eccentric force for screening &amp; hoppers</div></div>'
-            f'<div class="motor-tile"><div class="motor-tile-title">Long Shaft Motors</div><div class="motor-tile-spec">Extended shaft overhang for blowers, mixers &amp; drives</div></div>'
-            f'<div class="motor-tile"><div class="motor-tile-title">Custom OEM Assemblies</div><div class="motor-tile-spec">CSCR, 3-Phase, Brake &amp; Special Voltage builds</div></div>'
-            f'</div>'
-            f'</div>',
+            '<div class="roots-info-card" style="border-left-color:#0284c7;">'
+            '<div style="font-size:0.92rem;font-weight:900;color:#091e3a;margin-bottom:6px;">Motor Manufacturing Range</div>'
+            '<div style="font-size:0.78rem;color:#334155;line-height:1.5;">'
+            '&bull; Standard Motors: 0.25 HP to 20 HP<br/>'
+            '&bull; Special Vibrator Motors<br/>'
+            '&bull; Extended Long Shaft Motors<br/>'
+            '&bull; Custom OEM Assemblies'
+            '</div></div>',
             unsafe_allow_html=True,
         )
 
     st.markdown(
-        '<div class="login-footer-strip">'
-        '<span>Kalpana Electricals / Engineering &bull; Since 1981</span>'
-        '<span>Live Order Tracking &bull; Shortage Material Planning &bull; 7 QC Suite</span>'
-        '</div></div>',
+        f'<div class="motor-strip-grid">{cards_html}</div>'
+        f'<div class="roots-footer-tagline">DELIVERING COMPLETE RANGE OF <span>PRECISION ELECTRIC MOTORS</span> &bull; {COMPANY_SINCE}</div>'
+        f'</div>',
         unsafe_allow_html=True,
     )
     st.stop()
@@ -1505,7 +1538,7 @@ selected_page = st.session_state[p_key]
 screen_label = PAGE_LABELS.get(selected_page, selected_page.replace("_", " "))
 
 hb1, hb2 = st.columns([5.2, 1.3])
-hb1.markdown(f'<div class="erp-banner"><div class="erp-banner-title">KALPANA SUPER ERP</div><div class="erp-banner-sub">{escape(current_user["name"])} ({escape(current_user["role"])}) &bull; Since 1981 &bull; Stay Signed In</div></div>', unsafe_allow_html=True)
+hb1.markdown(f'<div class="erp-banner"><div class="erp-banner-title">KALPANA SUPER ERP</div><div class="erp-banner-sub">{escape(current_user["name"])} ({escape(current_user["role"])}) &bull; {COMPANY_NAME} &bull; {COMPANY_SINCE}</div></div>', unsafe_allow_html=True)
 hb2.markdown("<div style='padding-top:8px;'></div>", unsafe_allow_html=True)
 if hb2.button("Logout", key="logout_btn", use_container_width=True):
     log_audit("LOGOUT", "Signed out")
@@ -1607,7 +1640,6 @@ elif selected_page == "__DASHBOARD__":
             st.download_button("Export Filtered Sale Orders (.xlsx)", data=dataframe_to_xlsx_bytes(disp, screen_label), file_name=f"Live_Sale_Orders_{sel_customer.replace(' ', '_')}_{date.today()}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=420)
 
-    # Shortage Material Requirement View for Partial / Open / Pending SOs
     st.markdown('<div class="screen-heading">Pending / Open / Partial SO — Shortage Material Requirement</div>', unsafe_allow_html=True)
     df_short_mat = _build_pending_so_shortage_materials_df(df_view, lookups)
     if not df_short_mat.empty:
