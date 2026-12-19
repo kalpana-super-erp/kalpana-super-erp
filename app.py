@@ -748,9 +748,174 @@ def split_shortage_entries(raw_shortage: str):
     txt = str(raw_shortage or "").strip()
     if not is_meaningful_shortage(txt):
         return []
-    parts = [normalize_text_display(p) for p in re.split(r"[\r\n]+|\s*;\s*|\s*\|\s*", txt) if normalize_text_display(p)]
-    return [(p, extract_nos_from_text(p)) for p in parts]
 
+    # Normalize separators first
+    norm = re.sub(r"[\r\n]+|\s*\|\s*|\s*;\s*", " | ", txt)
+
+    # Split concatenated ERP entries like "... 10 Nos 22MBNW... 47 Nos ..."
+    parts = []
+    for chunk in norm.split(" | "):
+        chunk = normalize_text_display(chunk)
+        if not chunk:
+            continue
+        # Split right after "<qty> Nos/Pcs/Qty" when followed by another item code/text
+        tokens = re.split(
+            r"(?<=\b\d+(?:\.\d+)?\s*(?:nos|no\.?|pcs|pc|qty))\s+(?=(?:[A-Z0-9]{2,}[\-_]?)?[A-Z0-9]{4,})",
+            chunk,
+            flags=re.IGNORECASE,
+        )
+        for tok in tokens:
+            t = normalize_text_display(tok)
+            if is_meaningful_shortage(t):
+                parts.append(t)
+
+    parsed = []
+    for p in parts:
+        qty_nos = extract_nos_from_text(p)
+        code_m = re.match(r"^([A-Za-z0-9\-_/]+)\s*[-–:]\s*(.+)$", p)
+        if code_m:
+            item_code = code_m.group(1).strip()
+            item_desc = code_m.group(2).strip()
+        else:
+            item_code = "-"
+            item_desc = p
+        parsed.append({
+            "item_code": item_code,
+            "item_desc": item_desc,
+            "qty_nos": qty_nos,
+            "raw": p,
+        })
+    return parsed
+
+
+def _build_pending_so_shortage_materials_df(df_filtered: pd.DataFrame, lookups: dict) -> pd.DataFrame:
+    cols = [
+        "Sl.No",
+        "Customer Name",
+        "Sale Order Number",
+        "Sale Order Status",
+        "Customer Delivery Date",
+        "Item Code",
+        "Shortage Material",
+        "Shortage Qty (Nos)",
+        "Shortage Updated By",
+    ]
+    if df_filtered.empty:
+        return pd.DataFrame(columns=cols)
+    df_mapped = apply_customer_name_mapping(df_filtered, lookups)
+    cust_c = next((c for c in df_mapped.columns if "customer" in c and "name" in c), None)
+    so_c = next((c for c in df_mapped.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
+    st_c = "overall_status" if "overall_status" in df_mapped.columns else next((c for c in df_mapped.columns if "status" in c), None)
+    del_c = next((c for c in df_mapped.columns if "delivery" in c and "date" in c), None)
+    sh_c = next((c for c in df_mapped.columns if "shortage" in c and "item" in c), None)
+    upd_c = next((c for c in df_mapped.columns if "shortage" in c and "updated" in c), None)
+
+    rows = []
+    sl = 1
+    for _, r in df_mapped.iterrows():
+        entries = split_shortage_entries(r.get(sh_c, "") if sh_c else "")
+        if not entries:
+            continue
+        cust_v = normalize_text_display(r.get(cust_c, "-")) if cust_c else "-"
+        so_v = normalize_text_display(r.get(so_c, "-")) if so_c else "-"
+        st_v = normalize_text_display(r.get(st_c, "-")) if st_c else "-"
+        del_v = normalize_text_display(r.get(del_c, "-")) if del_c else "-"
+        upd_v = normalize_text_display(r.get(upd_c, "-")) if upd_c else "-"
+        for ent in entries:
+            q = ent["qty_nos"]
+            rows.append({
+                "Sl.No": sl,
+                "Customer Name": cust_v,
+                "Sale Order Number": so_v,
+                "Sale Order Status": st_v,
+                "Customer Delivery Date": del_v,
+                "Item Code": ent["item_code"],
+                "Shortage Material": ent["item_desc"],
+                "Shortage Qty (Nos)": int(round(q)) if q > 0 else "",
+                "Shortage Updated By": upd_v,
+            })
+            sl += 1
+    return pd.DataFrame(rows, columns=cols) if rows else pd.DataFrame(columns=cols)
+
+
+def render_sale_order_detail_drawer(df_records: pd.DataFrame, lookups: dict, state_key: str = "so_detail_idx"):
+    idx = st.session_state.get(state_key)
+    if idx is None or df_records.empty or idx < 0 or idx >= len(df_records):
+        return
+    row = df_records.iloc[idx]
+    disp_row = prepare_display_dataframe(pd.DataFrame([row]), lookups, "Live_Tracking").iloc[0]
+
+    so_no = str(disp_row.get("Sale Order Number", row.get("so_number", f"Order #{idx + 1}")))
+    cust_n = str(disp_row.get("Customer Name", "-"))
+    del_cat = str(disp_row.get("Delivery Category", ""))
+    head_badge = (
+        '<span class="priority-badge">DATE CROSSED</span>' if "CROSSED" in del_cat.upper()
+        else '<span class="badge-blue">WITHIN 7 DAYS</span>' if "7 DAYS" in del_cat.upper()
+        else '<span class="badge-good">UPCOMING</span>'
+    )
+
+    st.markdown('<div class="detail-drawer">', unsafe_allow_html=True)
+    h1, h2, h3, h4 = st.columns([5.2, 1.3, 1.3, 1.4])
+    h1.markdown(
+        f'<div class="detail-drawer-head" style="border:none;margin:0;padding:0;">'
+        f'<div><span style="font-size:0.95rem;font-weight:900;color:#0f172a;">Order Full Details: {escape(so_no)}</span> '
+        f'<span style="font-size:0.80rem;font-weight:700;color:#0369a1;">&bull; {escape(cust_n)} ({idx + 1} / {len(df_records)})</span> {head_badge}</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+    if h2.button("Prev", key=f"{state_key}_prev", disabled=(idx <= 0), use_container_width=True):
+        st.session_state[state_key] = idx - 1
+        st.rerun()
+    if h3.button("Next", key=f"{state_key}_next", disabled=(idx >= len(df_records) - 1), use_container_width=True):
+        st.session_state[state_key] = idx + 1
+        st.rerun()
+    if h4.button("Hide / Close", key=f"{state_key}_close", type="primary", use_container_width=True):
+        st.session_state[state_key] = None
+        st.rerun()
+
+    # Order summary cards (skip raw continuous shortage blob so it doesn't squeeze the grid)
+    cells_html = []
+    for col_lbl, val in disp_row.items():
+        lbl_str = str(col_lbl)
+        if lbl_str.startswith("_") or "shortage items" in lbl_str.lower():
+            continue
+        s_val = normalize_text_display(val) or "-"
+        low = lbl_str.lower()
+        cls = "detail-cell"
+        if "delivery category" in low:
+            cls += " alert-red" if "CROSSED" in s_val.upper() else (" alert-amber" if "7 DAYS" in s_val.upper() else " alert-blue")
+        cells_html.append(
+            f'<div class="{cls}"><div class="detail-cell-lbl">{escape(lbl_str)}</div>'
+            f'<div class="detail-cell-val">{escape(s_val)}</div></div>'
+        )
+    st.markdown(f'<div class="detail-grid">{"".join(cells_html)}</div>', unsafe_allow_html=True)
+
+    # One-by-one numbered shortage items table
+    sh_col = next((c for c in df_records.columns if "shortage" in c and "item" in c), None)
+    if sh_col:
+        entries = split_shortage_entries(row.get(sh_col, ""))
+        if entries:
+            st.markdown(
+                f'<div style="margin-top:10px;font-weight:900;color:#991b1b;font-size:0.82rem;">'
+                f'Shortage Items Breakdown ({len(entries)} items — One by One)</div>',
+                unsafe_allow_html=True,
+            )
+            items_df = pd.DataFrame([
+                {
+                    "Sl.No": i + 1,
+                    "Item Code": ent["item_code"],
+                    "Material / Part Description": ent["item_desc"],
+                    "Qty (Nos)": int(round(ent["qty_nos"])) if ent["qty_nos"] > 0 else "-",
+                }
+                for i, ent in enumerate(entries)
+            ])
+            st.dataframe(
+                style_erp_dataframe(items_df),
+                use_container_width=True,
+                hide_index=True,
+                height=min(360, 46 + len(items_df) * 36),
+            )
+    st.markdown("</div>", unsafe_allow_html=True)
 
 def parse_float(val) -> float:
     try:
