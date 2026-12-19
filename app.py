@@ -684,40 +684,29 @@ def _placeholder_motor_svg(label: str) -> str:
 
 def _get_clean_motor_cards() -> list:
     specs = [
-        (
-            "Standard Motors (0.25 HP - 20 HP)",
-            "IE2 / IE3 Foot & Flange Induction",
-            ["std_motor", "white_motor", "standard"],
-        ),
-        (
-            "Vibrator Motors (Special)",
-            "Double Side Shaft Screening & Compaction Drive",
-            ["vibrator", "double_shaft"],
-        ),
-        (
-            "Long Shaft Motors",
-            "Extended Shaft Blower & Mixer Builds",
-            ["long_shaft", "length_shaft"],
-        ),
-        (
-            "OEM & Custom Assemblies",
-            "Brake Motor & Special Voltage Builds",
-            ["oem_motor", "brake_motor", "brake"],
-        ),
+        ("Standard Motors (0.25 HP - 20 HP)", "IE2 / IE3 Foot & Flange Induction", "std", ["std_motor", "white_motor", "standard"]),
+        ("Vibrator Motors (Special)", "Double Side Shaft Screening & Compaction Drive", "vibrator", ["vibrator", "double_shaft"]),
+        ("Long Shaft Motors", "Extended Shaft Blower & Mixer Builds", "long_shaft", ["long_shaft", "length_shaft"]),
+        ("OEM & Custom Assemblies", "Brake Motor & Special Voltage Builds", "oem", ["oem_motor", "brake_motor", "brake"]),
     ]
     exts = (".jpg", ".jpeg", ".png", ".webp")
-    folders = (Path("assets/motors"), Path("assets"), Path("."))
+    base_dir = Path(__file__).resolve().parent
+    folders = (base_dir / "assets/motors", base_dir / "assets", base_dir, Path("assets/motors"), Path("assets"), Path("."))
 
     all_imgs = []
+    seen_paths = set()
     for folder in folders:
         if folder.exists():
             for p in folder.iterdir():
                 if p.is_file() and p.suffix.lower() in exts and p.stat().st_size > 0:
-                    all_imgs.append(p)
+                    rp = str(p.resolve())
+                    if rp not in seen_paths:
+                        seen_paths.add(rp)
+                        all_imgs.append(p)
 
     out = []
-    for title, sub, keywords in specs:
-        src = _placeholder_motor_svg(title)
+    for title, sub, kind, keywords in specs:
+        src = _fallback_motor_art(kind)
         for p in all_imgs:
             name_low = p.stem.lower()
             if any(k in name_low for k in keywords):
