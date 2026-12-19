@@ -995,6 +995,22 @@ def build_reference_lookups():
     return lookups
 
 
+def _get_employee_options() -> list:
+    df_emp = load_local_df("Employee_Master", auto_pull_if_missing=True)
+    names = []
+    if not df_emp.empty:
+        name_col = next((c for c in df_emp.columns if "employee" in c and "name" in c), None) or next((c for c in df_emp.columns if "name" in c), None)
+        if name_col:
+            for v in df_emp[name_col].tolist():
+                s = normalize_text_display(v)
+                if s and s not in names:
+                    names.append(s)
+    default_owner = "SATHIS KUMAR .M"
+    if default_owner not in names:
+        names.insert(0, default_owner)
+    return names
+
+
 def dataframe_to_xlsx_bytes(df: pd.DataFrame, sheet_name: str = "Export"):
     if df is None or df.empty:
         df = pd.DataFrame({"Sl.No": [1], "Info": ["No records"]})
@@ -1247,12 +1263,56 @@ def _classify_delivery_state(del_dt: date, status_str: str, today_dt: date) -> s
     return "crossed" if (del_dt and del_dt < today_dt) else "upcoming"
 
 
+def _ensure_customer_complaint_objective(df_qo_src: pd.DataFrame) -> pd.DataFrame:
+    """Ensure 'Customer Complaint' objective (0 Number per Month, SATHIS KUMAR .M) is present in Quality Objectives."""
+    cur_year = str(date.today().year)
+    defaults = [
+        {"year": "2025", "record_id": "QOH-2025-CC", "objective_key": "CC-2025", "task_name": "Customer Complaint", "department": "Quality Assurance", "target_plan": "0 Number per Month", "responsible_person": "SATHIS KUMAR .M", "status": "-"},
+        {"year": "2026", "record_id": "QOH-2026-CC", "objective_key": "CC-2026", "task_name": "Customer Complaint", "department": "Quality Assurance", "target_plan": "0 Number per Month", "responsible_person": "SATHIS KUMAR .M", "status": "Achieved"},
+        {"year": "2027", "record_id": "QOH-2027-CC", "objective_key": "CC-2027", "task_name": "Customer Complaint", "department": "Quality Assurance", "target_plan": "0 Number per Month", "responsible_person": "SATHIS KUMAR .M", "status": "-"},
+    ]
+    if df_qo_src.empty:
+        base_cols = ["id", "year", "record_id", "objective_key", "task_name", "department", "target_plan", "responsible_person", "status"]
+        for m in range(1, 13):
+            base_cols.append(py_cal.month_abbr[m].lower())
+        base_cols.append("ytd_avg")
+        rows = []
+        for i, d in enumerate(defaults, 1):
+            r = {"id": str(i), **d}
+            for m in range(1, 13):
+                r[py_cal.month_abbr[m].lower()] = "-"
+            r["ytd_avg"] = "-"
+            rows.append(r)
+        return pd.DataFrame(rows, columns=base_cols)
+
+    tsk_c = next((c for c in df_qo_src.columns if "task_name" in c or "objective" in c), None)
+    yr_c = next((c for c in df_qo_src.columns if c == "year" or c.endswith("_year")), None)
+    out = df_qo_src.copy()
+    existing_pairs = set()
+    if tsk_c:
+        for _, r in out.iterrows():
+            tn = normalize_text_key(r.get(tsk_c, ""))
+            yv = normalize_text_display(r.get(yr_c, "")) if yr_c else cur_year
+            existing_pairs.add((tn, yv))
+
+    added = []
+    for d in defaults:
+        if ("customer complaint", d["year"]) not in existing_pairs:
+            new_r = {c: "" for c in out.columns}
+            new_r["id"] = str(len(out) + len(added) + 1)
+            for k, v in d.items():
+                match_col = next((c for c in out.columns if c == k or c.endswith("_" + k)), None)
+                if match_col:
+                    new_r[match_col] = v
+            added.append(new_r)
+    if added:
+        out = pd.concat([out, pd.DataFrame(added)], ignore_index=True)
+    return out
+
+
 def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: str):
     st.markdown('<div class="ov-panel"><div class="ov-panel-head"><div class="ov-panel-title">Quality Objectives (AppSheet Table View)</div><span class="badge-blue">Department-Wise</span></div>', unsafe_allow_html=True)
-    if df_qo_src.empty:
-        st.info("Quality Objectives sheet is empty.")
-        st.markdown("</div>", unsafe_allow_html=True)
-        return
+    df_qo_src = _ensure_customer_complaint_objective(df_qo_src)
     yr_c = next((c for c in df_qo_src.columns if c == "year" or c.endswith("_year")), None)
     dp_c = next((c for c in df_qo_src.columns if "department" in c or c == "dept"), None)
     rec_c = next((c for c in df_qo_src.columns if "record_id" in c), None)
@@ -1278,6 +1338,42 @@ def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: st
         if qf3.button("Quick Update Objective", key="ov_qo_upd_btn", type="primary", use_container_width=True):
             st.session_state["ov_qo_edit_open"] = not st.session_state["ov_qo_edit_open"]
             st.rerun()
+
+    if st.session_state.get("ov_qo_edit_open") and has_action("edit"):
+        emp_opts = _get_employee_options()
+        with st.form("qo_quick_update_form"):
+            st.markdown("**Add / Update Quality Objective (Syncs to Google Sheet)**")
+            c1, c2, c3, c4 = st.columns(4)
+            f_task = c1.text_input("Task Name", value="Customer Complaint")
+            f_dept = c2.text_input("Department", value="Quality Assurance")
+            f_year = c3.text_input("Year", value=str(date.today().year))
+            f_target = c4.text_input("Target Plan", value="0 Number per Month")
+            c5, c6, c7 = st.columns(3)
+            f_owner = c5.selectbox("Responsible Person", emp_opts, index=emp_opts.index("SATHIS KUMAR .M") if "SATHIS KUMAR .M" in emp_opts else 0)
+            f_status = c6.selectbox("Status", ["Achieved", "Not Achieved", "In Progress", "-"])
+            f_val = c7.text_input("Current Month Value", value="0")
+            save_qo = st.form_submit_button("Save Objective", type="primary")
+        if save_qo:
+            row_payload = {
+                "Task_Name": f_task.strip(),
+                "Department": f_dept.strip(),
+                "Year": f_year.strip(),
+                "Target_Plan": f_target.strip(),
+                "Responsible_Person": f_owner.strip(),
+                "Status": f_status,
+                py_cal.month_abbr[date.today().month]: f_val.strip(),
+            }
+            try:
+                res = push_row_to_google(qo_source_name, "add", row_payload)
+                if res.get("ok"):
+                    pull_sheet_to_store(qo_source_name, force_refresh=True)
+                    st.success("Quality Objective saved to sheet.")
+                    st.session_state["ov_qo_edit_open"] = False
+                    st.rerun()
+                else:
+                    st.error(res.get("error", "Failed to save objective."))
+            except Exception as e:
+                st.error(f"Error: {e}")
 
     m_cols = [(m, _find_month_column(qo_work, m)) for m in range(1, 13) if _find_month_column(qo_work, m)]
     tbl = ['<div style="overflow-x:auto;"><table class="appsheet-obj-table"><thead><tr><th>Task_Name</th><th>Objective_Key</th><th>Record_ID</th><th>Year</th><th>Target_Plan</th><th>Responsible_Person</th><th>Status</th>'] + [f'<th style="text-align:center;">{py_cal.month_abbr[m]}</th>' for m, _ in m_cols] + ['<th style="text-align:center;">YTD_Avg</th></tr></thead><tbody>']
@@ -1375,43 +1471,11 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
             _render_delivery_calendar_panel(recs, by_date, today_dt)
 
 
-def _build_fishbone_svg(nc_no: str, problem: str, causes: dict) -> str:
-    man_c = escape(causes.get("Man", "Operator skill / inspection gap"))
-    mac_c = escape(causes.get("Machine", "Fixture / calibration drift"))
-    mat_c = escape(causes.get("Material", "Incoming lot variation"))
-    met_c = escape(causes.get("Method", "Standard work / SOP gap"))
-    env_c = escape(causes.get("Environment", "Lighting / temp / dust"))
-    mea_c = escape(causes.get("Measurement", "Gauge R&R / ring gauge check"))
-    prob_txt = escape((problem or "Customer NC")[:44])
-    return f"""
-    <svg viewBox="0 0 960 360" width="100%" style="background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;">
-      <line x1="60" y1="180" x2="770" y2="180" stroke="#0f172a" stroke-width="4"/>
-      <rect x="770" y="135" width="170" height="90" rx="8" fill="#1d4ed8"/>
-      <text x="855" y="168" fill="#fff" font-size="12" font-weight="bold" text-anchor="middle">{escape(nc_no or "NC")}</text>
-      <text x="855" y="192" fill="#e0f2fe" font-size="10" text-anchor="middle">{prob_txt}</text>
-      <line x1="200" y1="55" x2="310" y2="180" stroke="#0284c7" stroke-width="3"/>
-      <text x="200" y="45" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Man: {man_c[:26]}</text>
-      <line x1="410" y1="55" x2="520" y2="180" stroke="#0284c7" stroke-width="3"/>
-      <text x="410" y="45" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Machine: {mac_c[:26]}</text>
-      <line x1="620" y1="55" x2="730" y2="180" stroke="#0284c7" stroke-width="3"/>
-      <text x="620" y="45" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Material: {mat_c[:26]}</text>
-      <line x1="200" y1="305" x2="310" y2="180" stroke="#059669" stroke-width="3"/>
-      <text x="200" y="325" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Method: {met_c[:26]}</text>
-      <line x1="410" y1="305" x2="520" y2="180" stroke="#059669" stroke-width="3"/>
-      <text x="410" y="325" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Env: {env_c[:26]}</text>
-      <line x1="620" y1="305" x2="730" y2="180" stroke="#059669" stroke-width="3"/>
-      <text x="620" y="325" fill="#0f172a" font-size="12" font-weight="bold" text-anchor="middle">Measure: {mea_c[:26]}</text>
-    </svg>
-    """
-
-
 def render_customer_nc_register_page(lookups: dict):
     tab_name = "Customer NC Register"
     df_nc = load_local_df(tab_name, auto_pull_if_missing=True)
     total_nc = len(df_nc)
-    nc_no_col = next((c for c in df_nc.columns if "nc_reg" in c or "reg_no" in c or "nc_no" in c), None) if not df_nc.empty else None
     cust_col = next((c for c in df_nc.columns if "customer" in c and "name" in c), None) if not df_nc.empty else None
-    comp_col = next((c for c in df_nc.columns if "complaint" in c or "detail" in c), None) if not df_nc.empty else None
     ca_col = next((c for c in df_nc.columns if "corrective" in c or "action" in c or "capa" in c), None) if not df_nc.empty else None
     open_nc = int(df_nc[ca_col].apply(lambda v: not is_meaningful_shortage(v)).sum()) if (not df_nc.empty and ca_col) else total_nc
     closed_nc = max(0, total_nc - open_nc)
@@ -1485,11 +1549,12 @@ if not all_tabs:
     st.stop()
 
 if not st.session_state.get("masters_initialized"):
-    if "Customer_Master" in all_tabs:
-        try:
-            pull_sheet_to_store("Customer_Master")
-        except Exception:
-            pass
+    for preload_tab in ("Customer_Master", "Employee_Master"):
+        if preload_tab in all_tabs:
+            try:
+                pull_sheet_to_store(preload_tab)
+            except Exception:
+                pass
     st.session_state["masters_initialized"] = True
 lookups = build_reference_lookups()
 
