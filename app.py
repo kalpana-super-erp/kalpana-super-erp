@@ -804,16 +804,27 @@ def normalize_display_date(val: str) -> str:
 
 
 def try_parse_date(val: str):
-    s = (val or "").strip()
+    s = str(val or "").strip()
     if not s or s == "-":
         return None
-    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y"):
+    s_clean = s.split(" ")[0].strip()
+    for fmt in (
+        "%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y",
+        "%d.%m.%Y", "%d-%b-%y", "%d-%b-%Y", "%d-%B-%y", "%d-%B-%Y",
+        "%d/%b/%y", "%d/%b/%Y",
+    ):
         try:
-            return datetime.strptime(s[:10], fmt).date()
+            return datetime.strptime(s_clean, fmt).date()
         except ValueError:
             continue
+    # Final fallback using pandas for any other Google Sheet date format
+    try:
+        dt = pd.to_datetime(s, dayfirst=True, errors="coerce")
+        if pd.notna(dt):
+            return dt.date()
+    except Exception:
+        pass
     return None
-
 
 def classify_delivery_3_categories(raw_date_val, today_dt: date = None):
     ref_today = today_dt or date.today()
@@ -1264,12 +1275,17 @@ def _classify_delivery_state(del_dt: date, status_str: str, today_dt: date) -> s
 
 
 def _sync_customer_complaint_counts_from_nc(df_qo: pd.DataFrame) -> pd.DataFrame:
-    """Populate Customer Complaint monthly counts & YTD Avg from Customer NC Register."""
+    """Populate Customer Complaint monthly counts, YTD Avg & Status from Customer NC Register."""
     df_nc = load_local_df("Customer NC Register", auto_pull_if_missing=True)
     if df_nc.empty or df_qo.empty:
         return df_qo
-    date_cols = [c for c in df_nc.columns if "date" in c]
-    pref_cols = [c for c in date_cols if "complaint" in c] + [c for c in date_cols if c not in ("complaint_date",)]
+
+    date_cols = [c for c in df_nc.columns if "date" in str(c).lower()]
+    # Prefer Customer Complaint Date first, then any other Date column
+    pref_cols = [c for c in date_cols if "complaint" in str(c).lower()] + [
+        c for c in date_cols if "complaint" not in str(c).lower()
+    ]
+
     counts = {}
     for _, r in df_nc.iterrows():
         parsed_dt = None
@@ -1280,12 +1296,14 @@ def _sync_customer_complaint_counts_from_nc(df_qo: pd.DataFrame) -> pd.DataFrame
         if parsed_dt:
             key = (str(parsed_dt.year), parsed_dt.month)
             counts[key] = counts.get(key, 0) + 1
+
     if not counts:
         return df_qo
 
     tsk_c = next((c for c in df_qo.columns if "task_name" in c or "objective" in c), None)
     yr_c = next((c for c in df_qo.columns if c == "year" or c.endswith("_year")), None)
     ytd_c = next((c for c in df_qo.columns if "ytd" in c), None)
+    st_c = next((c for c in df_qo.columns if "status" in c), None)
     if not tsk_c:
         return df_qo
 
@@ -1296,23 +1314,31 @@ def _sync_customer_complaint_counts_from_nc(df_qo: pd.DataFrame) -> pd.DataFrame
             continue
         yr_val = normalize_text_display(row.get(yr_c, "")) if yr_c else str(date.today().year)
         month_vals = []
+        total_yr_complaints = 0
         for m in range(1, 13):
             mc = m_cols.get(m)
             if not mc:
                 continue
-            existing = normalize_text_display(row.get(mc, ""))
             cnt = counts.get((yr_val, m))
             if cnt is not None:
                 out.at[idx, mc] = str(cnt)
                 month_vals.append(float(cnt))
-            elif existing not in ("", "-"):
-                try:
-                    month_vals.append(float(existing))
-                except ValueError:
-                    pass
+                total_yr_complaints += cnt
+            else:
+                existing = normalize_text_display(row.get(mc, ""))
+                if existing not in ("", "-"):
+                    try:
+                        fv = float(existing)
+                        month_vals.append(fv)
+                        total_yr_complaints += int(fv)
+                    except ValueError:
+                        pass
         if ytd_c and month_vals:
             out.at[idx, ytd_c] = f"{sum(month_vals) / len(month_vals):.1f}"
+        if st_c and month_vals:
+            out.at[idx, st_c] = "Not Achieved" if total_yr_complaints > 0 else "Achieved"
     return out
+
 
 
 def _ensure_customer_complaint_objective(df_qo_src: pd.DataFrame) -> pd.DataFrame:
