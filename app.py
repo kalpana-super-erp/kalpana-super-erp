@@ -1,3 +1,4 @@
+import base64
 import calendar as py_cal
 import hashlib
 import hmac
@@ -8,6 +9,7 @@ import time
 import uuid
 import zipfile
 from datetime import date, datetime
+from pathlib import Path
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
@@ -379,11 +381,82 @@ st.markdown(
     .qc-card { background: #ffffff; border: 1px solid #dce5ef; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
     .qc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; border-bottom: 1px solid #eef2f6; padding-bottom: 7px; margin-bottom: 9px; }
     .priority-badge { background: #d62839; color: #fff; padding: 2px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; }
-    .login-box { max-width: 460px; margin: 28px auto; background: #ffffff; border: 1px solid #cbd5e1; border-top: 5px solid #1d4ed8; border-radius: 12px; padding: 22px 24px; }
+
+    /* Sign-In Page - Kalpana Since 1981 Colorful Motor Showcase */
+    .login-stage {
+        position: relative;
+        background:
+            radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.34), transparent 36%),
+            radial-gradient(circle at 88% 22%, rgba(245, 158, 11, 0.32), transparent 38%),
+            radial-gradient(circle at 50% 92%, rgba(16, 185, 129, 0.25), transparent 45%),
+            linear-gradient(135deg, #071936 0%, #0f356b 48%, #1e3a8a 100%);
+        border: 1px solid #38bdf8;
+        border-radius: 16px;
+        padding: 20px 22px 18px 22px;
+        margin-top: 6px;
+        box-shadow: 0 16px 40px rgba(7, 25, 54, 0.35);
+        overflow: hidden;
+    }
+    .login-hero-top {
+        display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+        background: rgba(255, 255, 255, 0.96); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px;
+        border-left: 6px solid #0284c7;
+    }
+    .login-brand-wrap { display: flex; align-items: center; gap: 14px; }
+    .login-logo-img { width: 66px; height: 74px; object-fit: contain; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; padding: 2px; }
+    .login-brand-title { font-size: 1.25rem; font-weight: 900; color: #091e3a; letter-spacing: 0.4px; }
+    .login-brand-sub { font-size: 0.80rem; font-weight: 700; color: #0284c7; }
+    .since-pill { background: linear-gradient(135deg, #b45309 0%, #f59e0b 100%); color: #fff; font-weight: 900; font-size: 0.78rem; padding: 6px 14px; border-radius: 999px; letter-spacing: 0.4px; }
+    .login-card-panel {
+        background: rgba(255, 255, 255, 0.98);
+        border: 1px solid #bae6fd;
+        border-top: 5px solid #0284c7;
+        border-radius: 14px;
+        padding: 20px 22px;
+        box-shadow: 0 10px 28px rgba(2, 132, 199, 0.20);
+    }
+    .motor-showcase-panel {
+        background: rgba(9, 30, 58, 0.72);
+        backdrop-filter: blur(6px);
+        border: 1px solid rgba(125, 211, 252, 0.45);
+        border-radius: 14px;
+        padding: 16px 18px;
+        color: #ffffff;
+    }
+    .motor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+    .motor-tile {
+        background: linear-gradient(145deg, rgba(255,255,255,0.14), rgba(255,255,255,0.05));
+        border: 1px solid rgba(186, 230, 253, 0.35);
+        border-radius: 10px;
+        padding: 10px 12px;
+        transition: transform 0.25s ease;
+    }
+    .motor-tile:hover { transform: translateY(-2px); border-color: #38bdf8; }
+    .motor-tile-title { font-size: 0.84rem; font-weight: 800; color: #e0f2fe; }
+    .motor-tile-spec { font-size: 0.72rem; color: #bae6fd; margin-top: 2px; }
+    @keyframes shaftSpin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+    @keyframes vibPulse {
+        0%, 100% { transform: translateX(0px); }
+        50% { transform: translateX(3px); }
+    }
+    .spin-rotor { transform-box: fill-box; transform-origin: center; animation: shaftSpin 2.6s linear infinite; }
+    .vib-group { animation: vibPulse 0.45s ease-in-out infinite; }
+    .login-footer-strip {
+        margin-top: 14px;
+        background: rgba(255, 255, 255, 0.94);
+        border-radius: 10px;
+        padding: 9px 14px;
+        display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+        font-size: 0.76rem; font-weight: 700; color: #0f172a;
+    }
 
     [data-testid="stDataFrame"] td, [data-testid="stDataFrame"] th { white-space: normal !important; word-wrap: break-word !important; overflow-wrap: anywhere !important; line-height: 1.35 !important; }
     @media (max-width: 768px) {
         .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+        .motor-grid { grid-template-columns: 1fr; }
         [data-testid="column"] { width: 100% !important; flex: 1 1 100% !important; min-width: 100% !important; }
     }
     </style>
@@ -490,6 +563,64 @@ def can_access_page(dept_name: str, page_code: str) -> bool:
     return dept_name in set(u.get("departments") or []) and page_code in set(u.get("pages") or [])
 
 
+def _load_logo_data_uri() -> str:
+    for p in (Path("logo.png"), Path("assets/logo.png"), Path("static/logo.png")):
+        if p.exists():
+            try:
+                b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+                return f"data:image/png;base64,{b64}"
+            except Exception:
+                pass
+    # Fallback SVG logo matching Kalpana Since 1981 styling
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="84" height="96" viewBox="0 0 84 96">'
+        '<rect x="4" y="4" width="76" height="68" rx="6" fill="#1e247a" stroke="#0284c7" stroke-width="2"/>'
+        '<text x="42" y="42" fill="#ffffff" font-family="Georgia,serif" font-style="italic" font-weight="bold" font-size="18" text-anchor="middle">Kalpana</text>'
+        '<line x1="12" y1="53" x2="72" y2="43" stroke="#e2e8f0" stroke-width="3"/>'
+        '<text x="42" y="66" fill="#7dd3fc" font-family="Arial,sans-serif" font-weight="bold" font-size="7.5" text-anchor="middle">ENERGY SAVINGS...</text>'
+        '<text x="42" y="88" fill="#0f172a" font-family="Arial,sans-serif" font-weight="bold" font-size="11" text-anchor="middle">Since 1981</text>'
+        '</svg>'
+    )
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
+
+
+def _motor_animation_svg() -> str:
+    return """
+    <svg viewBox="0 0 760 155" width="100%" style="background:linear-gradient(90deg,#0b2545 0%,#134074 55%,#0ea5e9 100%);border-radius:10px;border:1px solid #7dd3fc;">
+      <!-- Standard Induction Motor (0.25 HP to 20 HP) -->
+      <g transform="translate(26,28)">
+        <rect x="0" y="62" width="140" height="10" rx="3" fill="#cbd5e1"/>
+        <rect x="18" y="20" width="104" height="64" rx="10" fill="#0284c7" stroke="#e0f2fe" stroke-width="2"/>
+        <line x1="30" y1="26" x2="30" y2="78" stroke="#bae6fd" stroke-width="2"/>
+        <line x1="44" y1="26" x2="44" y2="78" stroke="#bae6fd" stroke-width="2"/>
+        <line x1="58" y1="26" x2="58" y2="78" stroke="#bae6fd" stroke-width="2"/>
+        <line x1="72" y1="26" x2="72" y2="78" stroke="#bae6fd" stroke-width="2"/>
+        <line x1="86" y1="26" x2="86" y2="78" stroke="#bae6fd" stroke-width="2"/>
+        <line x1="100" y1="26" x2="100" y2="78" stroke="#bae6fd" stroke-width="2"/>
+        <rect x="122" y="42" width="36" height="20" rx="2" fill="#f8fafc"/>
+        <g class="spin-rotor"><circle cx="140" cy="52" r="7" fill="none" stroke="#0f172a" stroke-width="2"/><line x1="133" y1="52" x2="147" y2="52" stroke="#0f172a" stroke-width="2"/></g>
+        <text x="70" y="106" fill="#ffffff" font-size="11" font-weight="bold" text-anchor="middle">0.25 HP - 20 HP</text>
+      </g>
+      <!-- Special Vibrator Motor -->
+      <g class="vib-group" transform="translate(225,28)">
+        <rect x="12" y="24" width="136" height="56" rx="14" fill="#d97706" stroke="#fef3c7" stroke-width="2"/>
+        <rect x="0" y="42" width="14" height="20" rx="3" fill="#fde68a"/>
+        <rect x="146" y="42" width="14" height="20" rx="3" fill="#fde68a"/>
+        <circle cx="48" cy="52" r="10" fill="#fef08a"/><circle cx="112" cy="52" r="10" fill="#fef08a"/>
+        <text x="80" y="106" fill="#fef3c7" font-size="11" font-weight="bold" text-anchor="middle">Vibrator Motor</text>
+      </g>
+      <!-- Long Shaft Motor -->
+      <g transform="translate(435,28)">
+        <rect x="18" y="76" width="90" height="9" rx="2" fill="#cbd5e1"/>
+        <rect x="12" y="24" width="92" height="56" rx="8" fill="#059669" stroke="#d1fae5" stroke-width="2"/>
+        <rect x="104" y="46" width="175" height="13" rx="3" fill="#f1f5f9"/>
+        <rect x="268" y="40" width="18" height="25" rx="2" fill="#38bdf8"/>
+        <text x="145" y="106" fill="#d1fae5" font-size="11" font-weight="bold" text-anchor="middle">Long Shaft Motor</text>
+      </g>
+    </svg>
+    """
+
+
 def render_login_gate():
     init_auth_and_audit()
     users_db = st.session_state["users_db"]
@@ -500,24 +631,63 @@ def render_login_gate():
             return
     if st.session_state.get("auth_user"):
         return
-    st.markdown('<div class="erp-banner"><div class="erp-banner-title">KALPANA SUPER ERP</div><div class="erp-banner-sub">Single Sign-In &bull; Stay Signed In &bull; RBAC</div></div>', unsafe_allow_html=True)
-    st.markdown('<div class="login-box"><h3>Sign In to ERP</h3>', unsafe_allow_html=True)
-    with st.form("erp_login_form", clear_on_submit=False):
-        u = st.text_input("Username").strip().lower()
-        p = st.text_input("Password", type="password")
-        ok = st.form_submit_button("Login", type="primary", use_container_width=True)
-    if ok:
-        rec = users_db.get(u)
-        if rec and rec.get("active", True) and rec.get("pw_hash") and _hash_password(p, rec.get("salt", "")) == rec.get("pw_hash"):
-            _sync_user_session(u)
-            depts = st.session_state["auth_user"]["departments"]
-            st.session_state["active_dept"] = "Sales & Dispatch" if "Sales & Dispatch" in depts else (depts[0] if depts else "Manage App")
-            log_audit("LOGIN_SUCCESS", f"Signed in as {rec.get('role')}")
-            st.rerun()
-        else:
-            log_audit("LOGIN_FAILED", f"Failed login for '{u}'")
-            st.error("Invalid credentials or inactive account.")
-    st.markdown("</div>", unsafe_allow_html=True)
+
+    logo_uri = _load_logo_data_uri()
+    st.markdown(
+        f'<div class="login-stage">'
+        f'<div class="login-hero-top">'
+        f'<div class="login-brand-wrap">'
+        f'<img class="login-logo-img" src="{logo_uri}" alt="Kalpana Logo"/>'
+        f'<div><div class="login-brand-title">KALPANA SUPER ERP</div>'
+        f'<div class="login-brand-sub">Industrial Motor Manufacturing &bull; Single Sign-In &bull; RBAC</div></div>'
+        f'</div>'
+        f'<div class="since-pill">Serving Since 1981</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    col_left, col_right = st.columns([5.2, 6.8], gap="large")
+    with col_left:
+        st.markdown('<div class="login-card-panel"><h3 style="margin:0 0 8px 0;color:#0f172a;">Sign In to ERP</h3>', unsafe_allow_html=True)
+        with st.form("erp_login_form", clear_on_submit=False):
+            u = st.text_input("Username").strip().lower()
+            p = st.text_input("Password", type="password")
+            ok = st.form_submit_button("Login", type="primary", use_container_width=True)
+        if ok:
+            rec = users_db.get(u)
+            if rec and rec.get("active", True) and rec.get("pw_hash") and _hash_password(p, rec.get("salt", "")) == rec.get("pw_hash"):
+                _sync_user_session(u)
+                depts = st.session_state["auth_user"]["departments"]
+                st.session_state["active_dept"] = "Live Center" if "Live Center" in depts else (depts[0] if depts else "Manage App")
+                log_audit("LOGIN_SUCCESS", f"Signed in as {rec.get('role')}")
+                st.rerun()
+            else:
+                log_audit("LOGIN_FAILED", f"Failed login for '{u}'")
+                st.error("Invalid credentials or inactive account.")
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    with col_right:
+        st.markdown(
+            f'<div class="motor-showcase-panel">'
+            f'<div style="font-size:0.95rem;font-weight:900;color:#ffffff;margin-bottom:8px;">Kalpana Motor Range &bull; Animated Shopfloor View</div>'
+            f'{_motor_animation_svg()}'
+            f'<div class="motor-grid">'
+            f'<div class="motor-tile"><div class="motor-tile-title">Standard Motors (0.25 HP - 20 HP)</div><div class="motor-tile-spec">Foot / Flange / Face Mount &bull; IE2/IE3 Energy Saving</div></div>'
+            f'<div class="motor-tile"><div class="motor-tile-title">Vibrator Motors (Special)</div><div class="motor-tile-spec">High-frequency eccentric force for screening &amp; hoppers</div></div>'
+            f'<div class="motor-tile"><div class="motor-tile-title">Long Shaft Motors</div><div class="motor-tile-spec">Extended shaft overhang for blowers, mixers &amp; drives</div></div>'
+            f'<div class="motor-tile"><div class="motor-tile-title">Custom OEM Assemblies</div><div class="motor-tile-spec">CSCR, 3-Phase, Brake &amp; Special Voltage builds</div></div>'
+            f'</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+    st.markdown(
+        '<div class="login-footer-strip">'
+        '<span>Kalpana Electricals / Engineering &bull; Since 1981</span>'
+        '<span>Live Order Tracking &bull; Shortage Material Planning &bull; 7 QC Suite</span>'
+        '</div></div>',
+        unsafe_allow_html=True,
+    )
     st.stop()
 
 
@@ -555,23 +725,6 @@ def mask_cost_columns(df: pd.DataFrame) -> pd.DataFrame:
         return df
     drop_cols = [c for c in df.columns if any(k in str(c).lower() for k in ("rate", "amount", "price", "total", "invoice", "debit"))]
     return df.drop(columns=drop_cols, errors="ignore")
-
-
-def resolve_item_code_and_part_name(raw_code: str, raw_name: str, lookups: dict):
-    code_to_part = (lookups or {}).get("item_key_to_code", {})
-    code_to_name = (lookups or {}).get("code_to_name", {})
-    key_to_name = (lookups or {}).get("item_key_to_name", {})
-    c_disp, n_disp = normalize_text_display(raw_code), normalize_text_display(raw_name)
-    if normalize_text_key(c_disp) in code_to_part:
-        c_disp = code_to_part[normalize_text_key(c_disp)]
-    if _looks_like_hex_id(n_disp):
-        n_disp = ""
-    if not n_disp or normalize_text_key(n_disp) == normalize_text_key(c_disp):
-        nk, ck = normalize_text_key(n_disp), normalize_text_key(c_disp)
-        n_disp = key_to_name.get(nk) or code_to_name.get(c_disp) or code_to_name.get(ck) or key_to_name.get(ck) or ""
-        if _looks_like_hex_id(n_disp):
-            n_disp = ""
-    return c_disp or "-", n_disp or "-"
 
 
 def apply_customer_name_mapping(df: pd.DataFrame, lookups: dict) -> pd.DataFrame:
@@ -720,7 +873,7 @@ def style_erp_dataframe(df: pd.DataFrame):
             elif has_shortage:
                 styles[i] = f"background-color: #fff1f2; color: #0f172a; {wrap}"
             elif "status" in cl:
-                if any(k in sv for k in ("NOT ACHIEVED", "NOT MET", "OPEN", "PENDING", "OVERDUE", "REJECTED")):
+                if any(k in sv for k in ("NOT ACHIEVED", "NOT MET", "OPEN", "PENDING", "OVERDUE", "REJECTED", "PARTIAL")):
                     styles[i] = f"background-color: #fee2e2; color: #991b1b; font-weight: 800; text-align: center; {wrap}"
                 elif any(k in sv for k in ("ACHIEVED", "MET", "CLOSE", "CLOSED", "COMPLETED", "APPROVED", "GOOD")):
                     styles[i] = f"background-color: #dcfce7; color: #166534; font-weight: 800; text-align: center; {wrap}"
@@ -868,6 +1021,52 @@ def render_color_legend():
         '<span class="legend-item"><span class="legend-swatch sw-shortage"></span>Shortage Alert</span></div>',
         unsafe_allow_html=True,
     )
+
+
+def _filter_live_sale_orders_open_partial_pending(df: pd.DataFrame) -> pd.DataFrame:
+    if df.empty:
+        return df
+    status_cols = [c for c in df.columns if "status" in str(c).lower()]
+    if not status_cols:
+        return df
+    target_statuses = {"PARTIAL", "OPEN", "PENDING"}
+    closed_statuses = {"CLOSED", "CLOSE", "COMPLETED", "DISPATCHED", "DELIVERED", "CANCELLED"}
+    keep_mask = pd.Series(False, index=df.index)
+    for _, r in df.iterrows():
+        vals = [normalize_text_display(r.get(c, "")).upper() for c in status_cols]
+        has_target = any(any(t in v for t in target_statuses) for v in vals if v)
+        has_closed = any(v in closed_statuses for v in vals if v)
+        keep_mask.loc[_] = bool(has_target and not has_closed)
+    return df[keep_mask].copy()
+
+
+def _build_pending_so_shortage_materials_df(df_filtered: pd.DataFrame, lookups: dict) -> pd.DataFrame:
+    if df_filtered.empty:
+        return pd.DataFrame(columns=["Customer Name", "Sale Order Number", "Sale Order Status", "Customer Delivery Date", "Shortage Material", "Shortage Qty (Nos)", "Shortage Updated By"])
+    df_mapped = apply_customer_name_mapping(df_filtered, lookups)
+    cust_c = next((c for c in df_mapped.columns if "customer" in c and "name" in c), None)
+    so_c = next((c for c in df_mapped.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
+    st_c = "overall_status" if "overall_status" in df_mapped.columns else next((c for c in df_mapped.columns if "status" in c), None)
+    del_c = next((c for c in df_mapped.columns if "delivery" in c and "date" in c), None)
+    sh_c = next((c for c in df_mapped.columns if "shortage" in c and "item" in c), None)
+    upd_c = next((c for c in df_mapped.columns if "shortage" in c and "updated" in c), None)
+    rows = []
+    for _, r in df_mapped.iterrows():
+        raw_sh = r.get(sh_c, "") if sh_c else ""
+        entries = split_shortage_entries(raw_sh)
+        if not entries:
+            continue
+        for mat_txt, qty_nos in entries:
+            rows.append({
+                "Customer Name": normalize_text_display(r.get(cust_c, "-")) if cust_c else "-",
+                "Sale Order Number": normalize_text_display(r.get(so_c, "-")) if so_c else "-",
+                "Sale Order Status": normalize_text_display(r.get(st_c, "-")) if st_c else "-",
+                "Customer Delivery Date": normalize_text_display(r.get(del_c, "-")) if del_c else "-",
+                "Shortage Material": mat_txt,
+                "Shortage Qty (Nos)": qty_nos if qty_nos > 0 else "",
+                "Shortage Updated By": normalize_text_display(r.get(upd_c, "-")) if upd_c else "-",
+            })
+    return pd.DataFrame(rows)
 
 
 def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: dict):
@@ -1101,7 +1300,6 @@ def _build_fishbone_svg(nc_no: str, problem: str, causes: dict) -> str:
 def render_customer_nc_register_page(lookups: dict):
     tab_name = "Customer NC Register"
     df_nc = load_local_df(tab_name, auto_pull_if_missing=True)
-
     total_nc = len(df_nc)
     nc_no_col = next((c for c in df_nc.columns if "nc_reg" in c or "reg_no" in c or "nc_no" in c), None) if not df_nc.empty else None
     cust_col = next((c for c in df_nc.columns if "customer" in c and "name" in c), None) if not df_nc.empty else None
@@ -1120,18 +1318,15 @@ def render_customer_nc_register_page(lookups: dict):
         unsafe_allow_html=True,
     )
     render_color_legend()
-
     if df_nc.empty:
         st.info("Customer NC Register is empty.")
         return
-
     nc_tabs = st.tabs(["NC Register & Cards", "7 QC Tools Suite"])
     with nc_tabs[0]:
         disp_nc = prepare_display_dataframe(df_nc, lookups, tab_name)
         if not disp_nc.empty and has_action("export"):
             st.download_button("Export NC Register (.xlsx)", data=dataframe_to_xlsx_bytes(disp_nc, "Customer_NC_Register"), file_name=f"Customer_NC_Register_{date.today()}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         st.dataframe(style_erp_dataframe(disp_nc), use_container_width=True, hide_index=True, height=300)
-
         st.markdown('<div class="screen-heading">NC Detail Cards</div>', unsafe_allow_html=True)
         for idx, r in df_nc.iterrows():
             nc_id = normalize_text_display(r.get(nc_no_col, f"NC-{idx+1}")) if nc_no_col else f"NC-{idx+1}"
@@ -1145,14 +1340,12 @@ def render_customer_nc_register_page(lookups: dict):
                 f'<div style="margin-top:4px;"><b>Corrective Action:</b> {escape(ca or "Pending")}</div></div>',
                 unsafe_allow_html=True,
             )
-
     with nc_tabs[1]:
         labels = [f"{normalize_text_display(r.get(nc_no_col, f'Row {i+1}'))} - {normalize_text_display(r.get(cust_col, ''))}" for i, r in df_nc.iterrows()]
         sel_i = st.selectbox("Select NC Record for 7 QC Analysis", range(len(labels)), format_func=lambda i: labels[i], key="qc_sel_nc")
         cur_r = df_nc.iloc[sel_i]
         cur_nc_no = normalize_text_display(cur_r.get(nc_no_col, f"NC-{sel_i+1}")) if nc_no_col else f"NC-{sel_i+1}"
         cur_comp = normalize_text_display(cur_r.get(comp_col, "")) if comp_col else ""
-
         t1, t2, t3, t4, t5, t6, t7 = st.tabs(["1. Pareto", "2. Fishbone", "3. 5-Why", "4. Check Sheet", "5. Histogram", "6. Control Chart", "7. Scatter"])
         with t1:
             base_col = comp_col or cust_col or df_nc.columns[0]
@@ -1312,7 +1505,7 @@ selected_page = st.session_state[p_key]
 screen_label = PAGE_LABELS.get(selected_page, selected_page.replace("_", " "))
 
 hb1, hb2 = st.columns([5.2, 1.3])
-hb1.markdown(f'<div class="erp-banner"><div class="erp-banner-title">KALPANA SUPER ERP</div><div class="erp-banner-sub">{escape(current_user["name"])} ({escape(current_user["role"])}) &bull; Stay Signed In</div></div>', unsafe_allow_html=True)
+hb1.markdown(f'<div class="erp-banner"><div class="erp-banner-title">KALPANA SUPER ERP</div><div class="erp-banner-sub">{escape(current_user["name"])} ({escape(current_user["role"])}) &bull; Since 1981 &bull; Stay Signed In</div></div>', unsafe_allow_html=True)
 hb2.markdown("<div style='padding-top:8px;'></div>", unsafe_allow_html=True)
 if hb2.button("Logout", key="logout_btn", use_container_width=True):
     log_audit("LOGOUT", "Signed out")
@@ -1364,18 +1557,39 @@ elif selected_page == "__EMPLOYEE_PERMISSIONS__":
 elif selected_page == "__OVERALL_DASHBOARD__":
     render_overall_dashboard_calendar_view(apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups), lookups)
 elif selected_page == "__DASHBOARD__":
-    df_live = attach_delivery_category_column(apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups), "cust_delivery_date")
-    total_lines = len(df_live)
-    unique_sos = df_live["so_number"].nunique() if (not df_live.empty and "so_number" in df_live.columns) else total_lines
-    sh_col = next((c for c in df_live.columns if "shortage" in c and "item" in c), None)
-    sh_items = sum(len(split_shortage_entries(v)) for v in df_live[sh_col].tolist()) if sh_col else 0
-    sh_nos = sum(q for v in df_live[sh_col].tolist() for _, q in split_shortage_entries(v)) if sh_col else 0.0
-    crossed = int((df_live["_del_cat_code"] == "CROSSED").sum()) if "_del_cat_code" in df_live.columns else 0
+    df_live_raw = attach_delivery_category_column(apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups), "cust_delivery_date")
+    df_live = _filter_live_sale_orders_open_partial_pending(df_live_raw)
+
+    cust_col = next((c for c in df_live.columns if "customer" in c and "name" in c), None) if not df_live.empty else None
+    cust_options = ["ALL CUSTOMERS"] + (sorted({normalize_text_display(x) for x in df_live[cust_col] if normalize_text_display(x)}, key=str.lower) if cust_col else [])
+    fc1, fc2, fc3 = st.columns([2.4, 1.5, 1.5])
+    sel_customer = fc1.selectbox("Customer Wise Filter (Partial / Open / Pending SOs)", cust_options, key="live_so_cust_filter")
+    status_filter = fc2.selectbox("Status Filter", ["ALL (Partial / Open / Pending)", "PARTIAL", "OPEN", "PENDING"], key="live_so_status_filter")
+    sh_only = fc3.checkbox("Only Shortage SOs", value=False, key="live_so_shortage_only")
+
+    df_view = df_live.copy()
+    if not df_view.empty:
+        if cust_col and sel_customer != "ALL CUSTOMERS":
+            df_view = df_view[df_view[cust_col].apply(normalize_text_display) == sel_customer]
+        st_cols = [c for c in df_view.columns if "status" in str(c).lower()]
+        if status_filter != "ALL (Partial / Open / Pending)" and st_cols:
+            df_view = df_view[df_view.apply(lambda r: any(status_filter in normalize_text_display(r.get(c, "")).upper() for c in st_cols), axis=1)]
+        sh_col_chk = next((c for c in df_view.columns if "shortage" in c and "item" in c), None)
+        if sh_only and sh_col_chk:
+            df_view = df_view[df_view[sh_col_chk].apply(is_meaningful_shortage)]
+
+    total_lines = len(df_view)
+    unique_sos = df_view["so_number"].nunique() if (not df_view.empty and "so_number" in df_view.columns) else total_lines
+    sh_col = next((c for c in df_view.columns if "shortage" in c and "item" in c), None)
+    sh_items = sum(len(split_shortage_entries(v)) for v in df_view[sh_col].tolist()) if sh_col else 0
+    sh_nos = sum(q for v in df_view[sh_col].tolist() for _, q in split_shortage_entries(v)) if sh_col else 0.0
+    crossed = int((df_view["_del_cat_code"] == "CROSSED").sum()) if "_del_cat_code" in df_view.columns else 0
     cr_pct = round((crossed / total_lines) * 100, 1) if total_lines else 0.0
-    sh_pct = round((sum(1 for v in df_live[sh_col].tolist() if is_meaningful_shortage(v)) / total_lines) * 100, 1) if (sh_col and total_lines) else 0.0
+    sh_pct = round((sum(1 for v in df_view[sh_col].tolist() if is_meaningful_shortage(v)) / total_lines) * 100, 1) if (sh_col and total_lines) else 0.0
+
     st.markdown(
         f'<div class="kpi-grid">'
-        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Active Sale Orders</div><div class="kpi-val">{total_lines}</div><div class="kpi-detail">Total Lines: {total_lines} &bull; {unique_sos} SOs</div></div>'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Active Sale Orders (Open/Partial/Pending)</div><div class="kpi-val">{total_lines}</div><div class="kpi-detail">Total Lines: {total_lines} &bull; {unique_sos} SOs</div></div>'
         f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Current Shortage</div><div class="kpi-val">{int(sh_items)}</div><div class="kpi-detail">Order Shortage: {sh_pct}%</div></div>'
         f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Total Shortage Nos</div><div class="kpi-val">{int(round(sh_nos))}</div><div class="kpi-detail">Total Shortage Items Qty ({int(sh_items)} items)</div></div>'
         f'<div class="kpi-card kpi-amber"><div class="kpi-label">Past Delivery Dates</div><div class="kpi-val">{crossed} / {total_lines} ({cr_pct}%)</div><div class="kpi-detail">Crossed: {crossed} of {total_lines} lines</div></div>'
@@ -1383,10 +1597,26 @@ elif selected_page == "__DASHBOARD__":
         unsafe_allow_html=True,
     )
     render_color_legend()
-    disp = prepare_display_dataframe(df_live.drop(columns=["_del_cat_code"], errors="ignore"), lookups, "Live_Tracking")
-    if not disp.empty and has_action("export"):
-        st.download_button("Export Excel (.xlsx)", data=dataframe_to_xlsx_bytes(disp, screen_label), file_name=f"{screen_label}_{date.today()}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=440)
+
+    disp = prepare_display_dataframe(df_view.drop(columns=["_del_cat_code"], errors="ignore"), lookups, "Live_Tracking")
+    if not disp.empty:
+        hidden_cols = st.multiselect("Hide Columns (Optional)", list(disp.columns), default=[], key="live_so_hide_cols")
+        if hidden_cols:
+            disp = disp.drop(columns=hidden_cols, errors="ignore")
+        if has_action("export"):
+            st.download_button("Export Filtered Sale Orders (.xlsx)", data=dataframe_to_xlsx_bytes(disp, screen_label), file_name=f"Live_Sale_Orders_{sel_customer.replace(' ', '_')}_{date.today()}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=420)
+
+    # Shortage Material Requirement View for Partial / Open / Pending SOs
+    st.markdown('<div class="screen-heading">Pending / Open / Partial SO — Shortage Material Requirement</div>', unsafe_allow_html=True)
+    df_short_mat = _build_pending_so_shortage_materials_df(df_view, lookups)
+    if not df_short_mat.empty:
+        if has_action("export"):
+            st.download_button("Export Shortage Materials (.xlsx)", data=dataframe_to_xlsx_bytes(df_short_mat, "Shortage_Materials"), file_name=f"Pending_SO_Shortage_Materials_{date.today()}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="dl_short_mat_xlsx")
+        st.dataframe(style_erp_dataframe(df_short_mat), use_container_width=True, hide_index=True, height=280)
+    else:
+        st.info("No shortage materials found for the selected Partial / Open / Pending Sale Orders.")
+
 elif selected_page == "Customer NC Register":
     render_customer_nc_register_page(lookups)
 else:
@@ -1404,6 +1634,10 @@ else:
             for col in disp.columns:
                 mask = mask | disp[col].astype(str).str.lower().str.contains(ql, na=False, regex=False)
             disp = disp[mask]
+        if not disp.empty:
+            hide_c = st.multiselect("Hide Columns", list(disp.columns), default=[], key=f"hide_{selected_page}")
+            if hide_c:
+                disp = disp.drop(columns=hide_c, errors="ignore")
         if not disp.empty and has_action("export"):
             c2.download_button("Export Excel (.xlsx)", data=dataframe_to_xlsx_bytes(disp, screen_label), file_name=f"{screen_label}_{date.today()}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
         st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=460)
