@@ -680,6 +680,41 @@ def _placeholder_motor_svg(label: str) -> str:
         f'{escape(label)}</text></svg>'
     )
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
+def _fallback_motor_art(kind: str) -> str:
+    if kind == "vibrator":
+        body = (
+            '<rect x="130" y="95" width="220" height="110" rx="14" fill="#4d7c0f" stroke="#1e293b" stroke-width="3"/>'
+            '<rect x="200" y="62" width="80" height="35" rx="6" fill="#1e293b"/>'
+            '<rect x="55" y="136" width="75" height="28" rx="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>'
+            '<rect x="350" y="136" width="75" height="28" rx="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>'
+        )
+    elif kind == "long_shaft":
+        body = (
+            '<rect x="165" y="145" width="150" height="115" rx="18" fill="#4d7c0f" stroke="#1e293b" stroke-width="3"/>'
+            '<rect x="224" y="28" width="32" height="122" rx="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>'
+            '<ellipse cx="240" cy="145" rx="92" ry="14" fill="#65a30d" stroke="#1e293b" stroke-width="2"/>'
+        )
+    elif kind == "oem":
+        body = (
+            '<rect x="110" y="92" width="175" height="118" rx="14" fill="#4d7c0f" stroke="#1e293b" stroke-width="3"/>'
+            '<rect x="285" y="102" width="95" height="98" rx="12" fill="#3f6212" stroke="#1e293b" stroke-width="3"/>'
+            '<rect x="42" y="137" width="68" height="28" rx="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>'
+            '<line x1="332" y1="62" x2="332" y2="102" stroke="#0f172a" stroke-width="6"/>'
+            '<circle cx="332" cy="56" r="11" fill="#0f172a"/>'
+        )
+    else:
+        body = (
+            '<rect x="120" y="88" width="215" height="124" rx="16" fill="#e2e8f0" stroke="#475569" stroke-width="3"/>'
+            '<rect x="335" y="104" width="48" height="92" rx="8" fill="#cbd5e1" stroke="#475569" stroke-width="3"/>'
+            '<rect x="48" y="136" width="72" height="28" rx="4" fill="#94a3b8" stroke="#334155" stroke-width="2"/>'
+            '<rect x="145" y="212" width="165" height="18" rx="4" fill="#64748b"/>'
+        )
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300">'
+        '<rect width="480" height="300" fill="#ffffff"/>'
+        f'{body}</svg>'
+    )
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
 def _get_clean_motor_cards() -> list:
