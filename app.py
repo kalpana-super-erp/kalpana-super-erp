@@ -584,46 +584,47 @@ def _load_logo_data_uri() -> str:
 
 
 def _get_real_motor_cards() -> list:
-    # Real motor photographs (local repo assets/motors/* override first, else Wikimedia Commons photos)
     specs = [
         (
             "Standard Motors (0.25 HP - 20 HP)",
             "IE2 / IE3 Foot & Flange Induction",
-            ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png"],
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Three_Phase_Induction_Motor.jpg/640px-Three_Phase_Induction_Motor.jpg",
+            ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png", "assets/motors/std_motor.webp"],
+            "https://commons.wikimedia.org/wiki/Special:FilePath/Three_Phase_Induction_Motor.jpg?width=640",
         ),
         (
             "Vibrator Motors (Special)",
             "Screening, Hopper & Compaction Drive",
-            ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png"],
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/Induction_motor.JPG/640px-Induction_motor.JPG",
+            ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png", "assets/motors/vibrator.webp"],
+            "https://commons.wikimedia.org/wiki/Special:FilePath/Induction_motor.JPG?width=640",
         ),
         (
             "Long Shaft Motors",
             "Extended Shaft Blower & Mixer Builds",
-            ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png"],
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/Industrial_Electric_Motor_and_Drive_Mechanism.jpg/480px-Industrial_Electric_Motor_and_Drive_Mechanism.jpg",
+            ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png", "assets/motors/long_shaft.webp"],
+            "https://commons.wikimedia.org/wiki/Special:FilePath/Three_Phase_Induction_Motor.jpg?width=640",
         ),
         (
             "OEM & Custom Assemblies",
             "Slip Ring, Brake & Special Voltage",
-            ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png"],
-            "https://upload.wikimedia.org/wikipedia/commons/thumb/1/19/Slip_ring_induction_motor.jpg/480px-Slip_ring_induction_motor.jpg",
+            ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png", "assets/motors/oem_motor.webp"],
+            "https://commons.wikimedia.org/wiki/Special:FilePath/Slip_ring_induction_motor.jpg?width=640",
         ),
     ]
     out = []
-    for title, sub, local_cands, remote_url in specs:
-        src = remote_url
+    for title, sub, local_cands, fallback_url in specs:
+        src = fallback_url
+        is_local = False
         for cand in local_cands:
             p = Path(cand)
             if p.exists():
-                mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
+                mime = "image/png" if p.suffix.lower() == ".png" else ("image/webp" if p.suffix.lower() == ".webp" else "image/jpeg")
                 try:
                     src = _file_to_data_uri(p, mime)
+                    is_local = True
                     break
                 except Exception:
                     pass
-        out.append((title, sub, src))
+        out.append((title, sub, src, is_local))
     return out
 
 
@@ -693,14 +694,20 @@ def render_login_gate():
             unsafe_allow_html=True,
         )
 
-    cards_html = "".join(
+        cards_html = "".join(
         f'<div class="motor-card">'
-        f'<img src="{escape(src)}" alt="{escape(title)}" loading="lazy"/>'
+        f'<img src="{escape(src)}" alt="{escape(title)}" loading="lazy" '
+        f'referrerpolicy="no-referrer" '
+        f'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';"/>'
+        f'<div style="display:{"none" if is_local else "flex"};height:158px;align-items:center;justify-content:center;'
+        f'background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#0284c7 100%);color:#e0f2fe;'
+        f'font-weight:800;font-size:0.82rem;padding:12px;text-align:center;">Upload {escape(title.split(" ")[0].lower())}.jpg to assets/motors/</div>'
         f'<div class="motor-card-title">{escape(title)}</div>'
         f'<div class="motor-card-sub">{escape(sub)}</div>'
         f'</div>'
-        for title, sub, src in _get_real_motor_cards()
+        for title, sub, src, is_local in _get_real_motor_cards()
     )
+
     st.markdown(
         f'<div class="motor-gallery-grid">{cards_html}</div>'
         f'<div class="login-bottom-strip">{COMPANY_NAME} &bull; {COMPANY_SINCE} &bull; Real Industrial Motor Showcase</div>',
