@@ -1263,6 +1263,58 @@ def _classify_delivery_state(del_dt: date, status_str: str, today_dt: date) -> s
     return "crossed" if (del_dt and del_dt < today_dt) else "upcoming"
 
 
+def _sync_customer_complaint_counts_from_nc(df_qo: pd.DataFrame) -> pd.DataFrame:
+    """Populate Customer Complaint monthly counts & YTD Avg from Customer NC Register."""
+    df_nc = load_local_df("Customer NC Register", auto_pull_if_missing=True)
+    if df_nc.empty or df_qo.empty:
+        return df_qo
+    date_cols = [c for c in df_nc.columns if "date" in c]
+    pref_cols = [c for c in date_cols if "complaint" in c] + [c for c in date_cols if c not in ("complaint_date",)]
+    counts = {}
+    for _, r in df_nc.iterrows():
+        parsed_dt = None
+        for dc in pref_cols:
+            parsed_dt = try_parse_date(str(r.get(dc, "")))
+            if parsed_dt:
+                break
+        if parsed_dt:
+            key = (str(parsed_dt.year), parsed_dt.month)
+            counts[key] = counts.get(key, 0) + 1
+    if not counts:
+        return df_qo
+
+    tsk_c = next((c for c in df_qo.columns if "task_name" in c or "objective" in c), None)
+    yr_c = next((c for c in df_qo.columns if c == "year" or c.endswith("_year")), None)
+    ytd_c = next((c for c in df_qo.columns if "ytd" in c), None)
+    if not tsk_c:
+        return df_qo
+
+    out = df_qo.copy()
+    m_cols = {m: _find_month_column(out, m) for m in range(1, 13)}
+    for idx, row in out.iterrows():
+        if normalize_text_key(row.get(tsk_c, "")) != "customer complaint":
+            continue
+        yr_val = normalize_text_display(row.get(yr_c, "")) if yr_c else str(date.today().year)
+        month_vals = []
+        for m in range(1, 13):
+            mc = m_cols.get(m)
+            if not mc:
+                continue
+            existing = normalize_text_display(row.get(mc, ""))
+            cnt = counts.get((yr_val, m))
+            if cnt is not None:
+                out.at[idx, mc] = str(cnt)
+                month_vals.append(float(cnt))
+            elif existing not in ("", "-"):
+                try:
+                    month_vals.append(float(existing))
+                except ValueError:
+                    pass
+        if ytd_c and month_vals:
+            out.at[idx, ytd_c] = f"{sum(month_vals) / len(month_vals):.1f}"
+    return out
+
+
 def _ensure_customer_complaint_objective(df_qo_src: pd.DataFrame) -> pd.DataFrame:
     """Ensure 'Customer Complaint' objective (0 Number per Month, SATHIS KUMAR .M) is present in Quality Objectives."""
     cur_year = str(date.today().year)
@@ -1283,7 +1335,8 @@ def _ensure_customer_complaint_objective(df_qo_src: pd.DataFrame) -> pd.DataFram
                 r[py_cal.month_abbr[m].lower()] = "-"
             r["ytd_avg"] = "-"
             rows.append(r)
-        return pd.DataFrame(rows, columns=base_cols)
+        out = pd.DataFrame(rows, columns=base_cols)
+        return _sync_customer_complaint_counts_from_nc(out)
 
     tsk_c = next((c for c in df_qo_src.columns if "task_name" in c or "objective" in c), None)
     yr_c = next((c for c in df_qo_src.columns if c == "year" or c.endswith("_year")), None)
@@ -1307,7 +1360,7 @@ def _ensure_customer_complaint_objective(df_qo_src: pd.DataFrame) -> pd.DataFram
             added.append(new_r)
     if added:
         out = pd.concat([out, pd.DataFrame(added)], ignore_index=True)
-    return out
+    return _sync_customer_complaint_counts_from_nc(out)
 
 
 def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: str):
@@ -1348,10 +1401,11 @@ def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: st
             f_dept = c2.text_input("Department", value="Quality Assurance")
             f_year = c3.text_input("Year", value=str(date.today().year))
             f_target = c4.text_input("Target Plan", value="0 Number per Month")
-            c5, c6, c7 = st.columns(3)
+            c5, c6, c7, c8 = st.columns(4)
             f_owner = c5.selectbox("Responsible Person", emp_opts, index=emp_opts.index("SATHIS KUMAR .M") if "SATHIS KUMAR .M" in emp_opts else 0)
             f_status = c6.selectbox("Status", ["Achieved", "Not Achieved", "In Progress", "-"])
-            f_val = c7.text_input("Current Month Value", value="0")
+            f_month = c7.selectbox("Month", [py_cal.month_abbr[m] for m in range(1, 13)], index=date.today().month - 1)
+            f_val = c8.text_input("Qty / Value", value="0")
             save_qo = st.form_submit_button("Save Objective", type="primary")
         if save_qo:
             row_payload = {
@@ -1361,7 +1415,7 @@ def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: st
                 "Target_Plan": f_target.strip(),
                 "Responsible_Person": f_owner.strip(),
                 "Status": f_status,
-                py_cal.month_abbr[date.today().month]: f_val.strip(),
+                f_month: f_val.strip(),
             }
             try:
                 res = push_row_to_google(qo_source_name, "add", row_payload)
