@@ -683,43 +683,46 @@ def _placeholder_motor_svg(label: str) -> str:
 
 
 def _get_clean_motor_cards() -> list:
-    """
-    Order requested by user:
-    1. Standard Motors -> White/Light-Grey Motor
-    2. Vibrator Motors -> Double Side Shaft Motor
-    3. Long Shaft Motors -> Long Shaft Motor
-    4. OEM & Custom Assemblies -> Brake Motor
-    No text overlay on images; local files loaded as base64 data URIs so no broken external links.
-    """
     specs = [
         (
             "Standard Motors (0.25 HP - 20 HP)",
             "IE2 / IE3 Foot & Flange Induction",
-            ["assets/motors/std_motor.jpg", "assets/motors/std_motor.png", "assets/motors/white_motor.jpg"],
+            ["std_motor", "white_motor", "standard"],
         ),
         (
             "Vibrator Motors (Special)",
             "Double Side Shaft Screening & Compaction Drive",
-            ["assets/motors/vibrator.jpg", "assets/motors/vibrator.png", "assets/motors/double_shaft.jpg"],
+            ["vibrator", "double_shaft"],
         ),
         (
             "Long Shaft Motors",
             "Extended Shaft Blower & Mixer Builds",
-            ["assets/motors/long_shaft.jpg", "assets/motors/long_shaft.png"],
+            ["long_shaft", "length_shaft"],
         ),
         (
             "OEM & Custom Assemblies",
             "Brake Motor & Special Voltage Builds",
-            ["assets/motors/oem_motor.jpg", "assets/motors/oem_motor.png", "assets/motors/brake_motor.jpg"],
+            ["oem_motor", "brake_motor", "brake"],
         ),
     ]
+    exts = (".jpg", ".jpeg", ".png", ".webp")
+    folders = (Path("assets/motors"), Path("assets"), Path("."))
+
+    all_imgs = []
+    for folder in folders:
+        if folder.exists():
+            for p in folder.iterdir():
+                if p.is_file() and p.suffix.lower() in exts and p.stat().st_size > 0:
+                    all_imgs.append(p)
+
     out = []
-    for title, sub, local_cands in specs:
+    for title, sub, keywords in specs:
         src = _placeholder_motor_svg(title)
-        for cand in local_cands:
-            p = Path(cand)
-            if p.exists() and p.stat().st_size > 0:
-                mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
+        for p in all_imgs:
+            name_low = p.stem.lower()
+            if any(k in name_low for k in keywords):
+                ext = p.suffix.lower()
+                mime = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
                 try:
                     src = _file_to_data_uri(p, mime)
                     break
@@ -727,7 +730,6 @@ def _get_clean_motor_cards() -> list:
                     pass
         out.append((title, sub, src))
     return out
-
 
 def render_login_gate():
     init_auth_and_audit()
