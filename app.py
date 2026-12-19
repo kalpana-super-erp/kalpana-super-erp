@@ -759,11 +759,15 @@ def split_shortage_entries(raw_shortage: str):
         if not chunk:
             continue
         # Split right after "<qty> Nos/Pcs/Qty" when followed by another item code/text
-        tokens = re.split(
-            r"(?<=\b\d+(?:\.\d+)?\s*(?:nos|no\.?|pcs|pc|qty))\s+(?=(?:[A-Z0-9]{2,}[\-_]?)?[A-Z0-9]{4,})",
+        # Insert delimiter after "<qty> Nos/Pcs/Qty" when followed by another item code
+        marked = re.sub(
+            r"(\b\d+(?:\.\d+)?\s*(?:nos|no\.?|pcs|pc|qty))\s+(?=(?:[A-Z0-9]{2,}[\-_]?)?[A-Z0-9]{4,})",
+            r"\1|||",
             chunk,
             flags=re.IGNORECASE,
         )
+        tokens = marked.split("|||")
+
 
         for tok in tokens:
             t = normalize_text_display(tok)
