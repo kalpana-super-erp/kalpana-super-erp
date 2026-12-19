@@ -325,12 +325,8 @@ st.markdown(
     .sw-id { background: #e0f2fe; } .sw-code { background: #dcfce7; } .sw-shortage { background: #fee2e2; }
 
     .detail-drawer { background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%); border: 2px solid #0284c7; border-left: 6px solid #1d4ed8; border-radius: 10px; padding: 12px 16px; margin: 8px 0 12px 0; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14); }
-    .detail-drawer-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; border-bottom: 2px solid #bae6fd; padding-bottom: 8px; margin-bottom: 10px; }
     .detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
     .detail-cell { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 10px; }
-    .detail-cell.alert-red { background: #fef2f2; border-color: #fca5a5; }
-    .detail-cell.alert-amber { background: #fffbeb; border-color: #fcd34d; }
-    .detail-cell.alert-blue { background: #eff6ff; border-color: #93c5fd; }
     .detail-cell-lbl { font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: #475569; }
     .detail-cell-val { font-size: 0.78rem; font-weight: 700; color: #0f172a; margin-top: 2px; word-break: break-word; }
 
@@ -494,6 +490,7 @@ def init_auth_and_audit():
             pass
         st.session_state["users_db"] = db
     st.session_state.setdefault("auth_user", None)
+    st.session_state.setdefault("_session_auth_token", "")
     st.session_state.setdefault("audit_logs", [])
 
 
@@ -548,17 +545,9 @@ def provision_employees_as_viewers(force: bool = False):
             uname = _build_employee_username(emp_name, emp_id, existing_keys)
             existing_keys.add(uname)
             users_db[uname] = {
-                "emp_id": emp_id,
-                "emp_name": emp_name,
-                "name": emp_name,
-                "role": "Viewer",
-                "active": True,
-                "default_password": pw,
-                "salt": salt,
-                "pw_hash": _hash_password(pw, salt),
-                "departments": list(viewer_preset["departments"]),
-                "pages": list(viewer_preset["pages"]),
-                "actions": ["view", "export"],
+                "emp_id": emp_id, "emp_name": emp_name, "name": emp_name, "role": "Viewer", "active": True,
+                "default_password": pw, "salt": salt, "pw_hash": _hash_password(pw, salt),
+                "departments": list(viewer_preset["departments"]), "pages": list(viewer_preset["pages"]), "actions": ["view", "export"],
             }
             if emp_id:
                 emp_id_to_user[emp_id] = uname
@@ -574,7 +563,12 @@ def _sync_user_session(username: str):
         "role": rec.get("role", "Viewer"), "departments": list(rec.get("departments", [])),
         "pages": list(rec.get("pages", [])), "actions": list(rec.get("actions", [])),
     }
-    st.query_params["auth"] = _sign_session_token(username, rec.get("pw_hash", ""))
+    tok = _sign_session_token(username, rec.get("pw_hash", ""))
+    st.session_state["_session_auth_token"] = tok
+    try:
+        st.query_params["auth"] = tok
+    except Exception:
+        pass
 
 
 def log_audit(event: str, detail: str, sheet: str = ""):
@@ -659,12 +653,23 @@ def _get_real_motor_cards() -> list:
 def render_login_gate():
     init_auth_and_audit()
     users_db = st.session_state["users_db"]
-    if not st.session_state.get("auth_user"):
-        verified = _verify_session_token(str(st.query_params.get("auth", "") or ""), users_db)
-        if verified:
-            _sync_user_session(verified)
-            return
+
     if st.session_state.get("auth_user"):
+        uname = st.session_state["auth_user"].get("username", "")
+        if uname in users_db and users_db[uname].get("active", True):
+            tok = st.session_state.get("_session_auth_token") or _sign_session_token(uname, users_db[uname].get("pw_hash", ""))
+            st.session_state["_session_auth_token"] = tok
+            try:
+                if not st.query_params.get("auth"):
+                    st.query_params["auth"] = tok
+            except Exception:
+                pass
+            return
+
+    tok_candidate = str(st.query_params.get("auth", "") or "") or str(st.session_state.get("_session_auth_token", "") or "")
+    verified = _verify_session_token(tok_candidate, users_db)
+    if verified:
+        _sync_user_session(verified)
         return
 
     logo_uri = _load_logo_data_uri()
@@ -1257,10 +1262,7 @@ def _ensure_customer_complaint_objective(df_qo_src: pd.DataFrame) -> pd.DataFram
     ]
     if df_qo_src.empty:
         base_cols = ["id", "year", "record_id", "objective_key", "task_name", "department", "target_plan", "responsible_person", "status"] + [py_cal.month_abbr[m].lower() for m in range(1, 13)] + ["ytd_avg"]
-        rows = []
-        for i, d in enumerate(defaults, 1):
-            r = {"id": str(i), **d, **{py_cal.month_abbr[m].lower(): "-" for m in range(1, 13)}, "ytd_avg": "-"}
-            rows.append(r)
+        rows = [{"id": str(i), **d, **{py_cal.month_abbr[m].lower(): "-" for m in range(1, 13)}, "ytd_avg": "-"} for i, d in enumerate(defaults, 1)]
         return _sync_customer_complaint_counts_from_nc(pd.DataFrame(rows, columns=base_cols))
     tsk_c = next((c for c in df_qo_src.columns if "task_name" in c or "objective" in c), None)
     yr_c = next((c for c in df_qo_src.columns if c == "year" or c.endswith("_year")), None)
@@ -1633,11 +1635,15 @@ hb2.markdown("<div style='padding-top:8px;'></div>", unsafe_allow_html=True)
 if hb2.button("Logout", key="logout_btn", use_container_width=True):
     log_audit("LOGOUT", "Signed out")
     st.session_state["auth_user"] = None
-    if "auth" in st.query_params:
-        del st.query_params["auth"]
+    st.session_state["_session_auth_token"] = ""
+    try:
+        if "auth" in st.query_params:
+            del st.query_params["auth"]
+    except Exception:
+        pass
     st.rerun()
 
-auth_tok = quote(str(st.query_params.get("auth", "") or ""))
+auth_tok = quote(str(st.session_state.get("_session_auth_token") or st.query_params.get("auth", "") or ""))
 menu = ['<div class="freedom-menubar">']
 for d_name in allowed_depts:
     d_pages = [p for p in DEPARTMENTS[d_name] if can_access_page(d_name, p) and (p.startswith("__") or p in all_tabs)]
