@@ -719,41 +719,57 @@ def _fallback_motor_art(kind: str) -> str:
 
 def _get_clean_motor_cards() -> list:
     specs = [
-        ("Standard Motors (0.25 HP - 20 HP)", "IE2 / IE3 Foot & Flange Induction", "std", ["std_motor", "white_motor", "standard"]),
-        ("Vibrator Motors (Special)", "Double Side Shaft Screening & Compaction Drive", "vibrator", ["vibrator", "double_shaft"]),
-        ("Long Shaft Motors", "Extended Shaft Blower & Mixer Builds", "long_shaft", ["long_shaft", "length_shaft"]),
-        ("OEM & Custom Assemblies", "Brake Motor & Special Voltage Builds", "oem", ["oem_motor", "brake_motor", "brake"]),
+        (
+            "Standard Motors (0.25 HP - 20 HP)",
+            "IE2 / IE3 Foot & Flange Induction",
+            ["std_motor.jpg", "std_motor.jpeg", "std_motor.png", "white_motor.jpg", "white_motor.jpeg"],
+        ),
+        (
+            "Vibrator Motors (Special)",
+            "Double Side Shaft Screening & Compaction Drive",
+            ["vibrator.jpg", "vibrator.jpeg", "vibrator.png", "double_shaft.jpg", "double_shaft.jpeg"],
+        ),
+        (
+            "Long Shaft Motors",
+            "Extended Shaft Blower & Mixer Builds",
+            ["long_shaft.jpg", "long_shaft.jpeg", "long_shaft.png"],
+        ),
+        (
+            "OEM & Custom Assemblies",
+            "Brake Motor & Special Voltage Builds",
+            ["oem_motor.jpg", "oem_motor.jpeg", "oem_motor.png", "brake_motor.jpg", "brake_motor.jpeg"],
+        ),
     ]
-    exts = (".jpg", ".jpeg", ".png", ".webp")
-    base_dir = Path(__file__).resolve().parent
-    folders = (base_dir / "assets/motors", base_dir / "assets", base_dir, Path("assets/motors"), Path("assets"), Path("."))
 
-    all_imgs = []
-    seen_paths = set()
-    for folder in folders:
-        if folder.exists():
-            for p in folder.iterdir():
-                if p.is_file() and p.suffix.lower() in exts and p.stat().st_size > 0:
-                    rp = str(p.resolve())
-                    if rp not in seen_paths:
-                        seen_paths.add(rp)
-                        all_imgs.append(p)
+    base_dir = Path(__file__).resolve().parent
+    search_roots = [
+        base_dir / "assets" / "motors",
+        base_dir / "assets",
+        base_dir,
+        Path("assets/motors"),
+        Path("assets"),
+        Path("."),
+    ]
 
     out = []
-    for title, sub, kind, keywords in specs:
-        src = _fallback_motor_art(kind)
-        for p in all_imgs:
-            name_low = p.stem.lower()
-            if any(k in name_low for k in keywords):
-                ext = p.suffix.lower()
-                mime = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
-                try:
-                    src = _file_to_data_uri(p, mime)
-                    break
-                except Exception:
-                    pass
-        out.append((title, sub, src))
+    for title, sub, filenames in specs:
+        img_src = ""
+        for fname in filenames:
+            for root in search_roots:
+                p = root / fname
+                if p.exists() and p.is_file() and p.stat().st_size > 0:
+                    ext = p.suffix.lower()
+                    mime = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
+                    try:
+                        img_src = _file_to_data_uri(p, mime)
+                        break
+                    except Exception:
+                        pass
+            if img_src:
+                break
+        out.append((title, sub, img_src))
     return out
+
 
 def render_login_gate():
     init_auth_and_audit()
@@ -840,11 +856,15 @@ def render_login_gate():
 
     cards_html = "".join(
         f'<div class="motor-card">'
-        f'<div class="motor-img-wrap"><img src="{escape(src)}" alt="{escape(title)}" loading="lazy"/></div>'
+        f'<div class="motor-img-wrap">'
+        + (f'<img src="{escape(src)}" alt="{escape(title)}" loading="lazy"/>' if src else '')
+        + f'</div>'
         f'<div class="motor-card-title">{escape(title)}</div>'
         f'<div class="motor-card-sub">{escape(sub)}</div>'
         f'</div>'
         for title, sub, src in _get_clean_motor_cards()
+    )
+
     )
     st.markdown(f'<div class="motor-gallery-grid">{cards_html}</div><div class="login-bottom-strip">{COMPANY_NAME} &bull; {COMPANY_SINCE}</div>', unsafe_allow_html=True)
     st.stop()
