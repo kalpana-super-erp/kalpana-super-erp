@@ -696,6 +696,7 @@ def render_login_gate():
     users_db = st.session_state["users_db"]
     now_ts = time.time()
 
+    # 1. Active in-memory session check (30-min idle logout)
     if st.session_state.get("auth_user"):
         uname = st.session_state["auth_user"].get("username", "")
         last_act = float(st.session_state.get("_last_activity_ts", now_ts) or now_ts)
@@ -706,14 +707,21 @@ def render_login_gate():
             _sync_user_session(uname)
             return
 
-    if not st.session_state.get("auth_user"):
-        tok_candidate = str(st.query_params.get("auth", "") or "") or str(st.session_state.get("_session_auth_token", "") or "")
+    # 2. Restore from URL/session token on page reload
+    tok_candidate = str(st.query_params.get("auth", "") or "") or str(st.session_state.get("_session_auth_token", "") or "")
+    if tok_candidate:
+        # Ensure Employee_Master users are loaded before verifying employee tokens
+        if not st.session_state.get("emp_users_provisioned"):
+            try:
+                pull_sheet_to_store("Employee_Master")
+                users_db = st.session_state["users_db"]
+            except Exception:
+                pass
         verified = _verify_session_token(tok_candidate, users_db)
         if verified:
             _sync_user_session(verified)
             return
-        if tok_candidate and not st.session_state.get("_idle_logged_out_msg"):
-            st.session_state["_idle_logged_out_msg"] = True
+        st.session_state["_idle_logged_out_msg"] = True
 
     logo_uri = _load_logo_data_uri()
     st.markdown(
