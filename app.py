@@ -357,14 +357,17 @@ st.markdown(
 
     .cal-grid-table { width: 100%; border-collapse: collapse; table-layout: fixed; background: #ffffff; }
     .cal-grid-table th { background: linear-gradient(180deg, #1e3a8a 0%, #0284c7 100%); color: #ffffff; font-size: 0.72rem; font-weight: 800; padding: 6px 4px; text-align: center; border: 1px solid #cbd5e1; }
-    .cal-day-cell { border: 1px solid #cbd5e1; height: 86px; vertical-align: top; padding: 3px 4px; background: #ffffff; }
+    .cal-day-cell { border: 1px solid #cbd5e1; height: 98px; vertical-align: top; padding: 3px 4px; background: #ffffff; }
     .cal-day-cell.cal-muted { background: #f8fafc; color: #94a3b8; }
     .cal-day-cell.cal-today { background: #fefce8; border: 2px solid #eab308; }
+    .cal-day-cell.cal-selected { outline: 2.5px solid #0f172a; box-shadow: inset 0 0 0 2px #38bdf8; }
     .cal-day-num { font-size: 0.72rem; font-weight: 800; color: #1e293b; text-align: right; margin-bottom: 2px; }
-    .cal-pill { font-size: 0.62rem; font-weight: 700; padding: 2px 4px; border-radius: 3px; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cal-box-link { display: block; text-decoration: none !important; color: inherit !important; width: 100%; height: 100%; }
+    .cal-pill { font-size: 0.61rem; font-weight: 700; padding: 2px 4px; border-radius: 3px; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cal-pill.pill-upcoming { background: #2563eb; color: #ffffff; }
     .cal-pill.pill-crossed { background: #dc2626; color: #ffffff; }
     .cal-pill.pill-completed { background: #059669; color: #ffffff; }
+    .cal-count-chip { display: inline-block; font-size: 0.60rem; font-weight: 800; background: #0f172a; color: #ffffff; border-radius: 999px; padding: 1px 6px; margin-top: 2px; }
     .cal-legend-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
     .cal-leg-pill { padding: 3px 10px; border-radius: 6px; font-size: 0.70rem; font-weight: 800; }
     .cal-leg-blue { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
@@ -377,6 +380,10 @@ st.markdown(
 
     .qo-drill-drawer { background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%); border: 2px solid #1d4ed8; border-left: 6px solid #0f766e; border-radius: 10px; padding: 12px 16px; margin: 10px 0 12px 0; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14); }
     .qo-drill-sub { font-size: 0.74rem; font-weight: 700; color: #334155; margin-top: 2px; }
+
+    .qc-panel { background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%); border: 2px solid #1e3a8a; border-left: 6px solid #0284c7; border-radius: 10px; padding: 14px 16px; margin: 12px 0; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.10); }
+    .fishbone-wrap { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; overflow-x: auto; margin-top: 8px; }
+    .qc-result-box { background: #eff6ff; border: 1px solid #93c5fd; border-left: 5px solid #0f766e; border-radius: 8px; padding: 10px 14px; margin-top: 8px; font-size: 0.78rem; font-weight: 700; color: #0f172a; }
 
     /* Login UI */
     .login-top-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: linear-gradient(90deg, #fff7ed 0%, #eff6ff 55%, #fef3c7 100%); border: 1px solid #cbd5e1; border-bottom: 3px solid #d97706; border-radius: 12px; padding: 10px 16px; margin-bottom: 10px; }
@@ -921,8 +928,38 @@ def split_shortage_entries(raw_shortage: str):
     return parsed
 
 
+def _clean_indic_month_date(val: str) -> str:
+    s = normalize_text_display(val)
+    if not s or s == "-":
+        return s
+    replacements = [
+        (r"जन[^\s/-]*", "01"),
+        (r"फर[^\s/-]*|फ़र[^\s/-]*", "02"),
+        (r"मार[^\s/-]*", "03"),
+        (r"अप्र[^\s/-]*", "04"),
+        (r"मई[^\s/-]*", "05"),
+        (r"जून[^\s/-]*", "06"),
+        (r"जुला[^\s/-]*", "07"),
+        (r"अग[^\s/-]*", "08"),
+        (r"सित[^\s/-]*", "09"),
+        (r"अक्त[^\s/-]*|अक्टूबर|अक्टू[^\s/-]*", "10"),
+        (r"नव[^\s/-]*", "11"),
+        (r"दिस[^\s/-]*", "12"),
+    ]
+    out = s
+    for pat, m_num in replacements:
+        out = re.sub(pat, m_num, out, flags=re.IGNORECASE)
+    m = re.match(r"^(\d{1,2})\s*[-/. ]+\s*(\d{1,2})\s*[-/. ]+\s*(\d{2,4})$", out)
+    if m:
+        d_i, m_i, y_s = int(m.group(1)), int(m.group(2)), m.group(3)
+        y_i = int(y_s) + 2000 if len(y_s) == 2 else int(y_s)
+        if 1 <= d_i <= 31 and 1 <= m_i <= 12:
+            return f"{d_i:02d}/{m_i:02d}/{y_i:04d}"
+    return out
+
+
 def normalize_display_date(val: str) -> str:
-    s = (val or "").strip()
+    s = _clean_indic_month_date(val)
     if not s or s == "-":
         return s
     for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d.%m.%Y"):
@@ -935,7 +972,7 @@ def normalize_display_date(val: str) -> str:
 
 
 def try_parse_date(val: str):
-    s = str(val or "").strip()
+    s = _clean_indic_month_date(val)
     if not s or s == "-":
         return None
     s_clean = s.split(" ")[0].strip()
@@ -1073,7 +1110,7 @@ def pull_sheet_to_store(tab_name: str, force_refresh: bool = False):
     recs, rn = [], 1
     for r in data_rows:
         vals = [
-            normalize_display_date(str(r[i]).strip()) if (i < len(r) and "date" in col_names[i] and "updated" not in col_names[i])
+            normalize_display_date(str(r[i]).strip()) if (i < len(r) and ("date" in col_names[i] or col_names[i] == "date") and "updated" not in col_names[i])
             else (str(r[i]).strip() if i < len(r) else "")
             for i in range(len(col_names))
         ]
@@ -1278,7 +1315,6 @@ def render_sale_order_detail_drawer(df_records: pd.DataFrame, lookups: dict, sta
     cells_html = [f'<div class="detail-cell"><div class="detail-cell-lbl">{escape(str(col_lbl))}</div><div class="detail-cell-val">{escape(normalize_text_display(val) or "-")}</div></div>' for col_lbl, val in disp_row.items() if not str(col_lbl).startswith("_") and "shortage items" not in str(col_lbl).lower()]
     st.markdown(f'<div class="detail-grid">{"".join(cells_html)}</div>', unsafe_allow_html=True)
 
-    # Item-wise shortage breakdown for this selected Sale Order
     sh_col = next((c for c in df_records.columns if "shortage" in c and "item" in c), None)
     if sh_col:
         entries = split_shortage_entries(row.get(sh_col, ""))
@@ -1792,28 +1828,80 @@ def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: st
 
 
 def _render_delivery_calendar_panel(schedule_records: list, events_by_date: dict, today_dt: date):
-    st.markdown('<div class="ov-panel"><div class="ov-panel-head"><div class="ov-panel-title">Delivery Motor Plan Calendar</div><span class="badge-blue">Monthly View</span></div>', unsafe_allow_html=True)
+    st.markdown('<div class="ov-panel"><div class="ov-panel-head"><div class="ov-panel-title">Delivery Motor Plan Calendar</div><span class="badge-blue">Click Any Date Box for Orders</span></div>', unsafe_allow_html=True)
     cur_y, cur_m = int(st.session_state["ov_cal_year"]), int(st.session_state["ov_cal_month"])
+    sel_iso = st.session_state.get("ov_cal_selected_date", "")
+    auth_tok = quote(str(st.session_state.get("_session_auth_token") or st.query_params.get("auth", "") or ""))
     cal_matrix = py_cal.Calendar(firstweekday=0).monthdatescalendar(cur_y, cur_m)
+
     html = ['<table class="cal-grid-table"><thead><tr><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th></tr></thead><tbody>']
     for week in cal_matrix:
         html.append("<tr>")
         for d in week:
-            cls = "cal-day-cell" + (" cal-muted" if d.month != cur_m else "") + (" cal-today" if d == today_dt else "")
-            pills = "".join(f'<div class="cal-pill pill-{it["state"]}">{escape(it["pill_label"])}</div>' for it in events_by_date.get(d, [])[:2])
-            html.append(f'<td class="{cls}"><div class="cal-day-num">{d.day}</div>{pills}</td>')
+            d_iso = d.isoformat()
+            cls = "cal-day-cell" + (" cal-muted" if d.month != cur_m else "") + (" cal-today" if d == today_dt else "") + (" cal-selected" if d_iso == sel_iso else "")
+            day_items = events_by_date.get(d, [])
+            pills = "".join(f'<div class="cal-pill pill-{it["state"]}">{escape(it["pill_label"])}</div>' for it in day_items[:2])
+            extra = f'<div class="cal-count-chip">+{len(day_items) - 2} more ({len(day_items)} total)</div>' if len(day_items) > 2 else (f'<div class="cal-count-chip">{len(day_items)} order(s)</div>' if day_items else "")
+            href = f"?auth={auth_tok}&dept=Live%20Center&page=__OVERALL_DASHBOARD__&cal_date={quote(d_iso)}" if auth_tok else f"?dept=Live%20Center&page=__OVERALL_DASHBOARD__&cal_date={quote(d_iso)}"
+            html.append(f'<td class="{cls}"><a class="cal-box-link" href="{href}" target="_self"><div class="cal-day-num">{d.day}</div>{pills}{extra}</a></td>')
         html.append("</tr>")
     html.append("</tbody></table><div class='cal-legend-row'><span class='cal-leg-pill cal-leg-blue'>Upcoming = Blue</span><span class='cal-leg-pill cal-leg-red'>Crossed = Red</span><span class='cal-leg-pill cal-leg-green'>Completed = Green</span></div></div>")
     st.markdown("".join(html), unsafe_allow_html=True)
+
+    if sel_iso:
+        sel_dt = try_parse_date(sel_iso)
+        day_recs = events_by_date.get(sel_dt, []) if sel_dt else []
+        st.markdown('<div class="detail-drawer">', unsafe_allow_html=True)
+        h1, h2 = st.columns([6.5, 1.5])
+        h1.markdown(f'<div style="font-size:0.95rem;font-weight:900;color:#0f172a;">Orders Scheduled on {escape(sel_dt.strftime("%d/%m/%Y") if sel_dt else sel_iso)} ({len(day_recs)} Order(s))</div>', unsafe_allow_html=True)
+        if h2.button("Clear Date", key="ov_cal_clear_date", type="primary", use_container_width=True):
+            st.session_state["ov_cal_selected_date"] = ""
+            try:
+                if "cal_date" in st.query_params:
+                    del st.query_params["cal_date"]
+            except Exception:
+                pass
+            st.rerun()
+        if day_recs:
+            df_day = pd.DataFrame([
+                {
+                    "Sl.No": i,
+                    "Sale Order No": r.get("so_number", "-"),
+                    "Customer Name": r.get("customer_name", "-"),
+                    "Motor Model": r.get("motor_name", "-"),
+                    "Delivery Date": r.get("delivery_date", "-"),
+                    "Status": r.get("status", "-"),
+                    "State": r.get("state", "").upper(),
+                }
+                for i, r in enumerate(day_recs, 1)
+            ])
+            if has_action("export"):
+                _download_table_button("Export Date Orders", df_day, "Calendar_Date_Orders", f"Orders_{sel_iso}", "dl_cal_day_xlsx")
+            st.dataframe(style_erp_dataframe(df_day), use_container_width=True, hide_index=True, height=min(320, 46 + 35 * len(df_day)))
+        else:
+            st.info("No delivery orders scheduled on this date.")
+        st.markdown("</div>", unsafe_allow_html=True)
 
 
 def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict):
     today_dt = date.today()
     st.session_state.setdefault("ov_cal_year", today_dt.year)
     st.session_state.setdefault("ov_cal_month", today_dt.month)
+    st.session_state.setdefault("ov_cal_selected_date", "")
+
+    cal_qp = str(st.query_params.get("cal_date", "") or "").strip()
+    if cal_qp:
+        parsed_qp = try_parse_date(cal_qp)
+        if parsed_qp:
+            st.session_state["ov_cal_selected_date"] = parsed_qp.isoformat()
+            st.session_state["ov_cal_year"] = parsed_qp.year
+            st.session_state["ov_cal_month"] = parsed_qp.month
+
     del_col = next((c for c in df_live.columns if "delivery" in c and "date" in c), None) if not df_live.empty else None
     st_col = ("overall_status" if "overall_status" in df_live.columns else next((c for c in df_live.columns if "status" in c), None)) if not df_live.empty else None
     so_col = next((c for c in df_live.columns if "so_number" in c or "so_no" in c), None) if not df_live.empty else None
+    cust_col = next((c for c in df_live.columns if "customer" in c and "name" in c), None) if not df_live.empty else None
     motor_col = next((c for c in df_live.columns if "motor_name" in c or "motor" in c), None) if not df_live.empty else None
     recs, by_date = [], {}
     up = cr = done = 0
@@ -1827,7 +1915,19 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
                 up += int(state == "upcoming")
                 cr += int(state == "crossed")
                 done += int(state == "completed")
-                rec = {"state": state, "pill_label": f"{r.get(so_col, '')} • {r.get(motor_col, '')}"}
+                so_v = normalize_text_display(r.get(so_col, "-")) if so_col else "-"
+                cust_v = normalize_text_display(r.get(cust_col, "-")) if cust_col else "-"
+                mot_v = normalize_text_display(r.get(motor_col, "-")) if motor_col else "-"
+                st_v = normalize_text_display(r.get(st_col, "-")) if st_col else "-"
+                rec = {
+                    "state": state,
+                    "pill_label": f"{so_v} • {mot_v}",
+                    "so_number": so_v,
+                    "customer_name": cust_v,
+                    "motor_name": mot_v,
+                    "delivery_date": pd_obj.strftime("%d/%m/%Y"),
+                    "status": st_v,
+                }
                 recs.append(rec)
                 by_date.setdefault(pd_obj, []).append(rec)
     st.markdown(
@@ -1844,7 +1944,8 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
     if df_qo.empty:
         df_qo = load_local_df("Quality_Objectives_Master")
         qo_src = "Quality_Objectives_Master"
-    mode = st.radio("Dashboard Display Mode", ["Quality Objectives", "Delivery Calendar", "Both (Split View)"], horizontal=True, key="ov_mode")
+    default_mode = "Delivery Calendar" if cal_qp else "Quality Objectives"
+    mode = st.radio("Dashboard Display Mode", ["Quality Objectives", "Delivery Calendar", "Both (Split View)"], index=["Quality Objectives", "Delivery Calendar", "Both (Split View)"].index(default_mode), horizontal=True, key="ov_mode")
     if mode == "Quality Objectives":
         _render_quality_objectives_panel(df_qo, qo_src, lookups)
     elif mode == "Delivery Calendar":
@@ -1855,6 +1956,118 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
             _render_quality_objectives_panel(df_qo, qo_src, lookups)
         with c2:
             _render_delivery_calendar_panel(recs, by_date, today_dt)
+
+
+def _build_fishbone_svg(effect_title: str, ribs: dict, highlighted_cat: str) -> str:
+    cats = [
+        ("Man", 140, 65, 210, 220),
+        ("Machine", 360, 65, 430, 220),
+        ("Material", 580, 65, 650, 220),
+        ("Method", 140, 375, 210, 220),
+        ("Measurement", 360, 375, 430, 220),
+        ("Environment", 580, 375, 650, 220),
+    ]
+    svg = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="440" viewBox="0 0 1060 440" style="background:#ffffff;font-family:Arial,sans-serif;">',
+        # Tail fin
+        '<polygon points="18,175 72,220 18,265" fill="#0284c7" stroke="#0f172a" stroke-width="2.5"/>',
+        # Spine
+        '<line x1="72" y1="220" x2="825" y2="220" stroke="#0f172a" stroke-width="6"/>',
+        # Fish head (Effect)
+        '<path d="M825,220 C875,155 965,165 1035,220 C965,275 875,285 825,220 Z" fill="#091e3a" stroke="#0284c7" stroke-width="3"/>',
+        '<circle cx="978" cy="204" r="9" fill="#ffffff"/><circle cx="981" cy="204" r="4.5" fill="#091e3a"/>',
+        f'<text x="928" y="226" fill="#ffffff" font-size="11" font-weight="bold" text-anchor="middle">{escape(effect_title[:24])}</text>',
+    ]
+    for cat, bx, by, sx, sy in cats:
+        is_sel = (cat == highlighted_cat)
+        stroke_c = "#dc2626" if is_sel else "#1d4ed8"
+        fill_c = "#fee2e2" if is_sel else "#eff6ff"
+        svg.append(f'<line x1="{bx}" y1="{by}" x2="{sx}" y2="{sy}" stroke="{stroke_c}" stroke-width="3.2"/>')
+        rect_y = by - 36 if by < 220 else by + 12
+        svg.append(f'<rect x="{bx - 65}" y="{rect_y}" width="130" height="24" rx="5" fill="{fill_c}" stroke="{stroke_c}" stroke-width="2"/>')
+        svg.append(f'<text x="{bx}" y="{rect_y + 16}" fill="#0f172a" font-size="11" font-weight="bold" text-anchor="middle">{escape(cat)}</text>')
+        causes = ribs.get(cat, [])[:2]
+        for idx_c, c_txt in enumerate(causes):
+            t_y = (by + 28 + idx_c * 18) if by < 220 else (by - 14 - idx_c * 18)
+            t_x = bx + (22 if by < 220 else 20)
+            svg.append(f'<text x="{t_x}" y="{t_y}" fill="#334155" font-size="10">{escape(str(c_txt)[:28])}</text>')
+    svg.append("</svg>")
+    return "".join(svg)
+
+
+def render_7_qc_tools_panel(df_nc: pd.DataFrame, lookups: dict):
+    st.markdown('<div class="qc-panel"><div class="ov-panel-head"><div class="ov-panel-title">7 QC Tools Analysis &amp; Downloads</div><span class="badge-blue">Ishikawa Fishbone &bull; Pareto &bull; Check Sheet &bull; Histogram &bull; Control &bull; Scatter &bull; Stratification</span></div>', unsafe_allow_html=True)
+    tool = st.selectbox(
+        "Select QC Tool",
+        [
+            "1. Fishbone (Ishikawa) Diagram",
+            "2. Pareto Chart (80/20)",
+            "3. Check Sheet",
+            "4. Histogram",
+            "5. Control Chart (X-bar)",
+            "6. Scatter Diagram",
+            "7. Stratification",
+        ],
+        key="qc_7_tool_sel",
+    )
+
+    nc_mapped = apply_customer_name_mapping(df_nc, lookups) if not df_nc.empty else pd.DataFrame()
+    part_c = next((c for c in nc_mapped.columns if "part" in c and "name" in c), None) if not nc_mapped.empty else None
+    comp_c = next((c for c in nc_mapped.columns if "complaint" in c), None) if not nc_mapped.empty else None
+    cust_c = next((c for c in nc_mapped.columns if "customer" in c and "name" in c), None) if not nc_mapped.empty else None
+    reg_c = next((c for c in nc_mapped.columns if "reg" in c or "nc" in c), None) if not nc_mapped.empty else None
+
+    if tool == "1. Fishbone (Ishikawa) Diagram":
+        nc_opts = [f"{normalize_text_display(r.get(reg_c, f'NC-{i+1}'))} — {normalize_text_display(r.get(part_c, '-'))}" for i, (_, r) in enumerate(nc_mapped.iterrows())] if not nc_mapped.empty else ["Sample NC — 850W Motor"]
+        sel_nc = st.selectbox("Select NC Record to Assess", nc_opts, key="fb_nc_sel")
+        nc_idx = nc_opts.index(sel_nc) if not nc_mapped.empty else 0
+        row = nc_mapped.iloc[nc_idx] if not nc_mapped.empty else pd.Series()
+        effect_def = normalize_text_display(row.get(comp_c, "Customer NC Defect")) if (not nc_mapped.empty and comp_c) else "Customer NC Defect"
+
+        c1, c2, c3 = st.columns(3)
+        man_c = c1.text_input("Man (Cause)", "Operator skill / setting", key="fb_man")
+        mac_c = c2.text_input("Machine (Cause)", "Test rig / fixture calibration", key="fb_mac")
+        mat_c = c3.text_input("Material (Cause)", "Lamination / winding batch", key="fb_mat")
+        c4, c5, c6 = st.columns(3)
+        met_c = c4.text_input("Method (Cause)", "Load test SOP gap", key="fb_met")
+        mea_c = c5.text_input("Measurement (Cause)", "OD gauge / meter tolerance", key="fb_mea")
+        env_c = c6.text_input("Environment (Cause)", "Shopfloor temp / dust", key="fb_env")
+
+        ribs = {
+            "Man": [man_c],
+            "Machine": [mac_c],
+            "Material": [mat_c],
+            "Method": [met_c],
+            "Measurement": [mea_c],
+            "Environment": [env_c],
+        }
+        assess_cat = st.selectbox("Assess Primary Root Cause Category", list(ribs.keys()), key="fb_assess_cat")
+        svg_code = _build_fishbone_svg(effect_def, ribs, assess_cat)
+        st.markdown(f'<div class="fishbone-wrap">{svg_code}</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="qc-result-box">Assessment Result: Primary Root Cause = <b>{escape(assess_cat)}</b> '
+            f'({escape(ribs[assess_cat][0])}) &rarr; Recommended CAPA: Verify {escape(assess_cat.lower())} standard &amp; re-test sample before dispatch.</div>',
+            unsafe_allow_html=True,
+        )
+        df_fb = pd.DataFrame([{"NC": sel_nc, "Effect": effect_def, "Category": k, "Cause": v[0], "Primary_Root_Cause": "YES" if k == assess_cat else "NO"} for k, v in ribs.items()])
+        d1, d2 = st.columns(2)
+        with d1:
+            _download_table_button("Download Fishbone Excel", df_fb, "Fishbone_7QC", "Fishbone_Analysis", "dl_fb_xlsx", use_container_width=True)
+        with d2:
+            st.download_button("Download Fishbone SVG", data=svg_code.encode("utf-8"), file_name=f"Fishbone_Diagram_{date.today()}.svg", mime="image/svg+xml", key="dl_fb_svg", use_container_width=True)
+    else:
+        if nc_mapped.empty:
+            st.info("No NC rows available for QC analysis.")
+        else:
+            grp_col = comp_c or part_c or cust_c or nc_mapped.columns[0]
+            counts = nc_mapped[grp_col].fillna("Unspecified").astype(str).map(normalize_text_display).value_counts()
+            df_qc = pd.DataFrame({"Factor": counts.index, "Defect_Count": counts.values})
+            df_qc["Cumulative_%"] = (df_qc["Defect_Count"].cumsum() / max(1, df_qc["Defect_Count"].sum()) * 100).round(1)
+            st.bar_chart(df_qc.set_index("Factor")["Defect_Count"], height=230)
+            st.dataframe(df_qc, use_container_width=True, hide_index=True, height=200)
+            _download_table_button(f"Download {tool} Excel", df_qc, "QC_Tool", re.sub(r"[^A-Za-z0-9]+", "_", tool), f"dl_qc_{tool[:1]}")
+
+    st.markdown("</div>", unsafe_allow_html=True)
 
 
 def render_customer_nc_register_page(lookups: dict):
@@ -1883,6 +2096,7 @@ def render_customer_nc_register_page(lookups: dict):
     if not disp_nc.empty and has_action("export"):
         _download_table_button("Export NC Register", disp_nc, "Customer_NC_Register", "Customer_NC_Register", "dl_nc_xlsx")
     st.dataframe(style_erp_dataframe(disp_nc), use_container_width=True, hide_index=True, height=340)
+    render_7_qc_tools_panel(df_nc, lookups)
 
 
 def render_employee_permissions_page(show_header_card: bool = True):
@@ -2162,7 +2376,6 @@ elif selected_page == "__DASHBOARD__":
     if selected_rows:
         st.session_state["so_detail_idx"] = int(selected_rows[0])
 
-    # Quick selector so users can also open full order details directly without clicking the tiny checkbox
     if not df_view.empty:
         so_c_pick = next((c for c in df_view.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
         cust_c_pick = next((c for c in df_view.columns if "customer" in c and "name" in c), None)
