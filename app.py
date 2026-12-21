@@ -920,13 +920,15 @@ def split_shortage_entries(raw_shortage: str):
 
 def normalize_display_date(val: str) -> str:
     s = (val or "").strip()
-    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d-%m-%Y", "%m/%d/%Y", "%d/%m/%Y"):
+    if not s or s == "-":
+        return s
+    for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d.%m.%Y"):
         try:
             return datetime.strptime(s[:19], fmt).strftime("%d/%m/%Y")
         except ValueError:
             continue
-    return s
-
+    dt = pd.to_datetime(s, dayfirst=True, errors="coerce")
+    return dt.strftime("%d/%m/%Y") if pd.notna(dt) else s
 
 def try_parse_date(val: str):
     s = str(val or "").strip()
