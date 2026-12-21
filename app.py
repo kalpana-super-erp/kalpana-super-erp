@@ -375,6 +375,9 @@ st.markdown(
     .badge-blue { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; padding: 2px 9px; border-radius: 999px; font-size: 0.70rem; font-weight: 800; display: inline-block; }
     .priority-badge { background: #d62839; color: #fff; padding: 2px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; }
 
+    .qo-drill-drawer { background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%); border: 2px solid #1d4ed8; border-left: 6px solid #0f766e; border-radius: 10px; padding: 12px 16px; margin: 10px 0 12px 0; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14); }
+    .qo-drill-sub { font-size: 0.74rem; font-weight: 700; color: #334155; margin-top: 2px; }
+
     /* Login UI */
     .login-top-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: linear-gradient(90deg, #fff7ed 0%, #eff6ff 55%, #fef3c7 100%); border: 1px solid #cbd5e1; border-bottom: 3px solid #d97706; border-radius: 12px; padding: 10px 16px; margin-bottom: 10px; }
     .login-brand-row { display: flex; align-items: center; gap: 12px; }
@@ -930,6 +933,7 @@ def normalize_display_date(val: str) -> str:
     dt = pd.to_datetime(s, dayfirst=True, errors="coerce")
     return dt.strftime("%d/%m/%Y") if pd.notna(dt) else s
 
+
 def try_parse_date(val: str):
     s = str(val or "").strip()
     if not s or s == "-":
@@ -1398,8 +1402,205 @@ def _ensure_customer_complaint_objective(df_qo_src: pd.DataFrame) -> pd.DataFram
     return _sync_customer_complaint_counts_from_nc(out)
 
 
-def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: str):
-    st.markdown('<div class="ov-panel"><div class="ov-panel-head"><div class="ov-panel-title">Quality Objectives (AppSheet Table View)</div><span class="badge-blue">Department-Wise</span></div>', unsafe_allow_html=True)
+def _build_ontime_delivery_customer_summary(lookups: dict) -> tuple:
+    today_dt = date.today()
+    sources = []
+    for tab in ("Live_Tracking", "SO_Master", "Invoice_Master"):
+        df_t = load_local_df(tab, auto_pull_if_missing=False)
+        if not df_t.empty:
+            sources.append((tab, apply_customer_name_mapping(df_t, lookups)))
+
+    if not sources:
+        return pd.DataFrame(), pd.DataFrame()
+
+    rows = []
+    for tab, df_t in sources:
+        cust_c = next((c for c in df_t.columns if "customer" in c and "name" in c), None) or next((c for c in df_t.columns if "customer" in c), None)
+        so_c = next((c for c in df_t.columns if "so_number" in c or "so_no" in c or "sale_order" in c or "invoice_no" in c), None)
+        del_c = next((c for c in df_t.columns if "delivery" in c and "date" in c), None) or next((c for c in df_t.columns if "due" in c and "date" in c), None)
+        st_c = "overall_status" if "overall_status" in df_t.columns else next((c for c in df_t.columns if "status" in c), None)
+        if not cust_c and not del_c:
+            continue
+        for _, r in df_t.iterrows():
+            cust = normalize_text_display(r.get(cust_c, "")) if cust_c else "Unknown Customer"
+            if not cust:
+                cust = "Unknown Customer"
+            so_no = normalize_text_display(r.get(so_c, "-")) if so_c else "-"
+            del_raw = normalize_text_display(r.get(del_c, "")) if del_c else ""
+            st_val = normalize_text_display(r.get(st_c, "-")) if st_c else "-"
+            st_up = st_val.upper()
+            is_closed = any(k in st_up for k in ("CLOSE", "CLOSED", "COMPLETED", "DISPATCHED", "DELIVERED"))
+            cat_code, cat_lbl, _ = classify_delivery_3_categories(del_raw, today_dt)
+            if is_closed:
+                bucket = "Closed / Dispatched"
+            elif cat_code == "CROSSED":
+                bucket = "Date Crossed (Overdue)"
+            elif cat_code == "WITHIN_7_DAYS":
+                bucket = "Within 7 Days (Urgent)"
+            elif cat_code == "UPCOMING":
+                bucket = "Upcoming (On-Track)"
+            else:
+                bucket = "No Date"
+            rows.append({
+                "Source": tab,
+                "Customer Name": cust,
+                "Order / Doc No": so_no,
+                "Delivery Date": del_raw or "-",
+                "Status": st_val,
+                "Delivery Bucket": bucket,
+                "_is_closed": is_closed,
+                "_is_crossed": (not is_closed and cat_code == "CROSSED"),
+                "_is_ontime": (is_closed or cat_code in ("WITHIN_7_DAYS", "UPCOMING")),
+            })
+
+    if not rows:
+        return pd.DataFrame(), pd.DataFrame()
+
+    df_detail = pd.DataFrame(rows)
+    # Prefer Live_Tracking if duplicate order rows exist across sheets
+    prio = {"Live_Tracking": 0, "SO_Master": 1, "Invoice_Master": 2}
+    df_detail["_p"] = df_detail["Source"].map(lambda s: prio.get(s, 9))
+    df_detail = df_detail.sort_values(["_p", "Customer Name"]).drop(columns=["_p"])
+    if "Order / Doc No" in df_detail.columns:
+        non_dash = df_detail[df_detail["Order / Doc No"] != "-"].drop_duplicates(subset=["Customer Name", "Order / Doc No"], keep="first")
+        dash_rows = df_detail[df_detail["Order / Doc No"] == "-"]
+        df_detail = pd.concat([non_dash, dash_rows], ignore_index=True)
+
+    summary_rows = []
+    for cust, grp in df_detail.groupby("Customer Name", sort=True):
+        tot = len(grp)
+        closed_n = int(grp["_is_closed"].sum())
+        crossed_n = int(grp["_is_crossed"].sum())
+        ontime_n = int(grp["_is_ontime"].sum())
+        pct = round((ontime_n / tot) * 100, 1) if tot else 0.0
+        summary_rows.append({
+            "Customer Name": cust,
+            "Total Orders": tot,
+            "On-Time / Tracked": ontime_n,
+            "Closed / Dispatched": closed_n,
+            "Date Crossed (Overdue)": crossed_n,
+            "On-Time %": f"{pct}%",
+        })
+
+    df_summary = pd.DataFrame(summary_rows)
+    if not df_summary.empty:
+        df_summary = df_summary.sort_values(["Date Crossed (Overdue)", "Total Orders"], ascending=[False, False]).reset_index(drop=True)
+        df_summary.insert(0, "Sl.No", range(1, len(df_summary) + 1))
+
+    disp_detail = df_detail.drop(columns=["_is_closed", "_is_crossed", "_is_ontime"]).reset_index(drop=True)
+    disp_detail.insert(0, "Sl.No", range(1, len(disp_detail) + 1))
+    return df_summary, disp_detail
+
+
+def _render_qo_drilldown_drawer(qo_row: dict, lookups: dict, qo_source_name: str):
+    task_name = normalize_text_display(qo_row.get("task_name", "Quality Objective"))
+    dept_name = normalize_text_display(qo_row.get("department", "-"))
+    year_val = normalize_text_display(qo_row.get("year", "-"))
+    target_val = normalize_text_display(qo_row.get("target_plan", "-"))
+    owner_val = normalize_text_display(qo_row.get("responsible_person", "-"))
+    status_val = normalize_text_display(qo_row.get("status", "-"))
+    ytd_val = normalize_text_display(qo_row.get("ytd_avg", "-"))
+    t_key = normalize_text_key(task_name)
+
+    st.markdown('<div class="qo-drill-drawer">', unsafe_allow_html=True)
+    h1, h2 = st.columns([6.8, 1.4])
+    h1.markdown(
+        f'<div style="font-size:0.98rem;font-weight:900;color:#0f172a;">'
+        f'Objective Details: {escape(task_name)} <span class="badge-blue">{escape(dept_name)}</span></div>'
+        f'<div class="qo-drill-sub">Year: {escape(year_val)} &bull; Target: {escape(target_val)} &bull; Owner: {escape(owner_val)} &bull; Status: {escape(status_val)} &bull; YTD Avg: {escape(ytd_val)}</div>',
+        unsafe_allow_html=True,
+    )
+    h2.markdown("<div style='padding-top:4px;'></div>", unsafe_allow_html=True)
+    if h2.button("Close", key="qo_drill_close_btn", type="primary", use_container_width=True):
+        st.session_state["ov_qo_selected_key"] = None
+        st.session_state["ov_qo_table_sel_reset"] = int(st.session_state.get("ov_qo_table_sel_reset", 0)) + 1
+        st.rerun()
+
+    # Monthly strip for the selected objective
+    month_pairs = [(py_cal.month_abbr[m], normalize_text_display(qo_row.get(py_cal.month_abbr[m].lower(), "-")) or "-") for m in range(1, 13)]
+    st.markdown(
+        '<div class="detail-grid" style="margin-top:8px;">'
+        + "".join(f'<div class="detail-cell"><div class="detail-cell-lbl">{lbl}</div><div class="detail-cell-val">{escape(val)}</div></div>' for lbl, val in month_pairs)
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+
+    if "on time delivery" in t_key or "otd" in t_key:
+        st.markdown('<div class="screen-heading">Customer-Wise On-Time Delivery Breakdown</div>', unsafe_allow_html=True)
+        df_sum, df_det = _build_ontime_delivery_customer_summary(lookups)
+        if df_sum.empty:
+            st.info("No order / delivery records found in Live_Tracking, SO_Master, or Invoice_Master.")
+        else:
+            cust_opts = ["ALL CUSTOMERS"] + df_sum["Customer Name"].tolist()
+            sel_c = st.selectbox("Filter Customer", cust_opts, key="otd_cust_filter")
+            if has_action("export"):
+                _download_table_button("Export Customer-Wise OTD", df_sum, "OTD_Customer_Wise", "On_Time_Delivery_Customer_Wise", "dl_otd_cust_xlsx")
+            st.dataframe(df_sum, use_container_width=True, hide_index=True, height=260)
+            det_view = df_det if sel_c == "ALL CUSTOMERS" else df_det[df_det["Customer Name"] == sel_c].reset_index(drop=True)
+            st.markdown(f'<div class="screen-heading">Order-Level Delivery Records ({escape(sel_c)})</div>', unsafe_allow_html=True)
+            st.dataframe(style_erp_dataframe(det_view), use_container_width=True, hide_index=True, height=260)
+
+    elif "customer complaint" in t_key or "nc" in t_key:
+        st.markdown('<div class="screen-heading">Customer Complaint Register (NC Details)</div>', unsafe_allow_html=True)
+        df_nc = load_local_df("Customer NC Register", auto_pull_if_missing=True)
+        if df_nc.empty:
+            st.info("No Customer NC Register records available.")
+        else:
+            disp_nc = prepare_display_dataframe(df_nc, lookups, "Customer NC Register")
+            if has_action("export"):
+                _download_table_button("Export Customer Complaints", disp_nc, "Customer_Complaints", "Customer_Complaint_Details", "dl_qo_nc_xlsx")
+            st.dataframe(style_erp_dataframe(disp_nc), use_container_width=True, hide_index=True, height=300)
+
+    elif "break down" in t_key or "breakdown" in t_key:
+        st.markdown('<div class="screen-heading">Breakdown Register Details</div>', unsafe_allow_html=True)
+        df_bd = load_local_df("Breakdown Register", auto_pull_if_missing=True)
+        if df_bd.empty:
+            st.info("No Breakdown Register records available.")
+        else:
+            disp_bd = prepare_display_dataframe(df_bd, lookups, "Breakdown Register")
+            if has_action("export"):
+                _download_table_button("Export Breakdown Register", disp_bd, "Breakdown_Register", "Breakdown_Details", "dl_qo_bd_xlsx")
+            st.dataframe(style_erp_dataframe(disp_bd), use_container_width=True, hide_index=True, height=280)
+
+    elif "shortage" in t_key:
+        st.markdown('<div class="screen-heading">Material Shortage Details</div>', unsafe_allow_html=True)
+        df_sh = load_local_df("Shortage_Master", auto_pull_if_missing=True)
+        if df_sh.empty:
+            df_sh = load_local_df("Shortage_Items", auto_pull_if_missing=True)
+        if df_sh.empty:
+            st.info("No Shortage records available.")
+        else:
+            disp_sh = prepare_display_dataframe(df_sh, lookups, "Shortage_Master")
+            if has_action("export"):
+                _download_table_button("Export Shortage Details", disp_sh, "Shortage_Details", "Material_Shortage_Details", "dl_qo_sh_xlsx")
+            st.dataframe(style_erp_dataframe(disp_sh), use_container_width=True, hide_index=True, height=280)
+
+    elif "kaizen" in t_key:
+        st.markdown('<div class="screen-heading">Kaizen Master Details</div>', unsafe_allow_html=True)
+        df_kz = load_local_df("Kaizen_Master", auto_pull_if_missing=True)
+        if df_kz.empty:
+            st.info("No Kaizen records available.")
+        else:
+            disp_kz = prepare_display_dataframe(df_kz, lookups, "Kaizen_Master")
+            if has_action("export"):
+                _download_table_button("Export Kaizen Details", disp_kz, "Kaizen_Details", "Kaizen_Master_Details", "dl_qo_kz_xlsx")
+            st.dataframe(style_erp_dataframe(disp_kz), use_container_width=True, hide_index=True, height=280)
+
+    else:
+        st.markdown('<div class="screen-heading">Objective History Rows</div>', unsafe_allow_html=True)
+        df_qh = load_local_df(qo_source_name, auto_pull_if_missing=False)
+        if not df_qh.empty:
+            tsk_c = next((c for c in df_qh.columns if "task_name" in c or "objective" in c), None)
+            sub_df = df_qh[df_qh[tsk_c].apply(normalize_text_key) == t_key] if tsk_c else df_qh
+            disp_qh = prepare_display_dataframe(sub_df, lookups, qo_source_name)
+            st.dataframe(style_erp_dataframe(disp_qh), use_container_width=True, hide_index=True, height=260)
+
+    st.markdown("</div>", unsafe_allow_html=True)
+
+
+def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: str, lookups: dict = None):
+    lookups = lookups or build_reference_lookups()
+    st.markdown('<div class="ov-panel"><div class="ov-panel-head"><div class="ov-panel-title">Quality Objectives (AppSheet Table View)</div><span class="badge-blue">Department-Wise &bull; Click Row for Details</span></div>', unsafe_allow_html=True)
     df_qo_src = _ensure_customer_complaint_objective(df_qo_src)
     yr_c = next((c for c in df_qo_src.columns if c == "year" or c.endswith("_year")), None)
     dp_c = next((c for c in df_qo_src.columns if "department" in c or c == "dept"), None)
@@ -1455,27 +1656,101 @@ def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: st
         qo_work = qo_work.copy()
         qo_work["_grp"] = "General"
     span = 8 + len(m_cols)
+    flat_rows = []
     for dept_val, grp in qo_work.groupby(grp_col, sort=True):
-        tbl.append(f'<tr class="obj-dept-banner"><td colspan="{span}">{escape(normalize_text_display(dept_val) or "General")} ({len(grp)})</td></tr>')
+        dept_lbl = normalize_text_display(dept_val) or "General"
+        tbl.append(f'<tr class="obj-dept-banner"><td colspan="{span}">{escape(dept_lbl)} ({len(grp)})</td></tr>')
         for _, qr in grp.iterrows():
+            task_lbl = normalize_text_display(qr.get(tsk_c, "-")) if tsk_c else "-"
+            yr_lbl = normalize_text_display(qr.get(yr_c, "-")) if yr_c else "-"
+            rec_lbl = normalize_text_display(qr.get(rec_c, "-")) if rec_c else "-"
+            key_lbl = normalize_text_display(qr.get(key_c, "-")) if key_c else "-"
+            tgt_lbl = normalize_text_display(qr.get(tgt_c, "-")) if tgt_c else "-"
+            rsp_lbl = normalize_text_display(qr.get(rsp_c, "-")) if rsp_c else "-"
             stv = normalize_text_display(qr.get(st_c, "-")) if st_c else "-"
+            ytd_lbl = normalize_text_display(qr.get(ytd_c, "-")) if ytd_c else "-"
             st_cls = "obj-st-bad" if any(k in stv.upper() for k in ("NOT ACHIEVED", "NOT MET", "OVERDUE")) else ("obj-st-good" if any(k in stv.upper() for k in ("ACHIEVED", "MET", "GOOD", "CLOSED")) else "obj-st-warn")
+            row_dict = {
+                "Department": dept_lbl,
+                "Task_Name": task_lbl,
+                "Objective_Key": key_lbl,
+                "Record_ID": rec_lbl,
+                "Year": yr_lbl,
+                "Target_Plan": tgt_lbl,
+                "Responsible_Person": rsp_lbl,
+                "Status": stv,
+                "YTD_Avg": ytd_lbl,
+                "task_name": task_lbl,
+                "department": dept_lbl,
+                "year": yr_lbl,
+                "target_plan": tgt_lbl,
+                "responsible_person": rsp_lbl,
+                "status": stv,
+                "ytd_avg": ytd_lbl,
+            }
             tbl.append(
-                f'<tr><td class="obj-task-cell">{escape(normalize_text_display(qr.get(tsk_c, "-")) if tsk_c else "-")}</td>'
-                f'<td>{escape(normalize_text_display(qr.get(key_c, "-")) if key_c else "-")}</td>'
-                f'<td>{escape(normalize_text_display(qr.get(rec_c, "-")) if rec_c else "-")}</td>'
-                f'<td>{escape(normalize_text_display(qr.get(yr_c, "-")) if yr_c else "-")}</td>'
-                f'<td class="obj-target-cell">{escape(normalize_text_display(qr.get(tgt_c, "-")) if tgt_c else "-")}</td>'
-                f'<td>{escape(normalize_text_display(qr.get(rsp_c, "-")) if rsp_c else "-")}</td>'
+                f'<tr><td class="obj-task-cell">{escape(task_lbl)}</td>'
+                f'<td>{escape(key_lbl)}</td>'
+                f'<td>{escape(rec_lbl)}</td>'
+                f'<td>{escape(yr_lbl)}</td>'
+                f'<td class="obj-target-cell">{escape(tgt_lbl)}</td>'
+                f'<td>{escape(rsp_lbl)}</td>'
                 f'<td class="{st_cls}">{escape(stv)}</td>'
             )
-            for _, mc in m_cols:
+            for m, mc in m_cols:
                 mv = normalize_text_display(qr.get(mc, "")) or "-"
+                row_dict[py_cal.month_abbr[m]] = mv
+                row_dict[py_cal.month_abbr[m].lower()] = mv
                 cls = "obj-num-active" if (mv not in ("-", "0", "0.0")) else "obj-num-cell"
                 tbl.append(f'<td class="{cls}">{escape(mv)}</td>')
-            tbl.append(f'<td class="obj-ytd-cell">{escape(normalize_text_display(qr.get(ytd_c, "-")) if ytd_c else "-")}</td></tr>')
+            tbl.append(f'<td class="obj-ytd-cell">{escape(ytd_lbl)}</td></tr>')
+            flat_rows.append(row_dict)
     tbl.append("</tbody></table></div>")
-    st.markdown("".join(tbl) + "</div>", unsafe_allow_html=True)
+    st.markdown("".join(tbl), unsafe_allow_html=True)
+
+    # Interactive click/select bar for opening objective drilldown drawer (works with Close button)
+    if flat_rows:
+        st.session_state.setdefault("ov_qo_selected_key", None)
+        sel_reset = int(st.session_state.get("ov_qo_table_sel_reset", 0))
+        df_pick = pd.DataFrame([{k: r.get(k, "-") for k in ["Department", "Task_Name", "Year", "Target_Plan", "Responsible_Person", "Status", "YTD_Avg"]} for r in flat_rows])
+        ev = st.dataframe(
+            df_pick,
+            use_container_width=True,
+            hide_index=True,
+            height=175,
+            key=f"ov_qo_pick_table_{sel_reset}",
+            on_select="rerun",
+            selection_mode="single-row",
+        )
+        sel_rows = (ev.selection.rows if ev and getattr(ev, "selection", None) else [])
+        if sel_rows:
+            chosen = flat_rows[int(sel_rows[0])]
+            st.session_state["ov_qo_selected_key"] = f"{chosen['Department']}|{chosen['Task_Name']}|{chosen['Year']}|{chosen['Record_ID']}"
+
+        # Quick buttons for On Time Delivery & Customer Complaint + selector
+        q_cols = st.columns([2.2, 2.2, 3.6, 1.4])
+        if q_cols[0].button("On Time Delivery Details", key="btn_qo_otd", use_container_width=True):
+            match = next((r for r in flat_rows if "on time delivery" in normalize_text_key(r["Task_Name"])), flat_rows[0])
+            st.session_state["ov_qo_selected_key"] = f"{match['Department']}|{match['Task_Name']}|{match['Year']}|{match['Record_ID']}"
+            st.rerun()
+        if q_cols[1].button("Customer Complaint Details", key="btn_qo_cc", use_container_width=True):
+            match = next((r for r in flat_rows if "customer complaint" in normalize_text_key(r["Task_Name"])), flat_rows[0])
+            st.session_state["ov_qo_selected_key"] = f"{match['Department']}|{match['Task_Name']}|{match['Year']}|{match['Record_ID']}"
+            st.rerun()
+        labels = [f"{r['Task_Name']} ({r['Department']} - {r['Year']})" for r in flat_rows]
+        keys = [f"{r['Department']}|{r['Task_Name']}|{r['Year']}|{r['Record_ID']}" for r in flat_rows]
+        cur_k = st.session_state.get("ov_qo_selected_key")
+        def_idx = keys.index(cur_k) if cur_k in keys else 0
+        picked_lbl = q_cols[2].selectbox("Inspect Objective", labels, index=def_idx, label_visibility="collapsed", key="ov_qo_inspect_sel")
+        if q_cols[3].button("Open", key="btn_qo_open", type="primary", use_container_width=True):
+            st.session_state["ov_qo_selected_key"] = keys[labels.index(picked_lbl)]
+            st.rerun()
+
+        active_k = st.session_state.get("ov_qo_selected_key")
+        if active_k and active_k in keys:
+            _render_qo_drilldown_drawer(flat_rows[keys.index(active_k)], lookups, qo_source_name)
+
+    st.markdown("</div>", unsafe_allow_html=True)
 
 
 def _render_delivery_calendar_panel(schedule_records: list, events_by_date: dict, today_dt: date):
@@ -1533,13 +1808,13 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
         qo_src = "Quality_Objectives_Master"
     mode = st.radio("Dashboard Display Mode", ["Quality Objectives", "Delivery Calendar", "Both (Split View)"], horizontal=True, key="ov_mode")
     if mode == "Quality Objectives":
-        _render_quality_objectives_panel(df_qo, qo_src)
+        _render_quality_objectives_panel(df_qo, qo_src, lookups)
     elif mode == "Delivery Calendar":
         _render_delivery_calendar_panel(recs, by_date, today_dt)
     else:
         c1, c2 = st.columns([5.2, 6.8])
         with c1:
-            _render_quality_objectives_panel(df_qo, qo_src)
+            _render_quality_objectives_panel(df_qo, qo_src, lookups)
         with c2:
             _render_delivery_calendar_panel(recs, by_date, today_dt)
 
