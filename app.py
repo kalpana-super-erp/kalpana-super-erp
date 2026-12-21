@@ -1562,6 +1562,33 @@ def _render_qo_drilldown_drawer(qo_row: dict, lookups: dict, qo_source_name: str
                 _download_table_button("Export Breakdown Register", disp_bd, "Breakdown_Register", "Breakdown_Details", "dl_qo_bd_xlsx")
             st.dataframe(style_erp_dataframe(disp_bd), use_container_width=True, hide_index=True, height=280)
 
+        elif "manpower" in t_key or "leave" in t_key or "headcount" in t_key:
+        st.markdown('<div class="screen-heading">Manpower Shortage — Requirements &amp; Leave Details</div>', unsafe_allow_html=True)
+        df_mp = load_local_df("Manpower Requirments", auto_pull_if_missing=True)
+        if df_mp.empty:
+            df_mp = load_local_df("Manpower Requirements", auto_pull_if_missing=True)
+        if not df_mp.empty:
+            disp_mp = prepare_display_dataframe(df_mp, lookups, "Manpower Requirments")
+            if has_action("export"):
+                _download_table_button("Export Manpower Requirements", disp_mp, "Manpower_Requirments", "Manpower_Requirements_Details", "dl_qo_mp_xlsx")
+            st.dataframe(style_erp_dataframe(disp_mp), use_container_width=True, hide_index=True, height=240)
+        else:
+            st.info("No Manpower Requirements records found.")
+
+        df_lv = load_local_df("Leave_Requests", auto_pull_if_missing=True)
+        if not df_lv.empty:
+            st.markdown('<div class="screen-heading">Leave Requests</div>', unsafe_allow_html=True)
+            disp_lv = prepare_display_dataframe(df_lv, lookups, "Leave_Requests")
+            if has_action("export"):
+                _download_table_button("Export Leave Requests", disp_lv, "Leave_Requests", "Leave_Requests_Details", "dl_qo_lv_xlsx")
+            st.dataframe(style_erp_dataframe(disp_lv), use_container_width=True, hide_index=True, height=220)
+
+        df_emp = load_local_df("Employee_Master", auto_pull_if_missing=True)
+        if not df_emp.empty:
+            st.markdown('<div class="screen-heading">Employee Master Roster</div>', unsafe_allow_html=True)
+            disp_emp = prepare_display_dataframe(df_emp, lookups, "Employee_Master")
+            st.dataframe(style_erp_dataframe(disp_emp), use_container_width=True, hide_index=True, height=200)
+
     elif "shortage" in t_key:
         st.markdown('<div class="screen-heading">Material Shortage Details</div>', unsafe_allow_html=True)
         df_sh = load_local_df("Shortage_Master", auto_pull_if_missing=True)
@@ -1574,6 +1601,7 @@ def _render_qo_drilldown_drawer(qo_row: dict, lookups: dict, qo_source_name: str
             if has_action("export"):
                 _download_table_button("Export Shortage Details", disp_sh, "Shortage_Details", "Material_Shortage_Details", "dl_qo_sh_xlsx")
             st.dataframe(style_erp_dataframe(disp_sh), use_container_width=True, hide_index=True, height=280)
+
 
     elif "kaizen" in t_key:
         st.markdown('<div class="screen-heading">Kaizen Master Details</div>', unsafe_allow_html=True)
