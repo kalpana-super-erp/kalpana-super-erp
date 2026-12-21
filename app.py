@@ -1430,7 +1430,7 @@ def _build_ontime_delivery_customer_summary(lookups: dict) -> tuple:
             st_val = normalize_text_display(r.get(st_c, "-")) if st_c else "-"
             st_up = st_val.upper()
             is_closed = any(k in st_up for k in ("CLOSE", "CLOSED", "COMPLETED", "DISPATCHED", "DELIVERED"))
-            cat_code, cat_lbl, _ = classify_delivery_3_categories(del_raw, today_dt)
+            cat_code, _, _ = classify_delivery_3_categories(del_raw, today_dt)
             if is_closed:
                 bucket = "Closed / Dispatched"
             elif cat_code == "CROSSED":
@@ -1457,7 +1457,6 @@ def _build_ontime_delivery_customer_summary(lookups: dict) -> tuple:
         return pd.DataFrame(), pd.DataFrame()
 
     df_detail = pd.DataFrame(rows)
-    # Prefer Live_Tracking if duplicate order rows exist across sheets
     prio = {"Live_Tracking": 0, "SO_Master": 1, "Invoice_Master": 2}
     df_detail["_p"] = df_detail["Source"].map(lambda s: prio.get(s, 9))
     df_detail = df_detail.sort_values(["_p", "Customer Name"]).drop(columns=["_p"])
@@ -1516,7 +1515,6 @@ def _render_qo_drilldown_drawer(qo_row: dict, lookups: dict, qo_source_name: str
         st.session_state["ov_qo_table_sel_reset"] = int(st.session_state.get("ov_qo_table_sel_reset", 0)) + 1
         st.rerun()
 
-    # Monthly strip for the selected objective
     month_pairs = [(py_cal.month_abbr[m], normalize_text_display(qo_row.get(py_cal.month_abbr[m].lower(), "-")) or "-") for m in range(1, 13)]
     st.markdown(
         '<div class="detail-grid" style="margin-top:8px;">'
@@ -1525,7 +1523,7 @@ def _render_qo_drilldown_drawer(qo_row: dict, lookups: dict, qo_source_name: str
         unsafe_allow_html=True,
     )
 
-if "on time delivery" in t_key or "otd" in t_key:
+    if "on time delivery" in t_key or "otd" in t_key:
         st.markdown('<div class="screen-heading">Customer-Wise On-Time Delivery Breakdown</div>', unsafe_allow_html=True)
         df_sum, df_det = _build_ontime_delivery_customer_summary(lookups)
         if df_sum.empty:
@@ -1539,8 +1537,7 @@ if "on time delivery" in t_key or "otd" in t_key:
             det_view = df_det if sel_c == "ALL CUSTOMERS" else df_det[df_det["Customer Name"] == sel_c].reset_index(drop=True)
             st.markdown(f'<div class="screen-heading">Order-Level Delivery Records ({escape(sel_c)})</div>', unsafe_allow_html=True)
             st.dataframe(style_erp_dataframe(det_view), use_container_width=True, hide_index=True, height=260)
-
- elif "customer complaint" in t_key or "nc" in t_key:
+    elif "customer complaint" in t_key or "nc" in t_key:
         st.markdown('<div class="screen-heading">Customer Complaint Register (NC Details)</div>', unsafe_allow_html=True)
         df_nc = load_local_df("Customer NC Register", auto_pull_if_missing=True)
         if df_nc.empty:
@@ -1550,8 +1547,7 @@ if "on time delivery" in t_key or "otd" in t_key:
             if has_action("export"):
                 _download_table_button("Export Customer Complaints", disp_nc, "Customer_Complaints", "Customer_Complaint_Details", "dl_qo_nc_xlsx")
             st.dataframe(style_erp_dataframe(disp_nc), use_container_width=True, hide_index=True, height=300)
-
-elif "break down" in t_key or "breakdown" in t_key:
+    elif "break down" in t_key or "breakdown" in t_key:
         st.markdown('<div class="screen-heading">Breakdown Register Details</div>', unsafe_allow_html=True)
         df_bd = load_local_df("Breakdown Register", auto_pull_if_missing=True)
         if df_bd.empty:
@@ -1561,8 +1557,7 @@ elif "break down" in t_key or "breakdown" in t_key:
             if has_action("export"):
                 _download_table_button("Export Breakdown Register", disp_bd, "Breakdown_Register", "Breakdown_Details", "dl_qo_bd_xlsx")
             st.dataframe(style_erp_dataframe(disp_bd), use_container_width=True, hide_index=True, height=280)
-
- elif "manpower" in t_key or "leave" in t_key or "headcount" in t_key:
+    elif "manpower" in t_key or "leave" in t_key or "headcount" in t_key:
         st.markdown('<div class="screen-heading">Manpower Shortage — Requirements &amp; Leave Details</div>', unsafe_allow_html=True)
         df_mp = load_local_df("Manpower Requirments", auto_pull_if_missing=True)
         if df_mp.empty:
@@ -1574,7 +1569,6 @@ elif "break down" in t_key or "breakdown" in t_key:
             st.dataframe(style_erp_dataframe(disp_mp), use_container_width=True, hide_index=True, height=240)
         else:
             st.info("No Manpower Requirements records found.")
-
         df_lv = load_local_df("Leave_Requests", auto_pull_if_missing=True)
         if not df_lv.empty:
             st.markdown('<div class="screen-heading">Leave Requests</div>', unsafe_allow_html=True)
@@ -1582,14 +1576,12 @@ elif "break down" in t_key or "breakdown" in t_key:
             if has_action("export"):
                 _download_table_button("Export Leave Requests", disp_lv, "Leave_Requests", "Leave_Requests_Details", "dl_qo_lv_xlsx")
             st.dataframe(style_erp_dataframe(disp_lv), use_container_width=True, hide_index=True, height=220)
-
         df_emp = load_local_df("Employee_Master", auto_pull_if_missing=True)
         if not df_emp.empty:
             st.markdown('<div class="screen-heading">Employee Master Roster</div>', unsafe_allow_html=True)
             disp_emp = prepare_display_dataframe(df_emp, lookups, "Employee_Master")
             st.dataframe(style_erp_dataframe(disp_emp), use_container_width=True, hide_index=True, height=200)
-
-elif "shortage" in t_key:
+    elif "shortage" in t_key:
         st.markdown('<div class="screen-heading">Material Shortage Details</div>', unsafe_allow_html=True)
         df_sh = load_local_df("Shortage_Master", auto_pull_if_missing=True)
         if df_sh.empty:
@@ -1601,9 +1593,7 @@ elif "shortage" in t_key:
             if has_action("export"):
                 _download_table_button("Export Shortage Details", disp_sh, "Shortage_Details", "Material_Shortage_Details", "dl_qo_sh_xlsx")
             st.dataframe(style_erp_dataframe(disp_sh), use_container_width=True, hide_index=True, height=280)
-
-
-elif "kaizen" in t_key:
+    elif "kaizen" in t_key:
         st.markdown('<div class="screen-heading">Kaizen Master Details</div>', unsafe_allow_html=True)
         df_kz = load_local_df("Kaizen_Master", auto_pull_if_missing=True)
         if df_kz.empty:
@@ -1613,8 +1603,7 @@ elif "kaizen" in t_key:
             if has_action("export"):
                 _download_table_button("Export Kaizen Details", disp_kz, "Kaizen_Details", "Kaizen_Master_Details", "dl_qo_kz_xlsx")
             st.dataframe(style_erp_dataframe(disp_kz), use_container_width=True, hide_index=True, height=280)
-
-else:
+    else:
         st.markdown('<div class="screen-heading">Objective History Rows</div>', unsafe_allow_html=True)
         df_qh = load_local_df(qo_source_name, auto_pull_if_missing=False)
         if not df_qh.empty:
@@ -1736,7 +1725,6 @@ def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: st
     tbl.append("</tbody></table></div>")
     st.markdown("".join(tbl), unsafe_allow_html=True)
 
-    # Interactive click/select bar for opening objective drilldown drawer (works with Close button)
     if flat_rows:
         st.session_state.setdefault("ov_qo_selected_key", None)
         sel_reset = int(st.session_state.get("ov_qo_table_sel_reset", 0))
@@ -1755,8 +1743,7 @@ def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: st
             chosen = flat_rows[int(sel_rows[0])]
             st.session_state["ov_qo_selected_key"] = f"{chosen['Department']}|{chosen['Task_Name']}|{chosen['Year']}|{chosen['Record_ID']}"
 
-        # Quick buttons for On Time Delivery & Customer Complaint + selector
-        q_cols = st.columns([2.2, 2.2, 3.6, 1.4])
+        q_cols = st.columns([2.0, 2.0, 2.0, 2.6, 1.4])
         if q_cols[0].button("On Time Delivery Details", key="btn_qo_otd", use_container_width=True):
             match = next((r for r in flat_rows if "on time delivery" in normalize_text_key(r["Task_Name"])), flat_rows[0])
             st.session_state["ov_qo_selected_key"] = f"{match['Department']}|{match['Task_Name']}|{match['Year']}|{match['Record_ID']}"
@@ -1765,12 +1752,16 @@ def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: st
             match = next((r for r in flat_rows if "customer complaint" in normalize_text_key(r["Task_Name"])), flat_rows[0])
             st.session_state["ov_qo_selected_key"] = f"{match['Department']}|{match['Task_Name']}|{match['Year']}|{match['Record_ID']}"
             st.rerun()
+        if q_cols[2].button("Manpower Shortage Details", key="btn_qo_mp", use_container_width=True):
+            match = next((r for r in flat_rows if "manpower" in normalize_text_key(r["Task_Name"])), flat_rows[0])
+            st.session_state["ov_qo_selected_key"] = f"{match['Department']}|{match['Task_Name']}|{match['Year']}|{match['Record_ID']}"
+            st.rerun()
         labels = [f"{r['Task_Name']} ({r['Department']} - {r['Year']})" for r in flat_rows]
         keys = [f"{r['Department']}|{r['Task_Name']}|{r['Year']}|{r['Record_ID']}" for r in flat_rows]
         cur_k = st.session_state.get("ov_qo_selected_key")
         def_idx = keys.index(cur_k) if cur_k in keys else 0
-        picked_lbl = q_cols[2].selectbox("Inspect Objective", labels, index=def_idx, label_visibility="collapsed", key="ov_qo_inspect_sel")
-        if q_cols[3].button("Open", key="btn_qo_open", type="primary", use_container_width=True):
+        picked_lbl = q_cols[3].selectbox("Inspect Objective", labels, index=def_idx, label_visibility="collapsed", key="ov_qo_inspect_sel")
+        if q_cols[4].button("Open", key="btn_qo_open", type="primary", use_container_width=True):
             st.session_state["ov_qo_selected_key"] = keys[labels.index(picked_lbl)]
             st.rerun()
 
