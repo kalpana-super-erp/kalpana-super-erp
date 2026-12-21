@@ -1276,7 +1276,26 @@ def render_sale_order_detail_drawer(df_records: pd.DataFrame, lookups: dict, sta
         st.session_state[state_key] = None
         st.rerun()
     cells_html = [f'<div class="detail-cell"><div class="detail-cell-lbl">{escape(str(col_lbl))}</div><div class="detail-cell-val">{escape(normalize_text_display(val) or "-")}</div></div>' for col_lbl, val in disp_row.items() if not str(col_lbl).startswith("_") and "shortage items" not in str(col_lbl).lower()]
-    st.markdown(f'<div class="detail-grid">{"".join(cells_html)}</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="detail-grid">{"".join(cells_html)}</div>', unsafe_allow_html=True)
+
+    # Item-wise shortage breakdown for this selected Sale Order
+    sh_col = next((c for c in df_records.columns if "shortage" in c and "item" in c), None)
+    if sh_col:
+        entries = split_shortage_entries(row.get(sh_col, ""))
+        if entries:
+            st.markdown('<div class="screen-heading">Shortage Material Breakdown for this Sale Order</div>', unsafe_allow_html=True)
+            df_so_sh = pd.DataFrame([
+                {
+                    "Sl.No": i,
+                    "Item Code": ent["item_code"],
+                    "Shortage Material": ent["item_desc"],
+                    "Shortage Qty (Nos)": int(round(ent["qty_nos"])) if ent["qty_nos"] > 0 else "",
+                }
+                for i, ent in enumerate(entries, 1)
+            ])
+            st.dataframe(style_erp_dataframe(df_so_sh), use_container_width=True, hide_index=True, height=min(240, 42 + 35 * len(df_so_sh)))
+
+    st.markdown("</div>", unsafe_allow_html=True)
 
 
 def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: dict):
@@ -2142,6 +2161,23 @@ elif selected_page == "__DASHBOARD__":
     selected_rows = (event.selection.rows if event and getattr(event, "selection", None) else [])
     if selected_rows:
         st.session_state["so_detail_idx"] = int(selected_rows[0])
+
+    # Quick selector so users can also open full order details directly without clicking the tiny checkbox
+    if not df_view.empty:
+        so_c_pick = next((c for c in df_view.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
+        cust_c_pick = next((c for c in df_view.columns if "customer" in c and "name" in c), None)
+        so_labels = [
+            f"{i + 1}. {normalize_text_display(r.get(so_c_pick, '-')) if so_c_pick else f'Order {i + 1}'} — {normalize_text_display(r.get(cust_c_pick, '-')) if cust_c_pick else ''}"
+            for i, (_, r) in enumerate(df_view.iterrows())
+        ]
+        cur_idx = st.session_state.get("so_detail_idx")
+        safe_idx = int(cur_idx) if (cur_idx is not None and 0 <= int(cur_idx) < len(df_view)) else 0
+        pq1, pq2 = st.columns([5.6, 1.8])
+        picked_so = pq1.selectbox("Select Sale Order to view Full Details (or click row checkbox above)", so_labels, index=safe_idx, key="live_so_pick_sel")
+        if pq2.button("Open Full Details", key="btn_live_so_open", type="primary", use_container_width=True):
+            st.session_state["so_detail_idx"] = so_labels.index(picked_so)
+            st.rerun()
+
     render_sale_order_detail_drawer(df_view, lookups, state_key="so_detail_idx")
     st.markdown('<div class="screen-heading">Pending / Open / Partial SO — Shortage Material Requirement</div>', unsafe_allow_html=True)
     df_short_mat = _build_pending_so_shortage_materials_df(df_view, lookups)
