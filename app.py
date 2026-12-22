@@ -141,9 +141,13 @@ DEPARTMENTS = {
     ],
     "Design": [
         "BOM_Header",
+        "BOM_Items",
         "ENGINEERING CHANGE REQUEST",
         "ECR_Affected_Items",
         "ECR_Sub_Items",
+    ],
+    "Master Planning": [
+        "Work_Order_Master",
     ],
     "Sales & Dispatch": [
         "SO_Master",
@@ -151,6 +155,7 @@ DEPARTMENTS = {
         "History",
     ],
     "Store": [
+        "WO_Material_Issue",
         "GRN_Master",
         "Shortage_Master",
         "Inward_Master",
@@ -163,8 +168,6 @@ DEPARTMENTS = {
         "Purchase_Master",
     ],
     "Production": [
-        "Work_Order_Master",
-        "WO_Material_Issue",
         "Job_Order_Master",
         "Job_Work_DC",
         "Production_Plan",
@@ -216,11 +219,12 @@ ROLE_PRESETS = {
         "actions": ["view", "add", "edit", "delete", "approve", "export", "bulk_import", "view_costs", "auto_sync"],
     },
     "Operator": {
-        "departments": ["Live Center", "Sales & Dispatch", "Store", "Purchase", "Production", "Quality", "Maintenance"],
+        "departments": ["Live Center", "Master Planning", "Sales & Dispatch", "Store", "Purchase", "Production", "Quality", "Maintenance"],
         "pages": [
             "__DASHBOARD__", "__SO_360__", "SO_Master", "GRN_Master", "Shortage_Master",
-            "Inward_Master", "PO_Master", "Work_Order_Master", "Job_Work_DC",
-            "Production_Actual", "Customer NC Register", "CAPA_Log", "Breakdown Register",
+            "Inward_Master", "PO_Master", "Work_Order_Master", "WO_Material_Issue",
+            "Production_Plan", "Job_Work_DC", "Production_Actual", "Customer NC Register",
+            "CAPA_Log", "Breakdown Register",
         ],
         "actions": ["view", "add", "edit", "auto_sync"],
     },
@@ -239,6 +243,8 @@ PAGE_LABELS = {
     "__MANAGE_APP__": "Manage App Console",
     "__COMPANY_DETAILS__": "Company Details",
     "__EMPLOYEE_PERMISSIONS__": "Employee Permissions",
+    "Work_Order_Master": "Work Order Master",
+    "WO_Material_Issue": "WO Material Issue",
     "SO_Master": "Sale Order",
     "Invoice_Master": "Invoice",
     "GRN_Master": "GRN",
@@ -270,57 +276,18 @@ PROFESSIONAL_COLUMN_MAP = {
     "so_status": "Sale Order Status",
     "overall_status": "Overall Status",
     "status": "Status",
-    "order_recived_by": "Order Received By",
-    "order_received_by": "Order Received By",
-    "mail_ref": "Mail Reference",
-    "so_items_count": "Total Items",
-    "combined_items_count": "Total Items",
-    "combined_item_code": "Item Code",
-    "combined_item_name": "Part Name",
-    "combined_item_details": "Item Code - Part Name & Qty",
-    "combined_qty": "Shortage Qty",
-    "combined_rate": "Unit Rate",
-    "combined_amount": "Total Amount",
-    "combined_delivery_date": "Delivery Date",
-    "combined_motor_part_number": "Motor Part Number",
-    "combined_motor_name": "Motor Name",
-    "combined_order_qty": "Order Qty",
-    "combined_cust_delivery_date": "Customer Delivery Date",
-    "combined_total_amount": "Total Amount",
-    "combined_rev_no": "Revision No",
+    "wo_id": "WO ID",
+    "wo_date": "WO Date",
+    "wo_type": "WO Type",
     "motor_part_number": "Motor Part Number",
-    "part_number": "Part Number",
-    "part_no": "Part Number",
-    "motor_name": "Motor Name",
-    "order_qty": "Order Qty",
-    "qty": "Shortage Qty",
-    "req_qty": "Required Qty",
-    "po_qty": "PO Qty",
-    "received_qty": "Received Qty",
-    "balance_qty": "Balance Qty",
-    "pending_qty": "Pending Qty",
-    "cust_delivery_date": "Customer Delivery Date",
-    "delivery_date": "Delivery Date",
-    "delivery_bucket": "Delivery Category",
-    "rate": "Unit Rate",
-    "unit_price": "Unit Price",
-    "total_amount": "Total Amount",
-    "line_total": "Line Total",
-    "rev_no": "Revision No",
-    "shortage_master_id": "Shortage Master ID",
-    "shortage_items": "Shortage Items",
-    "shortage_item": "Part Name",
-    "shortage_qty_nos": "Shortage Qty",
-    "shortage_updated_by": "Shortage Updated By",
-    "total_orders": "Total Sale Orders",
-    "total_lines": "Total Line Items",
-    "open_lines": "Open Line Items",
-    "po_id": "PO Number",
-    "po_number": "PO Number",
-    "po_date": "PO Date",
-    "grn_id": "GRN Number",
-    "grn_date": "GRN Date",
-    "wo_id": "Work Order Number",
+    "target_qty": "Target Qty",
+    "due_date": "Due Date",
+    "issue_id": "Issue ID",
+    "item_code": "Item Code",
+    "issued_qty": "Issued Qty",
+    "issued_date": "Issued Date",
+    "store_keeper_name": "Store Keeper Name",
+    "reciver_name": "Receiver Name",
     "bom_id": "BOM ID",
     "ecr_id": "ECR Number",
     "capa_id": "CAPA Number",
@@ -332,7 +299,6 @@ PROFESSIONAL_COLUMN_MAP = {
     "invoice_date": "Invoice Date",
     "supplier_name": "Supplier Name",
     "vendor_name": "Vendor Name",
-    "item_code": "Item Code",
     "item_name": "Part Name",
     "date_time": "Date Time",
     "uom": "UOM",
@@ -450,7 +416,6 @@ st.markdown(
     .fishbone-wrap { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; overflow-x: auto; margin-top: 8px; }
     .qc-result-box { background: #eff6ff; border: 1px solid #93c5fd; border-left: 5px solid #0f766e; border-radius: 8px; padding: 10px 14px; margin-top: 8px; font-size: 0.78rem; font-weight: 700; color: #0f172a; }
 
-    /* Login UI */
     .login-top-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: linear-gradient(90deg, #fff7ed 0%, #eff6ff 55%, #fef3c7 100%); border: 1px solid #cbd5e1; border-bottom: 3px solid #d97706; border-radius: 12px; padding: 10px 16px; margin-bottom: 10px; }
     .login-brand-row { display: flex; align-items: center; gap: 12px; }
     .login-logo-box { width: 58px; height: 66px; object-fit: contain; border-radius: 6px; border: 1px solid #94a3b8; background: #ffffff; padding: 2px; }
@@ -461,7 +426,6 @@ st.markdown(
     .login-side-card { background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border: 1px solid #cbd5e1; border-left: 4px solid #0284c7; border-radius: 10px; padding: 12px 14px; color: #0f172a; font-size: 0.78rem; line-height: 1.55; }
     .login-form-card { background: #ffffff; border: 1px solid #94a3b8; border-top: 4px solid #1d4ed8; border-radius: 12px; padding: 14px 18px 6px 18px; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10); }
 
-    /* Clean Motor Gallery — Original photos only, no overlays, no animation */
     .motor-gallery-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
     .motor-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10); display: flex; flex-direction: column; }
     .motor-img-wrap { width: 100%; height: 190px; background: #ffffff; display: flex; align-items: center; justify-content: center; padding: 8px; overflow: hidden; }
@@ -753,38 +717,13 @@ def _load_logo_data_uri() -> str:
 
 def _get_clean_motor_cards() -> list:
     specs = [
-        (
-            "Standard Motors (0.25 HP - 20 HP)",
-            "IE2 / IE3 Foot & Flange Induction",
-            ["std_motor.jpg", "std_motor.jpeg", "std_motor.png", "std_motor.webp", "white_motor.jpg", "white_motor.jpeg"],
-        ),
-        (
-            "Vibrator Motors (Special)",
-            "Double Side Shaft Screening & Compaction Drive",
-            ["vibrator.jpg", "vibrator.jpeg", "vibrator.png", "vibrator.webp", "double_shaft.jpg", "double_shaft.jpeg"],
-        ),
-        (
-            "Long Shaft Motors",
-            "Extended Shaft Blower & Mixer Builds",
-            ["long_shaft.jpg", "long_shaft.jpeg", "long_shaft.png", "long_shaft.webp"],
-        ),
-        (
-            "OEM & Custom Assemblies",
-            "Brake Motor & Special Voltage Builds",
-            ["oem_motor.jpg", "oem_motor.jpeg", "oem_motor.png", "oem_motor.webp", "brake_motor.jpg", "brake_motor.jpeg"],
-        ),
+        ("Standard Motors (0.25 HP - 20 HP)", "IE2 / IE3 Foot & Flange Induction", ["std_motor.jpg", "std_motor.jpeg", "std_motor.png", "std_motor.webp", "white_motor.jpg", "white_motor.jpeg"]),
+        ("Vibrator Motors (Special)", "Double Side Shaft Screening & Compaction Drive", ["vibrator.jpg", "vibrator.jpeg", "vibrator.png", "vibrator.webp", "double_shaft.jpg", "double_shaft.jpeg"]),
+        ("Long Shaft Motors", "Extended Shaft Blower & Mixer Builds", ["long_shaft.jpg", "long_shaft.jpeg", "long_shaft.png", "long_shaft.webp"]),
+        ("OEM & Custom Assemblies", "Brake Motor & Special Voltage Builds", ["oem_motor.jpg", "oem_motor.jpeg", "oem_motor.png", "oem_motor.webp", "brake_motor.jpg", "brake_motor.jpeg"]),
     ]
-
     base_dir = Path(__file__).resolve().parent
-    search_roots = [
-        base_dir / "assets" / "motors",
-        base_dir / "assets",
-        base_dir,
-        Path("assets/motors"),
-        Path("assets"),
-        Path("."),
-    ]
-
+    search_roots = [base_dir / "assets" / "motors", base_dir / "assets", base_dir, Path("assets/motors"), Path("assets"), Path(".")]
     out = []
     for title, sub, filenames in specs:
         img_src = ""
@@ -858,7 +797,7 @@ def render_login_gate():
             '<div class="login-side-card">'
             '<div style="font-weight:900;color:#091e3a;margin-bottom:4px;">ERP Advantages</div>'
             '&bull; Live Sale Order &amp; Shortage Tracking<br/>'
-            '&bull; Department-Wise Quality Objectives<br/>'
+            '&bull; WO-Driven Planning, Issue &amp; Actuals<br/>'
             '&bull; Role-Based Access &amp; Audit Trail<br/>'
             '&bull; Instant Excel Export &amp; Sheet Sync'
             '</div>',
@@ -919,6 +858,14 @@ def normalize_text_key(val: str) -> str:
 
 def normalize_text_display(val: str) -> str:
     return " ".join(str(val or "").split()).strip()
+
+
+def _safe_float(val, default: float = 0.0) -> float:
+    try:
+        s = re.sub(r"[^0-9.\-]", "", str(val or "").strip())
+        return float(s) if s not in ("", ".", "-") else default
+    except Exception:
+        return default
 
 
 def format_professional_header(col_name: str, tab_name: str = "") -> str:
@@ -1009,18 +956,10 @@ def _clean_indic_month_date(val: str) -> str:
     if not s or s == "-":
         return s
     replacements = [
-        (r"जन[^\s/-]*", "01"),
-        (r"फर[^\s/-]*|फ़र[^\s/-]*", "02"),
-        (r"मार[^\s/-]*", "03"),
-        (r"अप्र[^\s/-]*", "04"),
-        (r"मई[^\s/-]*", "05"),
-        (r"जून[^\s/-]*", "06"),
-        (r"जुला[^\s/-]*", "07"),
-        (r"अग[^\s/-]*", "08"),
-        (r"सित[^\s/-]*", "09"),
-        (r"अक्त[^\s/-]*|अक्टूबर|अक्टू[^\s/-]*", "10"),
-        (r"नव[^\s/-]*", "11"),
-        (r"दिस[^\s/-]*", "12"),
+        (r"जन[^\s/-]*", "01"), (r"फर[^\s/-]*|फ़र[^\s/-]*", "02"), (r"मार[^\s/-]*", "03"),
+        (r"अप्र[^\s/-]*", "04"), (r"मई[^\s/-]*", "05"), (r"जून[^\s/-]*", "06"),
+        (r"जुला[^\s/-]*", "07"), (r"अग[^\s/-]*", "08"), (r"सित[^\s/-]*", "09"),
+        (r"अक्त[^\s/-]*|अक्टूबर|अक्टू[^\s/-]*", "10"), (r"नव[^\s/-]*", "11"), (r"दिस[^\s/-]*", "12"),
     ]
     out = s
     for pat, m_num in replacements:
@@ -1086,18 +1025,6 @@ def classify_delivery_3_categories(raw_date_val, today_dt: date = None):
     return ("UPCOMING", f"Upcoming (In {diff}d)", diff)
 
 
-def attach_delivery_category_column(df: pd.DataFrame, del_col: str, today_dt: date = None) -> pd.DataFrame:
-    if df.empty:
-        return df
-    out = df.copy()
-    ref_today = today_dt or date.today()
-    series_vals = out[del_col].tolist() if (del_col and del_col in out.columns) else [""] * len(out)
-    classified = [classify_delivery_3_categories(v, ref_today) for v in series_vals]
-    out["_del_cat_code"] = [c[0] for c in classified]
-    out["delivery_bucket"] = [c[1] for c in classified]
-    return out
-
-
 def style_erp_dataframe(df: pd.DataFrame):
     if df.empty or len(df) > 250:
         return df
@@ -1128,16 +1055,16 @@ def style_erp_dataframe(df: pd.DataFrame):
                 )
             elif i == 0 or cl in ("id", "sl.no", "record id"):
                 styles[i] = f"background-color: #e0f2fe; color: #0369a1; font-weight: 800; text-align: center; {wrap}"
-            elif "sale order number" in cl or "code" in cl:
+            elif "wo id" in cl or "sale order number" in cl or "code" in cl:
                 styles[i] = f"background-color: #ecfdf5; color: #047857; font-weight: 700; {wrap}"
             elif "shortage" in cl and is_meaningful_shortage(val):
                 styles[i] = f"background-color: #fee2e2; color: #b91c1c; font-weight: 800; {wrap}"
             elif has_shortage:
                 styles[i] = f"background-color: #fff1f2; color: #0f172a; {wrap}"
             elif "status" in cl:
-                if any(k in sv for k in ("NOT ACHIEVED", "NOT MET", "OPEN", "PENDING", "OVERDUE", "REJECTED", "PARTIAL")):
+                if any(k in sv for k in ("NOT ACHIEVED", "NOT MET", "OPEN", "PENDING", "OVERDUE", "REJECTED", "PARTIAL", "MISSING")):
                     styles[i] = f"background-color: #fee2e2; color: #991b1b; font-weight: 800; text-align: center; {wrap}"
-                elif any(k in sv for k in ("ACHIEVED", "MET", "CLOSE", "CLOSED", "COMPLETED", "APPROVED", "GOOD")):
+                elif any(k in sv for k in ("ACHIEVED", "MET", "CLOSE", "CLOSED", "COMPLETED", "APPROVED", "GOOD", "READY")):
                     styles[i] = f"background-color: #dcfce7; color: #166534; font-weight: 800; text-align: center; {wrap}"
                 else:
                     styles[i] = wrap
@@ -1224,6 +1151,244 @@ def load_local_df(tab_name: str, auto_pull_if_missing: bool = True) -> pd.DataFr
         except Exception:
             return pd.DataFrame()
     return st.session_state.get(k, pd.DataFrame())
+
+
+def _find_col(df: pd.DataFrame, candidates: list):
+    if df is None or df.empty:
+        return None
+    cols = [str(c) for c in df.columns]
+    for cand in candidates:
+        c_low = cand.lower()
+        if c_low in cols:
+            return c_low
+    for cand in candidates:
+        c_low = cand.lower()
+        for c in cols:
+            if c_low in c:
+                return c
+    return None
+
+
+def _get_fy_suffix(ref_date: date = None) -> str:
+    d = ref_date or date.today()
+    start_y = d.year if d.month >= 4 else d.year - 1
+    end_y = start_y + 1
+    return f"{start_y % 100:02d}-{end_y % 100:02d}"
+
+
+def generate_next_wo_id(ref_date: date = None) -> str:
+    fy = _get_fy_suffix(ref_date)
+    df_wo = load_local_df("Work_Order_Master", auto_pull_if_missing=False)
+    max_seq = 0
+    if not df_wo.empty:
+        wo_col = _find_col(df_wo, ["wo_id", "work_order_no", "wo_no"])
+        if wo_col:
+            for val in df_wo[wo_col].tolist():
+                m = re.search(r"WO/(\d+)-(\d{2}-\d{2})", str(val or "").strip(), flags=re.IGNORECASE)
+                if m and m.group(2) == fy:
+                    max_seq = max(max_seq, int(m.group(1)))
+    return f"WO/{max_seq + 1:03d}-{fy}"
+
+
+def _get_motor_options() -> list:
+    df_m = load_local_df("Motor_Master", auto_pull_if_missing=True)
+    opts = []
+    if not df_m.empty:
+        pn_col = _find_col(df_m, ["part_number", "motor_part_number", "part_no", "item_code"])
+        nm_col = _find_col(df_m, ["part_name", "motor_name", "description", "item_name"])
+        for _, r in df_m.iterrows():
+            pn = normalize_text_display(r.get(pn_col, "")) if pn_col else ""
+            nm = normalize_text_display(r.get(nm_col, "")) if nm_col else ""
+            if pn:
+                lbl = f"{pn} - {nm}" if nm else pn
+                if lbl not in opts:
+                    opts.append(lbl)
+    if not opts:
+        df_p = load_local_df("Process_Master", auto_pull_if_missing=False)
+        if not df_p.empty:
+            pn_col = _find_col(df_p, ["part_number", "part_no"])
+            nm_col = _find_col(df_p, ["part_name", "description"])
+            for _, r in df_p.iterrows():
+                pn = normalize_text_display(r.get(pn_col, "")) if pn_col else ""
+                nm = normalize_text_display(r.get(nm_col, "")) if nm_col else ""
+                if pn:
+                    lbl = f"{pn} - {nm}" if nm else pn
+                    if lbl not in opts:
+                        opts.append(lbl)
+    return opts
+
+
+def _extract_part_number(motor_selection: str) -> str:
+    s = normalize_text_display(motor_selection)
+    return s.split(" - ", 1)[0].strip() if " - " in s else s
+
+
+def get_bom_items_for_part(part_number: str) -> list:
+    """Returns list of dicts: {item_code, item_name, bom_qty, uom} from BOM sheets if available."""
+    pn_key = normalize_text_key(_extract_part_number(part_number))
+    if not pn_key:
+        return []
+    items = []
+    for tab in ("BOM_Items", "BOM_Details", "BOM_Header"):
+        df_b = load_local_df(tab, auto_pull_if_missing=False)
+        if df_b.empty:
+            continue
+        p_col = _find_col(df_b, ["parent_item_code", "motor_part_number", "part_number", "bom_id"])
+        ic_col = _find_col(df_b, ["item_code", "child_item_code", "component_code", "material_code"])
+        in_col = _find_col(df_b, ["item_name", "component_name", "material_name", "description"])
+        q_col = _find_col(df_b, ["bom_qty", "qty_per_unit", "req_qty", "qty", "quantity"])
+        u_col = _find_col(df_b, ["uom", "unit"])
+        if p_col and ic_col:
+            for _, r in df_b.iterrows():
+                if normalize_text_key(r.get(p_col, "")) == pn_key:
+                    ic = normalize_text_display(r.get(ic_col, ""))
+                    if ic:
+                        items.append({
+                            "item_code": ic,
+                            "item_name": normalize_text_display(r.get(in_col, ic)) if in_col else ic,
+                            "bom_qty": max(0.0, _safe_float(r.get(q_col, 1.0), 1.0)) if q_col else 1.0,
+                            "uom": normalize_text_display(r.get(u_col, "NOS")) if u_col else "NOS",
+                        })
+        if items:
+            break
+    return items
+
+
+def get_store_stock_map() -> dict:
+    stock = {}
+    for tab in ("Items_Master", "Store_Stock", "Stock_Adjustment_Master"):
+        df_s = load_local_df(tab, auto_pull_if_missing=False)
+        if df_s.empty:
+            continue
+        ic_col = _find_col(df_s, ["item_code", "part_number", "code"])
+        q_col = _find_col(df_s, ["closing_stock", "current_stock", "stock_qty", "balance_qty", "qty"])
+        if ic_col and q_col:
+            for _, r in df_s.iterrows():
+                k = normalize_text_key(r.get(ic_col, ""))
+                if k:
+                    stock[k] = _safe_float(r.get(q_col, 0.0), 0.0)
+    return stock
+
+
+def deduct_store_stock_local(item_code: str, qty: float):
+    k = normalize_text_key(item_code)
+    rem = float(qty)
+    for tab in ("Items_Master", "Store_Stock"):
+        df_s = load_local_df(tab, auto_pull_if_missing=False)
+        if df_s.empty:
+            continue
+        ic_col = _find_col(df_s, ["item_code", "part_number", "code"])
+        q_col = _find_col(df_s, ["closing_stock", "current_stock", "stock_qty", "balance_qty", "qty"])
+        if ic_col and q_col:
+            out = df_s.copy()
+            for idx, r in out.iterrows():
+                if normalize_text_key(r.get(ic_col, "")) == k:
+                    cur = _safe_float(r.get(q_col, 0.0), 0.0)
+                    out.at[idx, q_col] = str(max(0.0, cur - rem))
+            st.session_state[f"mem_df_{tab}"] = out
+
+
+def get_wo_issued_totals(wo_id: str) -> dict:
+    """Returns dict of {item_code_key: total_issued_qty}."""
+    df_iss = load_local_df("WO_Material_Issue", auto_pull_if_missing=False)
+    totals = {}
+    if df_iss.empty:
+        return totals
+    wo_col = _find_col(df_iss, ["wo_id", "work_order_no"])
+    ic_col = _find_col(df_iss, ["item_code", "part_number"])
+    q_col = _find_col(df_iss, ["issued_qty", "qty"])
+    if not (wo_col and ic_col and q_col):
+        return totals
+    w_key = normalize_text_key(wo_id)
+    for _, r in df_iss.iterrows():
+        if normalize_text_key(r.get(wo_col, "")) == w_key:
+            ik = normalize_text_key(r.get(ic_col, ""))
+            totals[ik] = totals.get(ik, 0.0) + _safe_float(r.get(q_col, 0.0), 0.0)
+    return totals
+
+
+def get_wo_actual_produced_qty(wo_id: str) -> float:
+    df_act = load_local_df("Production_Actual", auto_pull_if_missing=False)
+    df_plan = load_local_df("Production_Plan", auto_pull_if_missing=False)
+    if df_act.empty:
+        return 0.0
+    plan_to_wo = {}
+    if not df_plan.empty:
+        pid_col = _find_col(df_plan, ["plan_id"])
+        wo_col = _find_col(df_plan, ["work_order_no", "wo_id"])
+        if pid_col and wo_col:
+            for _, r in df_plan.iterrows():
+                plan_to_wo[normalize_text_key(r.get(pid_col, ""))] = normalize_text_key(r.get(wo_col, ""))
+
+    act_wo_col = _find_col(df_act, ["work_order_no", "wo_id"])
+    act_pid_col = _find_col(df_act, ["plan_id"])
+    act_q_col = _find_col(df_act, ["actual_qty", "qty"])
+    if not act_q_col:
+        return 0.0
+    w_key = normalize_text_key(wo_id)
+    total = 0.0
+    for _, r in df_act.iterrows():
+        row_wo = normalize_text_key(r.get(act_wo_col, "")) if act_wo_col else ""
+        if not row_wo and act_pid_col:
+            row_wo = plan_to_wo.get(normalize_text_key(r.get(act_pid_col, "")), "")
+        if row_wo == w_key:
+            total += _safe_float(r.get(act_q_col, 0.0), 0.0)
+    return total
+
+
+def check_wo_material_issue_complete(wo_id: str, motor_part_number: str, target_qty: float) -> tuple:
+    """Returns (is_complete: bool, missing_items: list[str])."""
+    bom = get_bom_items_for_part(motor_part_number)
+    if not bom:
+        # If no BOM items are defined in sheet, allow only if at least one issue exists for WO
+        issued_map = get_wo_issued_totals(wo_id)
+        if sum(issued_map.values()) <= 0:
+            return False, [f"No material issued yet for {wo_id} (BOM not found for {motor_part_number})"]
+        return True, []
+    issued_map = get_wo_issued_totals(wo_id)
+    missing = []
+    for b in bom:
+        req = b["bom_qty"] * max(0.0, float(target_qty))
+        iss = issued_map.get(normalize_text_key(b["item_code"]), 0.0)
+        if iss + 1e-6 < req:
+            missing.append(f"{b['item_code']} (Req: {req:g}, Issued: {iss:g})")
+    return (len(missing) == 0), missing
+
+
+def compute_wo_status(wo_id: str, target_qty: float) -> str:
+    actual_qty = get_wo_actual_produced_qty(wo_id)
+    tgt = max(0.0, float(target_qty))
+    if tgt > 0 and actual_qty + 1e-6 >= tgt:
+        return "Completed"
+    if actual_qty > 0:
+        return "Partial"
+    return "Pending"
+
+
+def sync_wo_status_to_sheet_and_mem(wo_id: str):
+    df_wo = load_local_df("Work_Order_Master", auto_pull_if_missing=False)
+    if df_wo.empty:
+        return
+    wo_col = _find_col(df_wo, ["wo_id", "work_order_no"])
+    qty_col = _find_col(df_wo, ["target_qty", "qty"])
+    st_col = _find_col(df_wo, ["status"])
+    if not (wo_col and st_col):
+        return
+    w_key = normalize_text_key(wo_id)
+    headers = st.session_state.get("headers_Work_Order_Master") or list(df_wo.columns)
+    out = df_wo.copy()
+    for idx, r in out.iterrows():
+        if normalize_text_key(r.get(wo_col, "")) == w_key:
+            tgt = _safe_float(r.get(qty_col, 0.0), 0.0) if qty_col else 0.0
+            new_st = compute_wo_status(wo_id, tgt)
+            out.at[idx, st_col] = new_st
+            row_data = {h: str(out.at[idx, to_col_name(h, i)] if to_col_name(h, i) in out.columns else "") for i, h in enumerate(headers) if str(h).strip()}
+            row_data["Status"] = new_st
+            try:
+                push_row_to_google("Work_Order_Master", "update", row_data, row_number=int(idx) + 2)
+            except Exception:
+                pass
+    st.session_state["mem_df_Work_Order_Master"] = out
 
 
 def build_reference_lookups():
@@ -1318,6 +1483,442 @@ def render_color_legend():
     )
 
 
+def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: dict):
+    display_key = PAGE_LABELS.get(page_key, page_key.replace("_", " "))
+    total_rows = len(df)
+    open_cnt = closed_cnt = date_cross_cnt = 0
+    today_dt = date.today()
+    if not df.empty:
+        status_col = "overall_status" if "overall_status" in df.columns else next((c for c in df.columns if "status" in c), None)
+        if status_col:
+            st_up = df[status_col].astype(str).str.strip().str.upper()
+            open_cnt = int(st_up.isin(["OPEN", "PARTIAL", "PENDING", "NOT ACHIEVED", "NOT MET"]).sum())
+            closed_cnt = int(st_up.isin(["CLOSE", "CLOSED", "COMPLETED", "APPROVED", "ACHIEVED", "MET", "GOOD"]).sum())
+        date_cols = [c for c in df.columns if "date" in c and "updated" not in c and "synced" not in c]
+        target_d_col = next((c for c in date_cols if any(k in c for k in ("delivery", "due", "target", "plan"))), None) or (date_cols[0] if date_cols else None)
+        if target_d_col:
+            date_cross_cnt = sum(1 for v in df[target_d_col].tolist() if classify_delivery_3_categories(v, today_dt)[0] == "CROSSED")
+    open_pct = round((open_cnt / total_rows) * 100, 1) if total_rows else 0.0
+    closed_pct = round((closed_cnt / total_rows) * 100, 1) if total_rows else 0.0
+    cross_pct = round((date_cross_cnt / total_rows) * 100, 1) if total_rows else 0.0
+    st.markdown(
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total ({escape(display_key)})</div><div class="kpi-val">{total_rows:,}</div><div class="kpi-detail">Live Sheet</div></div>'
+        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Open / Active</div><div class="kpi-val">{open_cnt:,} ({open_pct}%)</div><div class="kpi-detail">{time.strftime("%I:%M:%S %p")}</div></div>'
+        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Date Crossed</div><div class="kpi-val">{date_cross_cnt:,} ({cross_pct}%)</div><div class="kpi-detail">Overdue Records</div></div>'
+        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Closed / Achieved</div><div class="kpi-val">{closed_cnt:,} ({closed_pct}%)</div><div class="kpi-detail">Completed</div></div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+
+# ================= WORK ORDER / MATERIAL ISSUE / PLAN / ACTUAL WORKFLOWS =================
+def _get_wo_records_map() -> dict:
+    df_wo = load_local_df("Work_Order_Master", auto_pull_if_missing=True)
+    res = {}
+    if df_wo.empty:
+        return res
+    wo_c = _find_col(df_wo, ["wo_id", "work_order_no"])
+    dt_c = _find_col(df_wo, ["wo_date"])
+    tp_c = _find_col(df_wo, ["wo_type"])
+    mp_c = _find_col(df_wo, ["motor_part_number", "part_number"])
+    tq_c = _find_col(df_wo, ["target_qty"])
+    dd_c = _find_col(df_wo, ["due_date"])
+    st_c = _find_col(df_wo, ["status"])
+    for idx, r in df_wo.iterrows():
+        wo_id = normalize_text_display(r.get(wo_c, "")) if wo_c else ""
+        if not wo_id:
+            continue
+        mp_raw = normalize_text_display(r.get(mp_c, "")) if mp_c else ""
+        pn = _extract_part_number(mp_raw)
+        pname = mp_raw.split(" - ", 1)[1].strip() if " - " in mp_raw else pn
+        res[wo_id] = {
+            "row_number": int(idx) + 2,
+            "wo_id": wo_id,
+            "wo_date": normalize_text_display(r.get(dt_c, "")) if dt_c else "",
+            "wo_type": normalize_text_display(r.get(tp_c, "")) if tp_c else "",
+            "motor_part_number_raw": mp_raw,
+            "part_number": pn,
+            "part_name": pname,
+            "target_qty": _safe_float(r.get(tq_c, 0.0), 0.0) if tq_c else 0.0,
+            "due_date": normalize_text_display(r.get(dd_c, "")) if dd_c else "",
+            "status": normalize_text_display(r.get(st_c, "Pending")) or "Pending",
+        }
+    return res
+
+
+def render_work_order_master_page(lookups: dict):
+    tab_name = "Work_Order_Master"
+    df_wo = load_local_df(tab_name, auto_pull_if_missing=True)
+    render_colorful_screen_dashboard(df_wo, tab_name, lookups)
+    render_color_legend()
+
+    wo_map = _get_wo_records_map()
+    tabs = ["List / View", "Status Tracker"]
+    if has_action("add"):
+        tabs.append("Add Record")
+    if has_action("edit") and not df_wo.empty:
+        tabs.append("Edit Record")
+    t_objs = st.tabs(tabs)
+
+    with t_objs[0]:
+        disp = prepare_display_dataframe(df_wo, lookups, tab_name)
+        if not disp.empty and has_action("export"):
+            _download_table_button("Export Work Orders", disp, "Work_Order_Master", "Work_Order_Master", "dl_wo_xlsx")
+        st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=400)
+
+    with t_objs[1]:
+        if not wo_map:
+            st.info("No Work Orders created yet.")
+        else:
+            tracker_rows = []
+            for i, (wo_id, info) in enumerate(wo_map.items(), 1):
+                actual_q = get_wo_actual_produced_qty(wo_id)
+                issued_total = sum(get_wo_issued_totals(wo_id).values())
+                bom_ok, missing = check_wo_material_issue_complete(wo_id, info["part_number"], info["target_qty"])
+                live_status = compute_wo_status(wo_id, info["target_qty"])
+                stage = "Completed & Locked" if live_status == "Completed" else ("Production Actual" if actual_q > 0 else ("Material Issued" if issued_total > 0 else "Master Planning"))
+                tracker_rows.append({
+                    "Sl.No": i,
+                    "WO ID": wo_id,
+                    "WO Type": info["wo_type"],
+                    "Motor Part Number": info["motor_part_number_raw"],
+                    "Target Qty": info["target_qty"],
+                    "Issued Qty Sum": issued_total,
+                    "Actual Qty": actual_q,
+                    "Balance Qty": max(0.0, info["target_qty"] - actual_q),
+                    "BOM Issue Ready": "READY" if bom_ok else f"PENDING ({len(missing)})",
+                    "Status": live_status,
+                    "Current Location": stage,
+                    "Due Date": info["due_date"],
+                })
+            st.dataframe(style_erp_dataframe(pd.DataFrame(tracker_rows)), use_container_width=True, hide_index=True, height=380)
+
+    t_idx = 2
+    if has_action("add"):
+        with t_objs[t_idx]:
+            auto_wo_id = generate_next_wo_id()
+            motor_opts = _get_motor_options()
+            with st.form("wo_master_add_form"):
+                c1, c2 = st.columns(2)
+                wo_id_val = c1.text_input("WO_ID (Auto)", value=auto_wo_id, disabled=True)
+                wo_date_val = c2.date_input("WO_Date", value=date.today())
+                c3, c4 = st.columns(2)
+                wo_type_val = c3.selectbox("WO_Type", ["Inventory WO Order", "SO WO Order", "Labour Work Order"])
+                motor_val = c4.selectbox("Motor_Part_Number", motor_opts if motor_opts else ["No Motor_Master items found"])
+                c5, c6 = st.columns(2)
+                target_qty_val = c5.number_input("Target_Qty", min_value=1.0, step=1.0, value=10.0)
+                due_date_val = c6.date_input("Due_Date", value=date.today())
+                status_val = st.text_input("Status (Auto - Locked)", value="Pending", disabled=True)
+                submitted = st.form_submit_button("Save Entry", type="primary")
+            if submitted:
+                final_wo_id = generate_next_wo_id(wo_date_val)
+                row_data = {
+                    "WO_ID": final_wo_id,
+                    "WO_Date": wo_date_val.strftime("%d/%m/%Y"),
+                    "WO_Type": wo_type_val,
+                    "Motor_Part_Number": motor_val,
+                    "Target_Qty": str(target_qty_val),
+                    "Due_Date": due_date_val.strftime("%d/%m/%Y"),
+                    "Status": "Pending",
+                }
+                res = push_row_to_google(tab_name, "add", row_data)
+                if res.get("ok"):
+                    pull_sheet_to_store(tab_name, force_refresh=True)
+                    st.success(f"Work Order {final_wo_id} saved with Status = Pending.")
+                    st.rerun()
+        t_idx += 1
+
+    if has_action("edit") and not df_wo.empty:
+        with t_objs[t_idx]:
+            wo_ids = list(wo_map.keys())
+            sel_wo = st.selectbox("Select WO_ID to Edit", wo_ids, key="wo_edit_sel")
+            info = wo_map[sel_wo]
+            if info["status"].strip().lower() == "completed":
+                st.error(f"Work Order {sel_wo} is COMPLETED. Status is locked and cannot be edited.")
+            else:
+                motor_opts = _get_motor_options()
+                def_m_idx = motor_opts.index(info["motor_part_number_raw"]) if info["motor_part_number_raw"] in motor_opts else 0
+                with st.form("wo_master_edit_form"):
+                    c1, c2 = st.columns(2)
+                    st.text_input("WO_ID", value=sel_wo, disabled=True)
+                    ed_date = c2.date_input("WO_Date", value=try_parse_date(info["wo_date"]) or date.today())
+                    c3, c4 = st.columns(2)
+                    types = ["Inventory WO Order", "SO WO Order", "Labour Work Order"]
+                    ed_type = c3.selectbox("WO_Type", types, index=types.index(info["wo_type"]) if info["wo_type"] in types else 0)
+                    ed_motor = c4.selectbox("Motor_Part_Number", motor_opts if motor_opts else [info["motor_part_number_raw"]], index=def_m_idx if motor_opts else 0)
+                    c5, c6 = st.columns(2)
+                    ed_qty = c5.number_input("Target_Qty", min_value=1.0, step=1.0, value=max(1.0, info["target_qty"]))
+                    ed_due = c6.date_input("Due_Date", value=try_parse_date(info["due_date"]) or date.today())
+                    st.text_input("Status (Auto - Locked)", value=info["status"], disabled=True)
+                    upd_ok = st.form_submit_button("Update Entry", type="primary")
+                if upd_ok:
+                    auto_st = compute_wo_status(sel_wo, ed_qty)
+                    row_data = {
+                        "WO_ID": sel_wo,
+                        "WO_Date": ed_date.strftime("%d/%m/%Y"),
+                        "WO_Type": ed_type,
+                        "Motor_Part_Number": ed_motor,
+                        "Target_Qty": str(ed_qty),
+                        "Due_Date": ed_due.strftime("%d/%m/%Y"),
+                        "Status": auto_st,
+                    }
+                    res = push_row_to_google(tab_name, "update", row_data, row_number=info["row_number"])
+                    if res.get("ok"):
+                        pull_sheet_to_store(tab_name, force_refresh=True)
+                        st.rerun()
+
+
+def render_wo_material_issue_page(lookups: dict):
+    tab_name = "WO_Material_Issue"
+    df_iss = load_local_df(tab_name, auto_pull_if_missing=True)
+    render_colorful_screen_dashboard(df_iss, tab_name, lookups)
+    render_color_legend()
+
+    wo_map = _get_wo_records_map()
+    tabs = ["List / View"] + (["Add Record"] if has_action("add") else [])
+    t_objs = st.tabs(tabs)
+
+    with t_objs[0]:
+        disp = prepare_display_dataframe(df_iss, lookups, tab_name)
+        if not disp.empty and has_action("export"):
+            _download_table_button("Export WO Material Issues", disp, "WO_Material_Issue", "WO_Material_Issue", "dl_wo_iss_xlsx")
+        st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=400)
+
+    if has_action("add"):
+        with t_objs[1]:
+            if not wo_map:
+                st.warning("Create a Work Order in Master Planning → Work Order Master first.")
+                return
+            sel_wo = st.selectbox("Select WO_ID", list(wo_map.keys()), key="wo_iss_wo_sel")
+            wo_info = wo_map[sel_wo]
+            st.info(f"Motor: **{wo_info['motor_part_number_raw']}** | Target Qty: **{wo_info['target_qty']:g}** | Status: **{wo_info['status']}**")
+
+            bom_items = get_bom_items_for_part(wo_info["part_number"])
+            issued_totals = get_wo_issued_totals(sel_wo)
+            stock_map = get_store_stock_map()
+
+            if bom_items:
+                bom_rows = []
+                for b in bom_items:
+                    req_qty = b["bom_qty"] * wo_info["target_qty"]
+                    prev_iss = issued_totals.get(normalize_text_key(b["item_code"]), 0.0)
+                    rem_allow = max(0.0, req_qty - prev_iss)
+                    avail_stock = stock_map.get(normalize_text_key(b["item_code"]), 0.0)
+                    bom_rows.append({
+                        "Item Code": b["item_code"],
+                        "Item Name": b["item_name"],
+                        "BOM Qty / Unit": b["bom_qty"],
+                        "Required Qty": req_qty,
+                        "Already Issued": prev_iss,
+                        "Max Allowed Now": rem_allow,
+                        "Store Stock": avail_stock,
+                    })
+                st.dataframe(style_erp_dataframe(pd.DataFrame(bom_rows)), use_container_width=True, hide_index=True, height=230)
+                item_choices = [f"{b['item_code']} - {b['item_name']}" for b in bom_items]
+                picked_item = st.selectbox("Select BOM Item_Code", item_choices, key="wo_iss_bom_item")
+                picked_bom = bom_items[item_choices.index(picked_item)]
+                item_code_val = picked_bom["item_code"]
+                max_allowed = max(0.0, picked_bom["bom_qty"] * wo_info["target_qty"] - issued_totals.get(normalize_text_key(item_code_val), 0.0))
+            else:
+                st.warning("No BOM items found for this Motor Part Number in BOM sheets. Enter Item_Code manually.")
+                item_code_val = st.text_input("Item_Code", key="wo_iss_manual_item").strip()
+                max_allowed = max(0.0, wo_info["target_qty"])
+
+            with st.form("wo_material_issue_form"):
+                c1, c2 = st.columns(2)
+                issue_id = c1.text_input("Issue_ID", value=f"ISS-{int(time.time()) % 100000:05d}")
+                issued_qty = c2.number_input("Issued_Qty", min_value=0.0, step=1.0, value=min(1.0, max_allowed))
+                c3, c4 = st.columns(2)
+                issued_date = c3.date_input("Issued_Date", value=date.today())
+                store_keeper = c4.text_input("Store_Keeper_Name", value=st.session_state["auth_user"]["name"])
+                receiver_name = st.text_input("Reciver Name", value="")
+                save_iss = st.form_submit_button("Save Entry", type="primary")
+
+            if save_iss:
+                if not item_code_val:
+                    st.error("Item_Code is required.")
+                elif issued_qty <= 0:
+                    st.error("Issued_Qty must be greater than 0.")
+                elif bom_items and issued_qty > max_allowed + 1e-6:
+                    st.error(f"Cannot issue {issued_qty:g}. Max allowed (BOM Qty × WO Qty minus already issued) is {max_allowed:g}.")
+                else:
+                    row_data = {
+                        "Issue_ID": issue_id.strip(),
+                        "WO_ID": sel_wo,
+                        "Item_Code": item_code_val,
+                        "Issued_Qty": str(issued_qty),
+                        "Issued_Date": issued_date.strftime("%d/%m/%Y"),
+                        "Store_Keeper_Name": store_keeper.strip(),
+                        "Reciver Name": receiver_name.strip(),
+                    }
+                    res = push_row_to_google(tab_name, "add", row_data)
+                    if res.get("ok"):
+                        deduct_store_stock_local(item_code_val, issued_qty)
+                        pull_sheet_to_store(tab_name, force_refresh=True)
+                        st.success(f"Issued {issued_qty:g} of {item_code_val} against {sel_wo} and deducted from Store stock.")
+                        st.rerun()
+
+
+def render_production_plan_page(lookups: dict):
+    tab_name = "Production_Plan"
+    df_p = load_local_df(tab_name, auto_pull_if_missing=True)
+    render_colorful_screen_dashboard(df_p, tab_name, lookups)
+    render_color_legend()
+
+    wo_map = _get_wo_records_map()
+    tabs = ["List / View"] + (["Add Record"] if has_action("add") else [])
+    t_objs = st.tabs(tabs)
+
+    with t_objs[0]:
+        disp = prepare_display_dataframe(df_p, lookups, tab_name)
+        if not disp.empty and has_action("export"):
+            _download_table_button("Export Production Plan", disp, "Production_Plan", "Production_Plan", "dl_pp_xlsx")
+        st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=400)
+
+    if has_action("add"):
+        with t_objs[1]:
+            if not wo_map:
+                st.warning("No Work Orders found. Create one in Master Planning → Work Order Master.")
+                return
+            sel_wo = st.selectbox("Work_Order_No", list(wo_map.keys()), key="pp_wo_sel")
+            wo_info = wo_map[sel_wo]
+            bom_items = get_bom_items_for_part(wo_info["part_number"])
+            stock_map = get_store_stock_map()
+            missing_bom_items = []
+            for b in bom_items:
+                req = b["bom_qty"] * wo_info["target_qty"]
+                avail = stock_map.get(normalize_text_key(b["item_code"]), 0.0)
+                if avail + 1e-6 < req:
+                    missing_bom_items.append(f"{b['item_code']} ({b['item_name']}) — Req: {req:g}, Stock: {avail:g}")
+
+            accept_missing = False
+            if missing_bom_items:
+                st.error("BOM Item Shortage / Missing Detected: " + "; ".join(missing_bom_items))
+                accept_missing = st.checkbox("OK / Accept missing BOM items and proceed with Production Plan", key="pp_accept_missing")
+
+            with st.form("pp_add_form"):
+                c1, c2 = st.columns(2)
+                plan_id = c1.text_input("Plan_ID", value=f"PP-{int(time.time()) % 1000:03d}/{_get_fy_suffix()}")
+                plan_date = c2.date_input("Date", value=date.today())
+                c3, c4 = st.columns(2)
+                part_no = c3.text_input("Part_Number", value=wo_info["part_number"], disabled=True)
+                part_name = c4.text_input("Part_Name", value=wo_info["part_name"], disabled=True)
+                c5, c6 = st.columns(2)
+                proc_from = c5.text_input("Process_Name_From", value="Cutting")
+                proc_to = c6.text_input("Process_Name_To", value="Store Inward")
+                c7, c8 = st.columns(2)
+                machine = c7.text_input("Machine_Name", value="KMTC-01")
+                plan_qty = c8.number_input("Plan_Qty", min_value=1.0, max_value=max(1.0, wo_info["target_qty"]), value=min(10.0, max(1.0, wo_info["target_qty"])))
+                emp = st.text_input("Planned_Employee", value="EMP-0001")
+                save_pp = st.form_submit_button("Save Entry", type="primary")
+
+            if save_pp:
+                if missing_bom_items and not accept_missing:
+                    st.error("Blocked: Cannot save Production Plan because BOM items are missing/short. Accept override above to proceed.")
+                else:
+                    row_data = {
+                        "Plan_ID": plan_id.strip(),
+                        "Date": plan_date.strftime("%d/%m/%Y"),
+                        "Work_Order_No": sel_wo,
+                        "Part_Number": part_no,
+                        "Part_Name": part_name,
+                        "Process_Name_From": proc_from.strip(),
+                        "Process_Name_To": proc_to.strip(),
+                        "Machine_Name": machine.strip(),
+                        "Planned_Employee": emp.strip(),
+                        "Plan_Qty": str(plan_qty),
+                        "Plan_Status (Normal/Contingency)": "Contingency" if missing_bom_items else "Normal",
+                        "Contingency_Reason": "; ".join(missing_bom_items) if missing_bom_items else "",
+                    }
+                    res = push_row_to_google(tab_name, "add", row_data)
+                    if res.get("ok"):
+                        pull_sheet_to_store(tab_name, force_refresh=True)
+                        st.success(f"Production Plan {plan_id} saved for {sel_wo}.")
+                        st.rerun()
+
+
+def render_production_actual_page(lookups: dict):
+    tab_name = "Production_Actual"
+    df_a = load_local_df(tab_name, auto_pull_if_missing=True)
+    render_colorful_screen_dashboard(df_a, tab_name, lookups)
+    render_color_legend()
+
+    wo_map = _get_wo_records_map()
+    df_p = load_local_df("Production_Plan", auto_pull_if_missing=True)
+    tabs = ["List / View"] + (["Add Record"] if has_action("add") else [])
+    t_objs = st.tabs(tabs)
+
+    with t_objs[0]:
+        disp = prepare_display_dataframe(df_a, lookups, tab_name)
+        if not disp.empty and has_action("export"):
+            _download_table_button("Export Production Actual", disp, "Production_Actual", "Production_Actual", "dl_pa_xlsx")
+        st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=400)
+
+    if has_action("add"):
+        with t_objs[1]:
+            if not wo_map:
+                st.warning("No Work Orders available.")
+                return
+            sel_wo = st.selectbox("Select Work Order", list(wo_map.keys()), key="pa_wo_sel")
+            wo_info = wo_map[sel_wo]
+            issue_ok, missing_issues = check_wo_material_issue_complete(sel_wo, wo_info["part_number"], wo_info["target_qty"])
+
+            plan_ids = []
+            if not df_p.empty:
+                pid_c = _find_col(df_p, ["plan_id"])
+                wo_c = _find_col(df_p, ["work_order_no", "wo_id"])
+                if pid_c:
+                    for _, r in df_p.iterrows():
+                        if not wo_c or normalize_text_key(r.get(wo_c, "")) == normalize_text_key(sel_wo):
+                            pv = normalize_text_display(r.get(pid_c, ""))
+                            if pv:
+                                plan_ids.append(pv)
+            if not plan_ids:
+                plan_ids = ["NO-PLAN"]
+
+            if not issue_ok:
+                st.error("Production Entry Blocked: All BOM items must be issued in Store → WO Material Issue first. Pending: " + "; ".join(missing_issues))
+                return
+
+            with st.form("pa_add_form"):
+                c1, c2 = st.columns(2)
+                act_id = c1.text_input("Actual_ID", value=f"ACT-{int(time.time()) % 100000:05d}")
+                act_date = c2.date_input("Date", value=date.today())
+                c3, c4 = st.columns(2)
+                plan_id_sel = c3.selectbox("Plan_ID", plan_ids)
+                part_no = c4.text_input("Part_Number", value=wo_info["part_number"], disabled=True)
+                c5, c6 = st.columns(2)
+                part_name = c5.text_input("Part_Name", value=wo_info["part_name"], disabled=True)
+                plan_qty = c6.number_input("Plan_Qty", min_value=0.0, value=wo_info["target_qty"], disabled=True)
+                c7, c8 = st.columns(2)
+                actual_qty = c7.number_input("Actual_Qty", min_value=0.0, step=1.0, value=1.0)
+                rej_qty = c8.number_input("Rejection_Qty", min_value=0.0, step=1.0, value=0.0)
+                logged_by = st.text_input("Logged_By", value=st.session_state["auth_user"]["name"])
+                save_pa = st.form_submit_button("Save Entry", type="primary")
+
+            if save_pa:
+                row_data = {
+                    "Actual_ID": act_id.strip(),
+                    "Date": act_date.strftime("%d/%m/%Y"),
+                    "Plan_ID": plan_id_sel,
+                    "Work_Order_No": sel_wo,
+                    "Part_Number": part_no,
+                    "Part_Name": part_name,
+                    "Plan_Qty": str(plan_qty),
+                    "Actual_Qty": str(actual_qty),
+                    "Rejection_Qty": str(rej_qty),
+                    "Logged_By": logged_by.strip(),
+                }
+                res = push_row_to_google(tab_name, "add", row_data)
+                if res.get("ok"):
+                    pull_sheet_to_store(tab_name, force_refresh=True)
+                    sync_wo_status_to_sheet_and_mem(sel_wo)
+                    st.success(f"Production Actual {act_id} saved and {sel_wo} status updated.")
+                    st.rerun()
+
+
+# ================= EXISTING DASHBOARD / QC / ADMIN HELPERS =================
 def _filter_live_sale_orders_open_partial_pending(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return df
@@ -1390,53 +1991,7 @@ def render_sale_order_detail_drawer(df_records: pd.DataFrame, lookups: dict, sta
         st.rerun()
     cells_html = [f'<div class="detail-cell"><div class="detail-cell-lbl">{escape(str(col_lbl))}</div><div class="detail-cell-val">{escape(normalize_text_display(val) or "-")}</div></div>' for col_lbl, val in disp_row.items() if not str(col_lbl).startswith("_") and "shortage items" not in str(col_lbl).lower()]
     st.markdown(f'<div class="detail-grid">{"".join(cells_html)}</div>', unsafe_allow_html=True)
-
-    sh_col = next((c for c in df_records.columns if "shortage" in c and "item" in c), None)
-    if sh_col:
-        entries = split_shortage_entries(row.get(sh_col, ""))
-        if entries:
-            st.markdown('<div class="screen-heading">Shortage Material Breakdown for this Sale Order</div>', unsafe_allow_html=True)
-            df_so_sh = pd.DataFrame([
-                {
-                    "Sl.No": i,
-                    "Item Code": ent["item_code"],
-                    "Shortage Material": ent["item_desc"],
-                    "Shortage Qty (Nos)": int(round(ent["qty_nos"])) if ent["qty_nos"] > 0 else "",
-                }
-                for i, ent in enumerate(entries, 1)
-            ])
-            st.dataframe(style_erp_dataframe(df_so_sh), use_container_width=True, hide_index=True, height=min(240, 42 + 35 * len(df_so_sh)))
-
     st.markdown("</div>", unsafe_allow_html=True)
-
-
-def render_colorful_screen_dashboard(df: pd.DataFrame, page_key: str, lookups: dict):
-    display_key = PAGE_LABELS.get(page_key, page_key.replace("_", " "))
-    total_rows = len(df)
-    open_cnt = closed_cnt = date_cross_cnt = 0
-    today_dt = date.today()
-    if not df.empty:
-        status_col = "overall_status" if "overall_status" in df.columns else next((c for c in df.columns if "status" in c), None)
-        if status_col:
-            st_up = df[status_col].astype(str).str.strip().str.upper()
-            open_cnt = int(st_up.isin(["OPEN", "PARTIAL", "PENDING", "NOT ACHIEVED", "NOT MET"]).sum())
-            closed_cnt = int(st_up.isin(["CLOSE", "CLOSED", "COMPLETED", "APPROVED", "ACHIEVED", "MET", "GOOD"]).sum())
-        date_cols = [c for c in df.columns if "date" in c and "updated" not in c and "synced" not in c]
-        target_d_col = next((c for c in date_cols if any(k in c for k in ("delivery", "due", "target", "plan"))), None) or (date_cols[0] if date_cols else None)
-        if target_d_col:
-            date_cross_cnt = sum(1 for v in df[target_d_col].tolist() if classify_delivery_3_categories(v, today_dt)[0] == "CROSSED")
-    open_pct = round((open_cnt / total_rows) * 100, 1) if total_rows else 0.0
-    closed_pct = round((closed_cnt / total_rows) * 100, 1) if total_rows else 0.0
-    cross_pct = round((date_cross_cnt / total_rows) * 100, 1) if total_rows else 0.0
-    st.markdown(
-        f'<div class="kpi-grid">'
-        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total ({escape(display_key)})</div><div class="kpi-val">{total_rows:,}</div><div class="kpi-detail">Live Sheet</div></div>'
-        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Open / Active</div><div class="kpi-val">{open_cnt:,} ({open_pct}%)</div><div class="kpi-detail">{time.strftime("%I:%M:%S %p")}</div></div>'
-        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Date Crossed</div><div class="kpi-val">{date_cross_cnt:,} ({cross_pct}%)</div><div class="kpi-detail">Overdue Records</div></div>'
-        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Closed / Achieved</div><div class="kpi-val">{closed_cnt:,} ({closed_pct}%)</div><div class="kpi-detail">Completed</div></div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
 
 
 def _find_month_column(df: pd.DataFrame, month_num: int):
@@ -1449,458 +2004,6 @@ def _classify_delivery_state(del_dt: date, status_str: str, today_dt: date) -> s
     if any(k in up for k in ("CLOSE", "CLOSED", "COMPLETED", "DISPATCHED", "DELIVERED")):
         return "completed"
     return "crossed" if (del_dt and del_dt < today_dt) else "upcoming"
-
-
-def _sync_customer_complaint_counts_from_nc(df_qo: pd.DataFrame) -> pd.DataFrame:
-    df_nc = load_local_df("Customer NC Register", auto_pull_if_missing=True)
-    if df_nc.empty or df_qo.empty:
-        return df_qo
-    date_cols = [c for c in df_nc.columns if "date" in str(c).lower()]
-    pref_cols = [c for c in date_cols if "complaint" in str(c).lower()] + [c for c in date_cols if "complaint" not in str(c).lower()]
-    counts = {}
-    for _, r in df_nc.iterrows():
-        parsed_dt = next((try_parse_date(str(r.get(dc, ""))) for dc in pref_cols if try_parse_date(str(r.get(dc, "")))), None)
-        if parsed_dt:
-            key = (str(parsed_dt.year), parsed_dt.month)
-            counts[key] = counts.get(key, 0) + 1
-    if not counts:
-        return df_qo
-    tsk_c = next((c for c in df_qo.columns if "task_name" in c or "objective" in c), None)
-    yr_c = next((c for c in df_qo.columns if c == "year" or c.endswith("_year")), None)
-    ytd_c = next((c for c in df_qo.columns if "ytd" in c), None)
-    st_c = next((c for c in df_qo.columns if "status" in c), None)
-    if not tsk_c:
-        return df_qo
-    out = df_qo.copy()
-    m_cols = {m: _find_month_column(out, m) for m in range(1, 13)}
-    for idx, row in out.iterrows():
-        if normalize_text_key(row.get(tsk_c, "")) != "customer complaint":
-            continue
-        yr_val = normalize_text_display(row.get(yr_c, "")) if yr_c else str(date.today().year)
-        month_vals, total_yr_complaints = [], 0
-        for m in range(1, 13):
-            mc = m_cols.get(m)
-            if not mc:
-                continue
-            cnt = counts.get((yr_val, m))
-            if cnt is not None:
-                out.at[idx, mc] = str(cnt)
-                month_vals.append(float(cnt))
-                total_yr_complaints += cnt
-            else:
-                existing = normalize_text_display(row.get(mc, ""))
-                if existing not in ("", "-"):
-                    try:
-                        fv = float(existing)
-                        month_vals.append(fv)
-                        total_yr_complaints += int(fv)
-                    except ValueError:
-                        pass
-        if ytd_c and month_vals:
-            out.at[idx, ytd_c] = f"{sum(month_vals) / len(month_vals):.1f}"
-        if st_c and month_vals:
-            out.at[idx, st_c] = "Not Achieved" if total_yr_complaints > 0 else "Achieved"
-    return out
-
-
-def _ensure_customer_complaint_objective(df_qo_src: pd.DataFrame) -> pd.DataFrame:
-    cur_year = str(date.today().year)
-    defaults = [
-        {"year": "2025", "record_id": "QOH-2025-CC", "objective_key": "CC-2025", "task_name": "Customer Complaint", "department": "Quality Assurance", "target_plan": "0 Number per Month", "responsible_person": "SATHIS KUMAR .M", "status": "-"},
-        {"year": "2026", "record_id": "QOH-2026-CC", "objective_key": "CC-2026", "task_name": "Customer Complaint", "department": "Quality Assurance", "target_plan": "0 Number per Month", "responsible_person": "SATHIS KUMAR .M", "status": "Achieved"},
-        {"year": "2027", "record_id": "QOH-2027-CC", "objective_key": "CC-2027", "task_name": "Customer Complaint", "department": "Quality Assurance", "target_plan": "0 Number per Month", "responsible_person": "SATHIS KUMAR .M", "status": "-"},
-    ]
-    if df_qo_src.empty:
-        base_cols = ["id", "year", "record_id", "objective_key", "task_name", "department", "target_plan", "responsible_person", "status"] + [py_cal.month_abbr[m].lower() for m in range(1, 13)] + ["ytd_avg"]
-        rows = [{"id": str(i), **d, **{py_cal.month_abbr[m].lower(): "-" for m in range(1, 13)}, "ytd_avg": "-"} for i, d in enumerate(defaults, 1)]
-        return _sync_customer_complaint_counts_from_nc(pd.DataFrame(rows, columns=base_cols))
-    tsk_c = next((c for c in df_qo_src.columns if "task_name" in c or "objective" in c), None)
-    yr_c = next((c for c in df_qo_src.columns if c == "year" or c.endswith("_year")), None)
-    out = df_qo_src.copy()
-    existing_pairs = {(normalize_text_key(r.get(tsk_c, "")), normalize_text_display(r.get(yr_c, "")) if yr_c else cur_year) for _, r in out.iterrows()} if tsk_c else set()
-    added = []
-    for d in defaults:
-        if ("customer complaint", d["year"]) not in existing_pairs:
-            new_r = {c: "" for c in out.columns}
-            new_r["id"] = str(len(out) + len(added) + 1)
-            for k, v in d.items():
-                match_col = next((c for c in out.columns if c == k or c.endswith("_" + k)), None)
-                if match_col:
-                    new_r[match_col] = v
-            added.append(new_r)
-    if added:
-        out = pd.concat([out, pd.DataFrame(added)], ignore_index=True)
-    return _sync_customer_complaint_counts_from_nc(out)
-
-
-def _build_ontime_delivery_customer_summary(lookups: dict) -> tuple:
-    today_dt = date.today()
-    sources = []
-    for tab in ("Live_Tracking", "SO_Master", "Invoice_Master"):
-        df_t = load_local_df(tab, auto_pull_if_missing=False)
-        if not df_t.empty:
-            sources.append((tab, apply_customer_name_mapping(df_t, lookups)))
-
-    if not sources:
-        return pd.DataFrame(), pd.DataFrame()
-
-    rows = []
-    for tab, df_t in sources:
-        cust_c = next((c for c in df_t.columns if "customer" in c and "name" in c), None) or next((c for c in df_t.columns if "customer" in c), None)
-        so_c = next((c for c in df_t.columns if "so_number" in c or "so_no" in c or "sale_order" in c or "invoice_no" in c), None)
-        del_c = next((c for c in df_t.columns if "delivery" in c and "date" in c), None) or next((c for c in df_t.columns if "due" in c and "date" in c), None)
-        st_c = "overall_status" if "overall_status" in df_t.columns else next((c for c in df_t.columns if "status" in c), None)
-        if not cust_c and not del_c:
-            continue
-        for _, r in df_t.iterrows():
-            cust = normalize_text_display(r.get(cust_c, "")) if cust_c else "Unknown Customer"
-            if not cust:
-                cust = "Unknown Customer"
-            so_no = normalize_text_display(r.get(so_c, "-")) if so_c else "-"
-            del_raw = normalize_text_display(r.get(del_c, "")) if del_c else ""
-            st_val = normalize_text_display(r.get(st_c, "-")) if st_c else "-"
-            st_up = st_val.upper()
-            is_closed = any(k in st_up for k in ("CLOSE", "CLOSED", "COMPLETED", "DISPATCHED", "DELIVERED"))
-            cat_code, _, _ = classify_delivery_3_categories(del_raw, today_dt)
-            if is_closed:
-                bucket = "Closed / Dispatched"
-            elif cat_code == "CROSSED":
-                bucket = "Date Crossed (Overdue)"
-            elif cat_code == "WITHIN_7_DAYS":
-                bucket = "Within 7 Days (Urgent)"
-            elif cat_code == "UPCOMING":
-                bucket = "Upcoming (On-Track)"
-            else:
-                bucket = "No Date"
-            rows.append({
-                "Source": tab,
-                "Customer Name": cust,
-                "Order / Doc No": so_no,
-                "Delivery Date": del_raw or "-",
-                "Status": st_val,
-                "Delivery Bucket": bucket,
-                "_is_closed": is_closed,
-                "_is_crossed": (not is_closed and cat_code == "CROSSED"),
-                "_is_ontime": (is_closed or cat_code in ("WITHIN_7_DAYS", "UPCOMING")),
-            })
-
-    if not rows:
-        return pd.DataFrame(), pd.DataFrame()
-
-    df_detail = pd.DataFrame(rows)
-    prio = {"Live_Tracking": 0, "SO_Master": 1, "Invoice_Master": 2}
-    df_detail["_p"] = df_detail["Source"].map(lambda s: prio.get(s, 9))
-    df_detail = df_detail.sort_values(["_p", "Customer Name"]).drop(columns=["_p"])
-    if "Order / Doc No" in df_detail.columns:
-        non_dash = df_detail[df_detail["Order / Doc No"] != "-"].drop_duplicates(subset=["Customer Name", "Order / Doc No"], keep="first")
-        dash_rows = df_detail[df_detail["Order / Doc No"] == "-"]
-        df_detail = pd.concat([non_dash, dash_rows], ignore_index=True)
-
-    summary_rows = []
-    for cust, grp in df_detail.groupby("Customer Name", sort=True):
-        tot = len(grp)
-        closed_n = int(grp["_is_closed"].sum())
-        crossed_n = int(grp["_is_crossed"].sum())
-        ontime_n = int(grp["_is_ontime"].sum())
-        pct = round((ontime_n / tot) * 100, 1) if tot else 0.0
-        summary_rows.append({
-            "Customer Name": cust,
-            "Total Orders": tot,
-            "On-Time / Tracked": ontime_n,
-            "Closed / Dispatched": closed_n,
-            "Date Crossed (Overdue)": crossed_n,
-            "On-Time %": f"{pct}%",
-        })
-
-    df_summary = pd.DataFrame(summary_rows)
-    if not df_summary.empty:
-        df_summary = df_summary.sort_values(["Date Crossed (Overdue)", "Total Orders"], ascending=[False, False]).reset_index(drop=True)
-        df_summary.insert(0, "Sl.No", range(1, len(df_summary) + 1))
-
-    disp_detail = df_detail.drop(columns=["_is_closed", "_is_crossed", "_is_ontime"]).reset_index(drop=True)
-    disp_detail.insert(0, "Sl.No", range(1, len(disp_detail) + 1))
-    return df_summary, disp_detail
-
-
-def _render_qo_drilldown_drawer(qo_row: dict, lookups: dict, qo_source_name: str):
-    task_name = normalize_text_display(qo_row.get("task_name", "Quality Objective"))
-    dept_name = normalize_text_display(qo_row.get("department", "-"))
-    year_val = normalize_text_display(qo_row.get("year", "-"))
-    target_val = normalize_text_display(qo_row.get("target_plan", "-"))
-    owner_val = normalize_text_display(qo_row.get("responsible_person", "-"))
-    status_val = normalize_text_display(qo_row.get("status", "-"))
-    ytd_val = normalize_text_display(qo_row.get("ytd_avg", "-"))
-    t_key = normalize_text_key(task_name)
-
-    st.markdown('<div class="qo-drill-drawer">', unsafe_allow_html=True)
-    h1, h2 = st.columns([6.8, 1.4])
-    h1.markdown(
-        f'<div style="font-size:0.98rem;font-weight:900;color:#0f172a;">'
-        f'Objective Details: {escape(task_name)} <span class="badge-blue">{escape(dept_name)}</span></div>'
-        f'<div class="qo-drill-sub">Year: {escape(year_val)} &bull; Target: {escape(target_val)} &bull; Owner: {escape(owner_val)} &bull; Status: {escape(status_val)} &bull; YTD Avg: {escape(ytd_val)}</div>',
-        unsafe_allow_html=True,
-    )
-    h2.markdown("<div style='padding-top:4px;'></div>", unsafe_allow_html=True)
-    if h2.button("Close", key="qo_drill_close_btn", type="primary", use_container_width=True):
-        st.session_state["ov_qo_selected_key"] = None
-        st.session_state["ov_qo_table_sel_reset"] = int(st.session_state.get("ov_qo_table_sel_reset", 0)) + 1
-        st.rerun()
-
-    month_pairs = [(py_cal.month_abbr[m], normalize_text_display(qo_row.get(py_cal.month_abbr[m].lower(), "-")) or "-") for m in range(1, 13)]
-    st.markdown(
-        '<div class="detail-grid" style="margin-top:8px;">'
-        + "".join(f'<div class="detail-cell"><div class="detail-cell-lbl">{lbl}</div><div class="detail-cell-val">{escape(val)}</div></div>' for lbl, val in month_pairs)
-        + "</div>",
-        unsafe_allow_html=True,
-    )
-
-    if "on time delivery" in t_key or "otd" in t_key:
-        st.markdown('<div class="screen-heading">Customer-Wise On-Time Delivery Breakdown</div>', unsafe_allow_html=True)
-        df_sum, df_det = _build_ontime_delivery_customer_summary(lookups)
-        if df_sum.empty:
-            st.info("No order / delivery records found in Live_Tracking, SO_Master, or Invoice_Master.")
-        else:
-            cust_opts = ["ALL CUSTOMERS"] + df_sum["Customer Name"].tolist()
-            sel_c = st.selectbox("Filter Customer", cust_opts, key="otd_cust_filter")
-            if has_action("export"):
-                _download_table_button("Export Customer-Wise OTD", df_sum, "OTD_Customer_Wise", "On_Time_Delivery_Customer_Wise", "dl_otd_cust_xlsx")
-            st.dataframe(df_sum, use_container_width=True, hide_index=True, height=260)
-            det_view = df_det if sel_c == "ALL CUSTOMERS" else df_det[df_det["Customer Name"] == sel_c].reset_index(drop=True)
-            st.markdown(f'<div class="screen-heading">Order-Level Delivery Records ({escape(sel_c)})</div>', unsafe_allow_html=True)
-            st.dataframe(style_erp_dataframe(det_view), use_container_width=True, hide_index=True, height=260)
-    elif "customer complaint" in t_key or "nc" in t_key:
-        st.markdown('<div class="screen-heading">Customer Complaint Register (NC Details)</div>', unsafe_allow_html=True)
-        df_nc = load_local_df("Customer NC Register", auto_pull_if_missing=True)
-        if df_nc.empty:
-            st.info("No Customer NC Register records available.")
-        else:
-            disp_nc = prepare_display_dataframe(df_nc, lookups, "Customer NC Register")
-            if has_action("export"):
-                _download_table_button("Export Customer Complaints", disp_nc, "Customer_Complaints", "Customer_Complaint_Details", "dl_qo_nc_xlsx")
-            st.dataframe(style_erp_dataframe(disp_nc), use_container_width=True, hide_index=True, height=300)
-    elif "break down" in t_key or "breakdown" in t_key:
-        st.markdown('<div class="screen-heading">Breakdown Register Details</div>', unsafe_allow_html=True)
-        df_bd = load_local_df("Breakdown Register", auto_pull_if_missing=True)
-        if df_bd.empty:
-            st.info("No Breakdown Register records available.")
-        else:
-            disp_bd = prepare_display_dataframe(df_bd, lookups, "Breakdown Register")
-            if has_action("export"):
-                _download_table_button("Export Breakdown Register", disp_bd, "Breakdown_Register", "Breakdown_Details", "dl_qo_bd_xlsx")
-            st.dataframe(style_erp_dataframe(disp_bd), use_container_width=True, hide_index=True, height=280)
-    elif "manpower" in t_key or "leave" in t_key or "headcount" in t_key:
-        st.markdown('<div class="screen-heading">Manpower Shortage — Requirements &amp; Leave Details</div>', unsafe_allow_html=True)
-        df_mp = load_local_df("Manpower Requirments", auto_pull_if_missing=True)
-        if df_mp.empty:
-            df_mp = load_local_df("Manpower Requirements", auto_pull_if_missing=True)
-        if not df_mp.empty:
-            disp_mp = prepare_display_dataframe(df_mp, lookups, "Manpower Requirments")
-            if has_action("export"):
-                _download_table_button("Export Manpower Requirements", disp_mp, "Manpower_Requirments", "Manpower_Requirements_Details", "dl_qo_mp_xlsx")
-            st.dataframe(style_erp_dataframe(disp_mp), use_container_width=True, hide_index=True, height=240)
-        else:
-            st.info("No Manpower Requirements records found.")
-        df_lv = load_local_df("Leave_Requests", auto_pull_if_missing=True)
-        if not df_lv.empty:
-            st.markdown('<div class="screen-heading">Leave Requests</div>', unsafe_allow_html=True)
-            disp_lv = prepare_display_dataframe(df_lv, lookups, "Leave_Requests")
-            if has_action("export"):
-                _download_table_button("Export Leave Requests", disp_lv, "Leave_Requests", "Leave_Requests_Details", "dl_qo_lv_xlsx")
-            st.dataframe(style_erp_dataframe(disp_lv), use_container_width=True, hide_index=True, height=220)
-        df_emp = load_local_df("Employee_Master", auto_pull_if_missing=True)
-        if not df_emp.empty:
-            st.markdown('<div class="screen-heading">Employee Master Roster</div>', unsafe_allow_html=True)
-            disp_emp = prepare_display_dataframe(df_emp, lookups, "Employee_Master")
-            st.dataframe(style_erp_dataframe(disp_emp), use_container_width=True, hide_index=True, height=200)
-    elif "shortage" in t_key:
-        st.markdown('<div class="screen-heading">Material Shortage Details</div>', unsafe_allow_html=True)
-        df_sh = load_local_df("Shortage_Master", auto_pull_if_missing=True)
-        if df_sh.empty:
-            df_sh = load_local_df("Shortage_Items", auto_pull_if_missing=True)
-        if df_sh.empty:
-            st.info("No Shortage records available.")
-        else:
-            disp_sh = prepare_display_dataframe(df_sh, lookups, "Shortage_Master")
-            if has_action("export"):
-                _download_table_button("Export Shortage Details", disp_sh, "Shortage_Details", "Material_Shortage_Details", "dl_qo_sh_xlsx")
-            st.dataframe(style_erp_dataframe(disp_sh), use_container_width=True, hide_index=True, height=280)
-    elif "kaizen" in t_key:
-        st.markdown('<div class="screen-heading">Kaizen Master Details</div>', unsafe_allow_html=True)
-        df_kz = load_local_df("Kaizen_Master", auto_pull_if_missing=True)
-        if df_kz.empty:
-            st.info("No Kaizen records available.")
-        else:
-            disp_kz = prepare_display_dataframe(df_kz, lookups, "Kaizen_Master")
-            if has_action("export"):
-                _download_table_button("Export Kaizen Details", disp_kz, "Kaizen_Details", "Kaizen_Master_Details", "dl_qo_kz_xlsx")
-            st.dataframe(style_erp_dataframe(disp_kz), use_container_width=True, hide_index=True, height=280)
-    else:
-        st.markdown('<div class="screen-heading">Objective History Rows</div>', unsafe_allow_html=True)
-        df_qh = load_local_df(qo_source_name, auto_pull_if_missing=False)
-        if not df_qh.empty:
-            tsk_c = next((c for c in df_qh.columns if "task_name" in c or "objective" in c), None)
-            sub_df = df_qh[df_qh[tsk_c].apply(normalize_text_key) == t_key] if tsk_c else df_qh
-            disp_qh = prepare_display_dataframe(sub_df, lookups, qo_source_name)
-            st.dataframe(style_erp_dataframe(disp_qh), use_container_width=True, hide_index=True, height=260)
-
-    st.markdown("</div>", unsafe_allow_html=True)
-
-
-def _render_quality_objectives_panel(df_qo_src: pd.DataFrame, qo_source_name: str, lookups: dict = None):
-    lookups = lookups or build_reference_lookups()
-    st.markdown('<div class="ov-panel"><div class="ov-panel-head"><div class="ov-panel-title">Quality Objectives (AppSheet Table View)</div><span class="badge-blue">Department-Wise &bull; Click Row for Details</span></div>', unsafe_allow_html=True)
-    df_qo_src = _ensure_customer_complaint_objective(df_qo_src)
-    yr_c = next((c for c in df_qo_src.columns if c == "year" or c.endswith("_year")), None)
-    dp_c = next((c for c in df_qo_src.columns if "department" in c or c == "dept"), None)
-    rec_c = next((c for c in df_qo_src.columns if "record_id" in c), None)
-    key_c = next((c for c in df_qo_src.columns if "objective_key" in c), None)
-    tsk_c = next((c for c in df_qo_src.columns if "task_name" in c or "objective" in c), None)
-    tgt_c = next((c for c in df_qo_src.columns if "target_plan" in c or "target" in c), None)
-    rsp_c = next((c for c in df_qo_src.columns if "responsible_person" in c or "owner" in c), None)
-    st_c = next((c for c in df_qo_src.columns if "status" in c), None)
-    ytd_c = next((c for c in df_qo_src.columns if "ytd" in c), None)
-
-    qf1, qf2, qf3 = st.columns([1.4, 1.6, 1.8])
-    sel_yr = qf1.selectbox("Year", ["ALL YEARS"] + (sorted({normalize_text_display(x) for x in df_qo_src[yr_c] if normalize_text_display(x)}, reverse=True) if yr_c else []), key="ov_qo_yr")
-    sel_dp = qf2.selectbox("Department", ["ALL DEPTS"] + (sorted({normalize_text_display(x) for x in df_qo_src[dp_c] if normalize_text_display(x)}, key=str.lower) if dp_c else []), key="ov_qo_dp")
-    qo_work = df_qo_src.copy()
-    if yr_c and sel_yr != "ALL YEARS":
-        qo_work = qo_work[qo_work[yr_c].apply(normalize_text_display) == sel_yr]
-    if dp_c and sel_dp != "ALL DEPTS":
-        qo_work = qo_work[qo_work[dp_c].apply(normalize_text_display) == sel_dp]
-
-    st.session_state.setdefault("ov_qo_edit_open", False)
-    if has_action("edit"):
-        qf3.markdown("<div style='padding-top:22px;'></div>", unsafe_allow_html=True)
-        if qf3.button("Quick Update Objective", key="ov_qo_upd_btn", type="primary", use_container_width=True):
-            st.session_state["ov_qo_edit_open"] = not st.session_state["ov_qo_edit_open"]
-            st.rerun()
-
-    if st.session_state.get("ov_qo_edit_open") and has_action("edit"):
-        emp_opts = _get_employee_options()
-        with st.form("qo_quick_update_form"):
-            c1, c2, c3, c4 = st.columns(4)
-            f_task = c1.text_input("Task Name", value="Customer Complaint")
-            f_dept = c2.text_input("Department", value="Quality Assurance")
-            f_year = c3.text_input("Year", value=str(date.today().year))
-            f_target = c4.text_input("Target Plan", value="0 Number per Month")
-            c5, c6, c7, c8 = st.columns(4)
-            f_owner = c5.selectbox("Responsible Person", emp_opts, index=emp_opts.index("SATHIS KUMAR .M") if "SATHIS KUMAR .M" in emp_opts else 0)
-            f_status = c6.selectbox("Status", ["Achieved", "Not Achieved", "In Progress", "-"])
-            f_month = c7.selectbox("Month", [py_cal.month_abbr[m] for m in range(1, 13)], index=date.today().month - 1)
-            f_val = c8.text_input("Qty / Value", value="0")
-            save_qo = st.form_submit_button("Save Objective", type="primary")
-        if save_qo:
-            res = push_row_to_google(qo_source_name, "add", {"Task_Name": f_task.strip(), "Department": f_dept.strip(), "Year": f_year.strip(), "Target_Plan": f_target.strip(), "Responsible_Person": f_owner.strip(), "Status": f_status, f_month: f_val.strip()})
-            if res.get("ok"):
-                pull_sheet_to_store(qo_source_name, force_refresh=True)
-                st.session_state["ov_qo_edit_open"] = False
-                st.rerun()
-
-    m_cols = [(m, _find_month_column(qo_work, m)) for m in range(1, 13) if _find_month_column(qo_work, m)]
-    tbl = ['<div style="overflow-x:auto;"><table class="appsheet-obj-table"><thead><tr><th>Task_Name</th><th>Objective_Key</th><th>Record_ID</th><th>Year</th><th>Target_Plan</th><th>Responsible_Person</th><th>Status</th>'] + [f'<th style="text-align:center;">{py_cal.month_abbr[m]}</th>' for m, _ in m_cols] + ['<th style="text-align:center;">YTD_Avg</th></tr></thead><tbody>']
-    grp_col = dp_c or "_grp"
-    if grp_col == "_grp":
-        qo_work = qo_work.copy()
-        qo_work["_grp"] = "General"
-    span = 8 + len(m_cols)
-    flat_rows = []
-    for dept_val, grp in qo_work.groupby(grp_col, sort=True):
-        dept_lbl = normalize_text_display(dept_val) or "General"
-        tbl.append(f'<tr class="obj-dept-banner"><td colspan="{span}">{escape(dept_lbl)} ({len(grp)})</td></tr>')
-        for _, qr in grp.iterrows():
-            task_lbl = normalize_text_display(qr.get(tsk_c, "-")) if tsk_c else "-"
-            yr_lbl = normalize_text_display(qr.get(yr_c, "-")) if yr_c else "-"
-            rec_lbl = normalize_text_display(qr.get(rec_c, "-")) if rec_c else "-"
-            key_lbl = normalize_text_display(qr.get(key_c, "-")) if key_c else "-"
-            tgt_lbl = normalize_text_display(qr.get(tgt_c, "-")) if tgt_c else "-"
-            rsp_lbl = normalize_text_display(qr.get(rsp_c, "-")) if rsp_c else "-"
-            stv = normalize_text_display(qr.get(st_c, "-")) if st_c else "-"
-            ytd_lbl = normalize_text_display(qr.get(ytd_c, "-")) if ytd_c else "-"
-            st_cls = "obj-st-bad" if any(k in stv.upper() for k in ("NOT ACHIEVED", "NOT MET", "OVERDUE")) else ("obj-st-good" if any(k in stv.upper() for k in ("ACHIEVED", "MET", "GOOD", "CLOSED")) else "obj-st-warn")
-            row_dict = {
-                "Department": dept_lbl,
-                "Task_Name": task_lbl,
-                "Objective_Key": key_lbl,
-                "Record_ID": rec_lbl,
-                "Year": yr_lbl,
-                "Target_Plan": tgt_lbl,
-                "Responsible_Person": rsp_lbl,
-                "Status": stv,
-                "YTD_Avg": ytd_lbl,
-                "task_name": task_lbl,
-                "department": dept_lbl,
-                "year": yr_lbl,
-                "target_plan": tgt_lbl,
-                "responsible_person": rsp_lbl,
-                "status": stv,
-                "ytd_avg": ytd_lbl,
-            }
-            tbl.append(
-                f'<tr><td class="obj-task-cell">{escape(task_lbl)}</td>'
-                f'<td>{escape(key_lbl)}</td>'
-                f'<td>{escape(rec_lbl)}</td>'
-                f'<td>{escape(yr_lbl)}</td>'
-                f'<td class="obj-target-cell">{escape(tgt_lbl)}</td>'
-                f'<td>{escape(rsp_lbl)}</td>'
-                f'<td class="{st_cls}">{escape(stv)}</td>'
-            )
-            for m, mc in m_cols:
-                mv = normalize_text_display(qr.get(mc, "")) or "-"
-                row_dict[py_cal.month_abbr[m]] = mv
-                row_dict[py_cal.month_abbr[m].lower()] = mv
-                cls = "obj-num-active" if (mv not in ("-", "0", "0.0")) else "obj-num-cell"
-                tbl.append(f'<td class="{cls}">{escape(mv)}</td>')
-            tbl.append(f'<td class="obj-ytd-cell">{escape(ytd_lbl)}</td></tr>')
-            flat_rows.append(row_dict)
-    tbl.append("</tbody></table></div>")
-    st.markdown("".join(tbl), unsafe_allow_html=True)
-
-    if flat_rows:
-        st.session_state.setdefault("ov_qo_selected_key", None)
-        sel_reset = int(st.session_state.get("ov_qo_table_sel_reset", 0))
-        df_pick = pd.DataFrame([{k: r.get(k, "-") for k in ["Department", "Task_Name", "Year", "Target_Plan", "Responsible_Person", "Status", "YTD_Avg"]} for r in flat_rows])
-        ev = st.dataframe(
-            df_pick,
-            use_container_width=True,
-            hide_index=True,
-            height=175,
-            key=f"ov_qo_pick_table_{sel_reset}",
-            on_select="rerun",
-            selection_mode="single-row",
-        )
-        sel_rows = (ev.selection.rows if ev and getattr(ev, "selection", None) else [])
-        if sel_rows:
-            chosen = flat_rows[int(sel_rows[0])]
-            st.session_state["ov_qo_selected_key"] = f"{chosen['Department']}|{chosen['Task_Name']}|{chosen['Year']}|{chosen['Record_ID']}"
-
-        q_cols = st.columns([2.0, 2.0, 2.0, 2.6, 1.4])
-        if q_cols[0].button("On Time Delivery Details", key="btn_qo_otd", use_container_width=True):
-            match = next((r for r in flat_rows if "on time delivery" in normalize_text_key(r["Task_Name"])), flat_rows[0])
-            st.session_state["ov_qo_selected_key"] = f"{match['Department']}|{match['Task_Name']}|{match['Year']}|{match['Record_ID']}"
-            st.rerun()
-        if q_cols[1].button("Customer Complaint Details", key="btn_qo_cc", use_container_width=True):
-            match = next((r for r in flat_rows if "customer complaint" in normalize_text_key(r["Task_Name"])), flat_rows[0])
-            st.session_state["ov_qo_selected_key"] = f"{match['Department']}|{match['Task_Name']}|{match['Year']}|{match['Record_ID']}"
-            st.rerun()
-        if q_cols[2].button("Manpower Shortage Details", key="btn_qo_mp", use_container_width=True):
-            match = next((r for r in flat_rows if "manpower" in normalize_text_key(r["Task_Name"])), flat_rows[0])
-            st.session_state["ov_qo_selected_key"] = f"{match['Department']}|{match['Task_Name']}|{match['Year']}|{match['Record_ID']}"
-            st.rerun()
-        labels = [f"{r['Task_Name']} ({r['Department']} - {r['Year']})" for r in flat_rows]
-        keys = [f"{r['Department']}|{r['Task_Name']}|{r['Year']}|{r['Record_ID']}" for r in flat_rows]
-        cur_k = st.session_state.get("ov_qo_selected_key")
-        def_idx = keys.index(cur_k) if cur_k in keys else 0
-        picked_lbl = q_cols[3].selectbox("Inspect Objective", labels, index=def_idx, label_visibility="collapsed", key="ov_qo_inspect_sel")
-        if q_cols[4].button("Open", key="btn_qo_open", type="primary", use_container_width=True):
-            st.session_state["ov_qo_selected_key"] = keys[labels.index(picked_lbl)]
-            st.rerun()
-
-        active_k = st.session_state.get("ov_qo_selected_key")
-        if active_k and active_k in keys:
-            _render_qo_drilldown_drawer(flat_rows[keys.index(active_k)], lookups, qo_source_name)
-
-    st.markdown("</div>", unsafe_allow_html=True)
 
 
 def _render_delivery_calendar_panel(schedule_records: list, events_by_date: dict, today_dt: date):
@@ -1922,42 +2025,8 @@ def _render_delivery_calendar_panel(schedule_records: list, events_by_date: dict
             href = f"?auth={auth_tok}&dept=Live%20Center&page=__OVERALL_DASHBOARD__&cal_date={quote(d_iso)}" if auth_tok else f"?dept=Live%20Center&page=__OVERALL_DASHBOARD__&cal_date={quote(d_iso)}"
             html.append(f'<td class="{cls}"><a class="cal-box-link" href="{href}" target="_self"><div class="cal-day-num">{d.day}</div>{pills}{extra}</a></td>')
         html.append("</tr>")
-    html.append("</tbody></table><div class='cal-legend-row'><span class='cal-leg-pill cal-leg-blue'>Upcoming = Blue</span><span class='cal-leg-pill cal-leg-red'>Crossed = Red</span><span class='cal-leg-pill cal-leg-green'>Completed = Green</span></div></div>")
+    html.append("</tbody></table></div>")
     st.markdown("".join(html), unsafe_allow_html=True)
-
-    if sel_iso:
-        sel_dt = try_parse_date(sel_iso)
-        day_recs = events_by_date.get(sel_dt, []) if sel_dt else []
-        st.markdown('<div class="detail-drawer">', unsafe_allow_html=True)
-        h1, h2 = st.columns([6.5, 1.5])
-        h1.markdown(f'<div style="font-size:0.95rem;font-weight:900;color:#0f172a;">Orders Scheduled on {escape(sel_dt.strftime("%d/%m/%Y") if sel_dt else sel_iso)} ({len(day_recs)} Order(s))</div>', unsafe_allow_html=True)
-        if h2.button("Clear Date", key="ov_cal_clear_date", type="primary", use_container_width=True):
-            st.session_state["ov_cal_selected_date"] = ""
-            try:
-                if "cal_date" in st.query_params:
-                    del st.query_params["cal_date"]
-            except Exception:
-                pass
-            st.rerun()
-        if day_recs:
-            df_day = pd.DataFrame([
-                {
-                    "Sl.No": i,
-                    "Sale Order No": r.get("so_number", "-"),
-                    "Customer Name": r.get("customer_name", "-"),
-                    "Motor Model": r.get("motor_name", "-"),
-                    "Delivery Date": r.get("delivery_date", "-"),
-                    "Status": r.get("status", "-"),
-                    "State": r.get("state", "").upper(),
-                }
-                for i, r in enumerate(day_recs, 1)
-            ])
-            if has_action("export"):
-                _download_table_button("Export Date Orders", df_day, "Calendar_Date_Orders", f"Orders_{sel_iso}", "dl_cal_day_xlsx")
-            st.dataframe(style_erp_dataframe(df_day), use_container_width=True, hide_index=True, height=min(320, 46 + 35 * len(df_day)))
-        else:
-            st.info("No delivery orders scheduled on this date.")
-        st.markdown("</div>", unsafe_allow_html=True)
 
 
 def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict):
@@ -1965,22 +2034,11 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
     st.session_state.setdefault("ov_cal_year", today_dt.year)
     st.session_state.setdefault("ov_cal_month", today_dt.month)
     st.session_state.setdefault("ov_cal_selected_date", "")
-
-    cal_qp = str(st.query_params.get("cal_date", "") or "").strip()
-    if cal_qp:
-        parsed_qp = try_parse_date(cal_qp)
-        if parsed_qp:
-            st.session_state["ov_cal_selected_date"] = parsed_qp.isoformat()
-            st.session_state["ov_cal_year"] = parsed_qp.year
-            st.session_state["ov_cal_month"] = parsed_qp.month
-
     del_col = next((c for c in df_live.columns if "delivery" in c and "date" in c), None) if not df_live.empty else None
     st_col = ("overall_status" if "overall_status" in df_live.columns else next((c for c in df_live.columns if "status" in c), None)) if not df_live.empty else None
     so_col = next((c for c in df_live.columns if "so_number" in c or "so_no" in c), None) if not df_live.empty else None
-    cust_col = next((c for c in df_live.columns if "customer" in c and "name" in c), None) if not df_live.empty else None
     motor_col = next((c for c in df_live.columns if "motor_name" in c or "motor" in c), None) if not df_live.empty else None
     recs, by_date = [], {}
-    up = cr = done = 0
     if not df_live.empty and del_col:
         for _, r in df_live.iterrows():
             for dp in str(r.get(del_col, "")).split("|"):
@@ -1988,437 +2046,49 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
                 if not pd_obj:
                     continue
                 state = _classify_delivery_state(pd_obj, str(r.get(st_col, "")), today_dt)
-                up += int(state == "upcoming")
-                cr += int(state == "crossed")
-                done += int(state == "completed")
-                so_v = normalize_text_display(r.get(so_col, "-")) if so_col else "-"
-                cust_v = normalize_text_display(r.get(cust_col, "-")) if cust_col else "-"
-                mot_v = normalize_text_display(r.get(motor_col, "-")) if motor_col else "-"
-                st_v = normalize_text_display(r.get(st_col, "-")) if st_col else "-"
-                rec = {
-                    "state": state,
-                    "pill_label": f"{so_v} • {mot_v}",
-                    "so_number": so_v,
-                    "customer_name": cust_v,
-                    "motor_name": mot_v,
-                    "delivery_date": pd_obj.strftime("%d/%m/%Y"),
-                    "status": st_v,
-                }
+                rec = {"state": state, "pill_label": f"{normalize_text_display(r.get(so_col, '-'))} • {normalize_text_display(r.get(motor_col, '-'))}"}
                 recs.append(rec)
                 by_date.setdefault(pd_obj, []).append(rec)
-    st.markdown(
-        f'<div class="kpi-grid">'
-        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Upcoming Delivery Plan</div><div class="kpi-val">{up}</div><div class="kpi-detail">Blue Calendar &bull; Scheduled / Future</div></div>'
-        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Date Crossed / Overdue</div><div class="kpi-val">{cr}</div><div class="kpi-detail">Red Calendar &bull; Past Due Action</div></div>'
-        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Completed / Dispatched</div><div class="kpi-val">{done}</div><div class="kpi-detail">Green Calendar &bull; Closed / Done</div></div>'
-        f'<div class="kpi-card kpi-purple"><div class="kpi-label">Total Scheduled Plans</div><div class="kpi-val">{len(recs)}</div><div class="kpi-detail">Calendar + AppSheet Objectives Table</div></div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
-    df_qo = load_local_df("Quality_Objectives_History")
-    qo_src = "Quality_Objectives_History"
-    if df_qo.empty:
-        df_qo = load_local_df("Quality_Objectives_Master")
-        qo_src = "Quality_Objectives_Master"
-    default_mode = "Delivery Calendar" if cal_qp else "Quality Objectives"
-    mode = st.radio("Dashboard Display Mode", ["Quality Objectives", "Delivery Calendar", "Both (Split View)"], index=["Quality Objectives", "Delivery Calendar", "Both (Split View)"].index(default_mode), horizontal=True, key="ov_mode")
-    if mode == "Quality Objectives":
-        _render_quality_objectives_panel(df_qo, qo_src, lookups)
-    elif mode == "Delivery Calendar":
-        _render_delivery_calendar_panel(recs, by_date, today_dt)
-    else:
-        c1, c2 = st.columns([5.2, 6.8])
-        with c1:
-            _render_quality_objectives_panel(df_qo, qo_src, lookups)
-        with c2:
-            _render_delivery_calendar_panel(recs, by_date, today_dt)
-
-
-def _build_fishbone_svg(effect_title: str, ribs: dict, highlighted_cat: str) -> str:
-    cats = [
-        ("Man", 140, 65, 210, 220),
-        ("Machine", 360, 65, 430, 220),
-        ("Material", 580, 65, 650, 220),
-        ("Method", 140, 375, 210, 220),
-        ("Measurement", 360, 375, 430, 220),
-        ("Environment", 580, 375, 650, 220),
-    ]
-    svg = [
-        '<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="440" viewBox="0 0 1060 440" style="background:#ffffff;font-family:Arial,sans-serif;">',
-        '<polygon points="18,175 72,220 18,265" fill="#0284c7" stroke="#0f172a" stroke-width="2.5"/>',
-        '<line x1="72" y1="220" x2="825" y2="220" stroke="#0f172a" stroke-width="6"/>',
-        '<path d="M825,220 C875,155 965,165 1035,220 C965,275 875,285 825,220 Z" fill="#091e3a" stroke="#0284c7" stroke-width="3"/>',
-        '<circle cx="978" cy="204" r="9" fill="#ffffff"/><circle cx="981" cy="204" r="4.5" fill="#091e3a"/>',
-        f'<text x="928" y="226" fill="#ffffff" font-size="11" font-weight="bold" text-anchor="middle">{escape(effect_title[:24])}</text>',
-    ]
-    for cat, bx, by, sx, sy in cats:
-        is_sel = (cat == highlighted_cat)
-        stroke_c = "#dc2626" if is_sel else "#1d4ed8"
-        fill_c = "#fee2e2" if is_sel else "#eff6ff"
-        svg.append(f'<line x1="{bx}" y1="{by}" x2="{sx}" y2="{sy}" stroke="{stroke_c}" stroke-width="3.2"/>')
-        rect_y = by - 36 if by < 220 else by + 12
-        svg.append(f'<rect x="{bx - 65}" y="{rect_y}" width="130" height="24" rx="5" fill="{fill_c}" stroke="{stroke_c}" stroke-width="2"/>')
-        svg.append(f'<text x="{bx}" y="{rect_y + 16}" fill="#0f172a" font-size="11" font-weight="bold" text-anchor="middle">{escape(cat)}</text>')
-        causes = ribs.get(cat, [])[:2]
-        for idx_c, c_txt in enumerate(causes):
-            t_y = (by + 28 + idx_c * 18) if by < 220 else (by - 14 - idx_c * 18)
-            t_x = bx + (22 if by < 220 else 20)
-            svg.append(f'<text x="{t_x}" y="{t_y}" fill="#334155" font-size="10">{escape(str(c_txt)[:28])}</text>')
-    svg.append("</svg>")
-    return "".join(svg)
-
-
-def render_7_qc_tools_panel(df_nc: pd.DataFrame, lookups: dict):
-    st.markdown('<div class="qc-panel"><div class="ov-panel-head"><div class="ov-panel-title">7 QC Tools Analysis &amp; Downloads</div><span class="badge-blue">Ishikawa Fishbone &bull; Pareto &bull; Check Sheet &bull; Histogram &bull; Control &bull; Scatter &bull; Stratification</span></div>', unsafe_allow_html=True)
-    tool = st.selectbox(
-        "Select QC Tool",
-        [
-            "1. Fishbone (Ishikawa) Diagram",
-            "2. Pareto Chart (80/20)",
-            "3. Check Sheet",
-            "4. Histogram",
-            "5. Control Chart (X-bar)",
-            "6. Scatter Diagram",
-            "7. Stratification",
-        ],
-        key="qc_7_tool_sel",
-    )
-
-    nc_mapped = apply_customer_name_mapping(df_nc, lookups) if not df_nc.empty else pd.DataFrame()
-    part_c = next((c for c in nc_mapped.columns if "part" in c and "name" in c), None) if not nc_mapped.empty else None
-    comp_c = next((c for c in nc_mapped.columns if "complaint" in c), None) if not nc_mapped.empty else None
-    cust_c = next((c for c in nc_mapped.columns if "customer" in c and "name" in c), None) if not nc_mapped.empty else None
-    reg_c = next((c for c in nc_mapped.columns if "reg" in c or "nc" in c), None) if not nc_mapped.empty else None
-
-    if tool == "1. Fishbone (Ishikawa) Diagram":
-        nc_opts = [f"{normalize_text_display(r.get(reg_c, f'NC-{i+1}'))} — {normalize_text_display(r.get(part_c, '-'))}" for i, (_, r) in enumerate(nc_mapped.iterrows())] if not nc_mapped.empty else ["Sample NC — 850W Motor"]
-        sel_nc = st.selectbox("Select NC Record to Assess", nc_opts, key="fb_nc_sel")
-        nc_idx = nc_opts.index(sel_nc) if not nc_mapped.empty else 0
-        row = nc_mapped.iloc[nc_idx] if not nc_mapped.empty else pd.Series()
-        effect_def = normalize_text_display(row.get(comp_c, "Customer NC Defect")) if (not nc_mapped.empty and comp_c) else "Customer NC Defect"
-
-        c1, c2, c3 = st.columns(3)
-        man_c = c1.text_input("Man (Cause)", "Operator skill / setting", key="fb_man")
-        mac_c = c2.text_input("Machine (Cause)", "Test rig / fixture calibration", key="fb_mac")
-        mat_c = c3.text_input("Material (Cause)", "Lamination / winding batch", key="fb_mat")
-        c4, c5, c6 = st.columns(3)
-        met_c = c4.text_input("Method (Cause)", "Load test SOP gap", key="fb_met")
-        mea_c = c5.text_input("Measurement (Cause)", "OD gauge / meter tolerance", key="fb_mea")
-        env_c = c6.text_input("Environment (Cause)", "Shopfloor temp / dust", key="fb_env")
-
-        ribs = {
-            "Man": [man_c],
-            "Machine": [mac_c],
-            "Material": [mat_c],
-            "Method": [met_c],
-            "Measurement": [mea_c],
-            "Environment": [env_c],
-        }
-        assess_cat = st.selectbox("Assess Primary Root Cause Category", list(ribs.keys()), key="fb_assess_cat")
-        svg_code = _build_fishbone_svg(effect_def, ribs, assess_cat)
-        st.markdown(f'<div class="fishbone-wrap">{svg_code}</div>', unsafe_allow_html=True)
-        st.markdown(
-            f'<div class="qc-result-box">Assessment Result: Primary Root Cause = <b>{escape(assess_cat)}</b> '
-            f'({escape(ribs[assess_cat][0])}) &rarr; Recommended CAPA: Verify {escape(assess_cat.lower())} standard &amp; re-test sample before dispatch.</div>',
-            unsafe_allow_html=True,
-        )
-        df_fb = pd.DataFrame([{"NC": sel_nc, "Effect": effect_def, "Category": k, "Cause": v[0], "Primary_Root_Cause": "YES" if k == assess_cat else "NO"} for k, v in ribs.items()])
-        d1, d2 = st.columns(2)
-        with d1:
-            _download_table_button("Download Fishbone Excel", df_fb, "Fishbone_7QC", "Fishbone_Analysis", "dl_fb_xlsx", use_container_width=True)
-        with d2:
-            st.download_button("Download Fishbone SVG", data=svg_code.encode("utf-8"), file_name=f"Fishbone_Diagram_{date.today()}.svg", mime="image/svg+xml", key="dl_fb_svg", use_container_width=True)
-    else:
-        if nc_mapped.empty:
-            st.info("No NC rows available for QC analysis.")
-        else:
-            grp_col = comp_c or part_c or cust_c or nc_mapped.columns[0]
-            counts = nc_mapped[grp_col].fillna("Unspecified").astype(str).map(normalize_text_display).value_counts()
-            df_qc = pd.DataFrame({"Factor": counts.index, "Defect_Count": counts.values})
-            df_qc["Cumulative_%"] = (df_qc["Defect_Count"].cumsum() / max(1, df_qc["Defect_Count"].sum()) * 100).round(1)
-            st.bar_chart(df_qc.set_index("Factor")["Defect_Count"], height=230)
-            st.dataframe(df_qc, use_container_width=True, hide_index=True, height=200)
-            _download_table_button(f"Download {tool} Excel", df_qc, "QC_Tool", re.sub(r"[^A-Za-z0-9]+", "_", tool), f"dl_qc_{tool[:1]}")
-
-    st.markdown("</div>", unsafe_allow_html=True)
-
-
-def render_customer_nc_register_page(lookups: dict):
-    tab_name = "Customer NC Register"
-    df_nc = load_local_df(tab_name, auto_pull_if_missing=True)
-    total_nc = len(df_nc)
-    cust_col = next((c for c in df_nc.columns if "customer" in c and "name" in c), None) if not df_nc.empty else None
-    ca_col = next((c for c in df_nc.columns if "corrective" in c or "action" in c or "capa" in c), None) if not df_nc.empty else None
-    open_nc = int(df_nc[ca_col].apply(lambda v: not is_meaningful_shortage(v)).sum()) if (not df_nc.empty and ca_col) else total_nc
-    closed_nc = max(0, total_nc - open_nc)
-    uniq_cust = df_nc[cust_col].nunique() if (not df_nc.empty and cust_col) else 0
-    st.markdown(
-        f'<div class="kpi-grid">'
-        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total NC Complaints</div><div class="kpi-val">{total_nc}</div><div class="kpi-detail">Customer NC Register</div></div>'
-        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Open / Action Pending</div><div class="kpi-val">{open_nc}</div><div class="kpi-detail">Needs Corrective Action</div></div>'
-        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Action Taken / Closed</div><div class="kpi-val">{closed_nc}</div><div class="kpi-detail">CAPA Updated</div></div>'
-        f'<div class="kpi-card kpi-purple"><div class="kpi-label">Affected Customers</div><div class="kpi-val">{uniq_cust}</div><div class="kpi-detail">Unique Accounts</div></div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
-    render_color_legend()
-    if df_nc.empty:
-        st.info("Customer NC Register is empty.")
-        return
-    disp_nc = prepare_display_dataframe(df_nc, lookups, tab_name)
-    if not disp_nc.empty and has_action("export"):
-        _download_table_button("Export NC Register", disp_nc, "Customer_NC_Register", "Customer_NC_Register", "dl_nc_xlsx")
-    st.dataframe(style_erp_dataframe(disp_nc), use_container_width=True, hide_index=True, height=340)
-    render_7_qc_tools_panel(df_nc, lookups)
+    _render_delivery_calendar_panel(recs, by_date, today_dt)
 
 
 def render_company_details_page(show_header_bar: bool = True):
     if (st.session_state.get("auth_user") or {}).get("role") != "Admin":
-        st.error("Permission Denied. Only Admin can edit Company Details.")
+        st.error("Permission Denied.")
         return
     prof = get_company_profile()
     if show_header_bar:
         st.markdown('<div class="company-hdr-bar">COMPANY DETAILS</div>', unsafe_allow_html=True)
-
     with st.form("company_details_form"):
         c_name = st.text_input("Name", value=prof["name"])
-        c_print_name = st.text_input("Print Name", value=prof["print_name"])
-
-        col_l, col_r, col_logo = st.columns([4.2, 4.2, 2.0], gap="medium")
-        with col_l:
-            c_bill = st.text_area("Billing Address", value=prof["billing_address"], height=82)
-            c_city = st.text_input("City", value=prof["city"])
-            c_state = st.text_input("State", value=prof["state"])
-            c_country = st.text_input("Country", value=prof["country"])
-            c_pincode = st.text_input("Pincode", value=prof["pincode"])
-            c_phone = st.text_input("Phone No.", value=prof["phone_no"])
-            c_fax = st.text_input("Fax", value=prof["fax"])
-            c_mobile = st.text_input("Mobile No.", value=prof["mobile_no"])
-            c_email = st.text_input("E-mail", value=prof["email"])
-            c_currency = st.text_input("Currency", value=prof["currency"])
-            fy1, fy2 = st.columns(2)
-            c_fy_start = fy1.text_input("Finance Start", value=prof["finance_start"])
-            c_fy_end = fy2.text_input("End", value=prof["finance_end"])
-            c_book_from = st.text_input("Book From", value=prof["book_from"])
-            c_gstin = st.text_input("GSTIN", value=prof["gstin"])
-            c_einv_user = st.text_input("E-inv user", value=prof["einv_user"])
-            c_einv_pswd = st.text_input("E-inv pswd", value=prof["einv_pswd"], type="password")
-
-        with col_r:
-            c_del = st.text_area("Delivery Address", value=prof["delivery_address"], height=82)
-            c_website = st.text_input("Website", value=prof["website"])
-            c_pan = st.text_input("PAN / IT No.", value=prof["pan_it_no"])
-            c_pf = st.text_input("PF No.", value=prof["pf_no"])
-            c_esi = st.text_input("ESI No.", value=prof["esi_no"])
-            c_iec = st.text_input("Import Export Code", value=prof["iec_no"])
-            c_cin = st.text_input("CIN No.", value=prof["cin_no"])
-            login_opts = ["User Name Password", "OTP Login", "SSO Login"]
-            lm_idx = login_opts.index(prof["login_method"]) if prof["login_method"] in login_opts else 0
-            c_login_method = st.selectbox("Login Method", login_opts, index=lm_idx)
-            c_erp_title = st.text_input("ERP Banner Title (leave blank for auto)", value=prof["erp_title"])
-            c_tagline = st.text_input("Tagline", value=prof["tagline"])
-            c_since_year = st.number_input("Since Year", min_value=1900, max_value=date.today().year, value=int(prof["since_year"]), step=1)
-            c_iso_text = st.text_input("ISO Certification (optional)", value=prof["iso_text"])
-
-        with col_logo:
-            st.markdown("**Logo**")
-            st.markdown(f'<div style="text-align:center;border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#ffffff;margin-bottom:8px;"><img src="{_load_logo_data_uri()}" style="max-width:110px;max-height:110px;object-fit:contain;"/></div>', unsafe_allow_html=True)
-            up_logo = st.file_uploader("Upload Logo", type=["png", "jpg", "jpeg", "webp"], key="comp_logo_upload")
-            clear_logo = st.checkbox("Reset default logo", value=False)
-
-        b1, b2, b3 = st.columns([2.2, 2.2, 2.0])
-        c_multi_div = b1.checkbox("Multiple Division", value=bool(prof["multiple_division"]))
-        c_lock_data = b2.checkbox("Lock data", value=bool(prof["lock_data"]))
-        save_company = b3.form_submit_button("Save", type="primary", use_container_width=True)
-
+        c_erp_title = st.text_input("ERP Banner Title", value=prof["erp_title"])
+        save_company = st.form_submit_button("Save", type="primary")
     if save_company:
-        final_name = c_name.strip() or DEFAULT_COMPANY_DETAILS["name"]
-        final_print = c_print_name.strip() or final_name
-        short_w = (final_name.split()[0] if final_name.split() else final_name).upper()
-        final_erp_title = c_erp_title.strip() or f"{short_w} SUPER ERP"
-        if prof["name"] != final_name and c_erp_title.strip() == prof["erp_title"]:
-            final_erp_title = f"{short_w} SUPER ERP"
-
-        logo_uri = "" if clear_logo else prof.get("logo_data_uri", "")
-        if up_logo is not None:
-            raw_bytes = up_logo.read()
-            ext = Path(up_logo.name).suffix.lower()
-            mime = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
-            logo_uri = f"data:{mime};base64,{base64.b64encode(raw_bytes).decode('ascii')}"
-
-        st.session_state["company_details"] = {
-            "name": final_name,
-            "print_name": final_print,
-            "erp_title": final_erp_title,
-            "tagline": c_tagline.strip(),
-            "billing_address": c_bill.strip(),
-            "delivery_address": c_del.strip(),
-            "city": c_city.strip(),
-            "state": c_state.strip(),
-            "country": c_country.strip(),
-            "pincode": c_pincode.strip(),
-            "phone_no": c_phone.strip(),
-            "fax": c_fax.strip(),
-            "mobile_no": c_mobile.strip(),
-            "email": c_email.strip(),
-            "website": c_website.strip(),
-            "currency": c_currency.strip() or "Rs.",
-            "finance_start": c_fy_start.strip(),
-            "finance_end": c_fy_end.strip(),
-            "book_from": c_book_from.strip(),
-            "gstin": c_gstin.strip(),
-            "pan_it_no": c_pan.strip(),
-            "pf_no": c_pf.strip(),
-            "esi_no": c_esi.strip(),
-            "iec_no": c_iec.strip(),
-            "cin_no": c_cin.strip(),
-            "login_method": c_login_method,
-            "einv_user": c_einv_user.strip(),
-            "einv_pswd": c_einv_pswd,
-            "multiple_division": bool(c_multi_div),
-            "lock_data": bool(c_lock_data),
-            "since_year": int(c_since_year),
-            "logo_data_uri": logo_uri,
-            "iso_text": c_iso_text.strip(),
-        }
-        log_audit("COMPANY_UPDATE", f"Updated company profile to '{final_name}'")
-        st.success(f"Company Details saved! ERP branding updated to {final_name}.")
+        st.session_state["company_details"]["name"] = c_name.strip() or prof["name"]
+        st.session_state["company_details"]["erp_title"] = c_erp_title.strip() or prof["erp_title"]
+        st.success("Company Details saved.")
         st.rerun()
 
 
 def render_employee_permissions_page(show_header_card: bool = True):
     if (st.session_state.get("auth_user") or {}).get("role") != "Admin":
-        st.error("Permission Denied. Only Admin can manage employee permissions.")
+        st.error("Permission Denied.")
         return
-    provision_employees_as_viewers(force=False)
     users_db = st.session_state["users_db"]
-
-    total_users = len(users_db)
-    viewer_cnt = sum(1 for v in users_db.values() if v.get("role") == "Viewer")
-    active_cnt = sum(1 for v in users_db.values() if v.get("active", True))
-    st.markdown(
-        f'<div class="kpi-grid">'
-        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total Accounts</div><div class="kpi-val">{total_users}</div><div class="kpi-detail">Employee_Master Synced</div></div>'
-        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Viewer Accounts</div><div class="kpi-val">{viewer_cnt}</div><div class="kpi-detail">View &amp; Download Only</div></div>'
-        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Password Policy</div><div class="kpi-val">ABCD@123</div><div class="kpi-detail">First 4 Letters + @123</div></div>'
-        f'<div class="kpi-card kpi-purple"><div class="kpi-label">Active Users</div><div class="kpi-val">{active_cnt}</div><div class="kpi-detail">Ready to Sign In</div></div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
-
-    if show_header_card:
-        st.markdown('<div class="perm-card"><div style="font-size:0.95rem;font-weight:900;color:#0f172a;">Set Employee Permissions</div><div style="font-size:0.75rem;color:#334155;">Select any employee below to update Username, Role, Password, Departments, Pages, and Actions.</div></div>', unsafe_allow_html=True)
-
-    c_re1, _ = st.columns([2, 6])
-    if c_re1.button("Reset All Employees to Viewer", type="secondary", use_container_width=True):
-        provision_employees_as_viewers(force=True)
-        log_audit("RESET_VIEWERS", "All employees set to Viewer (view, export)")
-        st.success("All employees set to Viewer with View & Export only.")
-        st.rerun()
-
-    usernames = list(users_db.keys())
-    sel_u = st.selectbox("Select Employee / User", usernames, format_func=lambda k: f"{users_db[k].get('name', k)} ({k}) — {users_db[k].get('role', 'Viewer')}", key="perm_sel_user")
-    rec = users_db[sel_u]
-
-    with st.form("edit_employee_permission_form"):
-        f1, f2, f3, f4 = st.columns([1.8, 1.8, 1.8, 1.0])
-        new_username = f1.text_input("Username", value=sel_u).strip().lower()
-        new_role = f2.selectbox(
-            "Role",
-            ["Viewer", "Operator", "Manager", "Admin"],
-            index=["Viewer", "Operator", "Manager", "Admin"].index(rec.get("role", "Viewer"))
-            if rec.get("role", "Viewer") in ["Viewer", "Operator", "Manager", "Admin"]
-            else 0,
-        )
-        new_pw = f3.text_input(
-            "Password (First 4 letters + @123)",
-            value=rec.get("default_password") or _build_employee_password(rec.get("name", sel_u)),
-        )
-        new_active = f4.checkbox("Active", value=bool(rec.get("active", True)))
-
-        preset = ROLE_PRESETS.get(new_role, ROLE_PRESETS["Viewer"])
-        default_depts = preset["departments"] if new_role == "Viewer" else rec.get("departments", preset["departments"])
-        default_actions = ["view", "export"] if new_role == "Viewer" else rec.get("actions", preset["actions"])
-
-        new_depts = st.multiselect("Allowed Departments", ALL_DEPT_NAMES, default=[d for d in default_depts if d in ALL_DEPT_NAMES])
-        new_actions = st.multiselect("Allowed Actions", ALL_ACTIONS, default=[a for a in default_actions if a in ALL_ACTIONS])
-        save_perm = st.form_submit_button("Save Permissions", type="primary")
-
-    if save_perm:
-        target_u = re.sub(r"[^a-z0-9_.-]", "", new_username) or sel_u
-        if target_u != sel_u and target_u in users_db:
-            st.error(f"Username '{target_u}' already exists.")
-            st.stop()
-
-        if new_role == "Viewer":
-            final_actions = ["view", "export"]
-            final_depts = [d for d in new_depts if d != "Manage App"] or list(NON_ADMIN_DEPTS)
-            final_pages = [p for d in final_depts for p in DEPARTMENTS[d]]
-        elif new_role == "Admin":
-            final_actions = list(ALL_ACTIONS)
-            final_depts = list(ALL_DEPT_NAMES)
-            final_pages = list(ALL_PAGE_CODES)
-        else:
-            final_actions = [a for a in new_actions if a != "manage_app"]
-            final_depts = [d for d in new_depts if d != "Manage App"]
-            final_pages = [p for d in final_depts for p in DEPARTMENTS[d]]
-
-        salt = rec.get("salt") or f"salt_{target_u}"
-        rec["role"] = new_role
-        rec["active"] = bool(new_active)
-        rec["departments"] = final_depts
-        rec["pages"] = final_pages
-        rec["actions"] = final_actions
-        if new_pw.strip():
-            rec["default_password"] = new_pw.strip()
-            rec["pw_hash"] = _hash_password(new_pw.strip(), salt)
-
-        if target_u != sel_u:
-            users_db.pop(sel_u, None)
-        users_db[target_u] = rec
-        st.session_state["users_db"] = users_db
-        if (st.session_state.get("auth_user") or {}).get("username") == sel_u:
-            _sync_user_session(target_u)
-        log_audit("PERM_UPDATE", f"Updated {sel_u} -> user={target_u}, role={new_role}, actions={final_actions}")
-        st.success(f"Permissions saved for {rec.get('name', target_u)} ({target_u}).")
-        st.rerun()
-
-    rows_html = []
-    for u, c in users_db.items():
-        role = c.get("role", "Viewer")
-        pill_cls = "pill-admin" if role == "Admin" else ("pill-manager" if role == "Manager" else ("pill-operator" if role == "Operator" else "pill-viewer"))
-        pw_disp = c.get("default_password") or _build_employee_password(c.get("name", u))
-        acts_disp = "view, export" if role == "Viewer" else ", ".join(c.get("actions", []))
-        rows_html.append(
-            f"<tr><td><b>{escape(u)}</b></td><td>{escape(c.get('emp_id', '-'))}</td><td>{escape(c.get('name', u))}</td>"
-            f"<td><span class='{pill_cls}'>{escape(role)}</span></td><td><span class='pw-chip'>{escape(pw_disp)}</span></td>"
-            f"<td>{escape(', '.join(c.get('departments', [])))}</td><td><b>{escape(acts_disp)}</b></td></tr>"
-        )
-    st.markdown(
-        '<div style="overflow-x:auto;margin-top:10px;"><table class="perm-table"><thead><tr>'
-        '<th>Username</th><th>Emp ID</th><th>Employee Name</th><th>Role</th><th>Password</th><th>Departments</th><th>Actions</th>'
-        '</tr></thead><tbody>' + "".join(rows_html) + "</tbody></table></div>",
-        unsafe_allow_html=True,
-    )
+    rows_html = [
+        f"<tr><td><b>{escape(u)}</b></td><td>{escape(c.get('name', u))}</td><td>{escape(c.get('role', 'Viewer'))}</td><td>{escape(', '.join(c.get('departments', [])))}</td></tr>"
+        for u, c in users_db.items()
+    ]
+    st.markdown('<table class="perm-table"><thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Departments</th></tr></thead><tbody>' + "".join(rows_html) + "</tbody></table>", unsafe_allow_html=True)
 
 
 def render_manage_app_console():
-    if (st.session_state.get("auth_user") or {}).get("role") != "Admin":
-        st.error("Permission Denied.")
-        return
-    t1, t2, t3, t4 = st.tabs(["Company Details", "Employee Permissions", "App & Sync", "Audit Log"])
+    t1, t2, t3 = st.tabs(["Company Details", "Employee Permissions", "Audit Log"])
     with t1:
-        render_company_details_page(show_header_bar=True)
+        render_company_details_page(True)
     with t2:
-        render_employee_permissions_page(show_header_card=False)
+        render_employee_permissions_page(True)
     with t3:
-        st.markdown('<div class="perm-card"><div style="font-weight:900;color:#0f172a;">Cache &amp; Google Sheet Sync</div></div>', unsafe_allow_html=True)
-        if st.button("Clear Cache & Reload All Sheets", type="primary"):
-            st.cache_data.clear()
-            st.session_state["masters_initialized"] = False
-            st.session_state["cache_bust"] = int(st.session_state.get("cache_bust", 0)) + 1
-            st.rerun()
-    with t4:
         logs = st.session_state.get("audit_logs", [])
         st.dataframe(pd.DataFrame(logs), use_container_width=True, hide_index=True) if logs else st.info("No audit logs.")
 
@@ -2449,7 +2119,7 @@ if not all_tabs:
     st.stop()
 
 if not st.session_state.get("masters_initialized"):
-    for preload_tab in ("Customer_Master", "Employee_Master"):
+    for preload_tab in ("Customer_Master", "Employee_Master", "Motor_Master", "BOM_Header", "BOM_Items", "Items_Master", "Work_Order_Master", "WO_Material_Issue"):
         if preload_tab in all_tabs:
             try:
                 pull_sheet_to_store(preload_tab)
@@ -2466,21 +2136,23 @@ if st.session_state.get("active_dept") not in allowed_depts:
 qp = st.query_params
 if qp.get("dept") in allowed_depts:
     st.session_state["active_dept"] = qp["dept"]
-    avail = [p for p in DEPARTMENTS[qp["dept"]] if can_access_page(qp["dept"], p) and (p.startswith("__") or p in all_tabs)]
+    avail = [p for p in DEPARTMENTS[qp["dept"]] if can_access_page(qp["dept"], p) and (p.startswith("__") or p in all_tabs or p in ("Work_Order_Master", "WO_Material_Issue", "BOM_Items"))]
     if qp.get("page") in avail:
         st.session_state[f"active_page_{qp['dept']}"] = qp["page"]
     try:
-        if "dept" in st.query_params:
-            del st.query_params["dept"]
-        if "page" in st.query_params:
-            del st.query_params["page"]
+        for k in ("dept", "page"):
+            if k in st.query_params:
+                del st.query_params[k]
         if st.session_state.get("_session_auth_token") and not st.query_params.get("auth"):
             st.query_params["auth"] = st.session_state["_session_auth_token"]
     except Exception:
         pass
 
 selected_dept = st.session_state["active_dept"]
-dept_pages = [p for p in DEPARTMENTS[selected_dept] if can_access_page(selected_dept, p) and (p.startswith("__") or p in all_tabs)] or ["__DASHBOARD__"]
+dept_pages = [
+    p for p in DEPARTMENTS[selected_dept]
+    if can_access_page(selected_dept, p) and (p.startswith("__") or p in all_tabs or p in ("Work_Order_Master", "WO_Material_Issue", "BOM_Items"))
+] or ["__DASHBOARD__"]
 p_key = f"active_page_{selected_dept}"
 if st.session_state.get(p_key) not in dept_pages:
     st.session_state[p_key] = dept_pages[0]
@@ -2500,7 +2172,10 @@ if hb2.button("Logout", key="logout_btn", use_container_width=True):
 auth_tok = quote(str(st.session_state.get("_session_auth_token") or st.query_params.get("auth", "") or ""))
 menu = ['<div class="freedom-menubar">']
 for d_name in allowed_depts:
-    d_pages = [p for p in DEPARTMENTS[d_name] if can_access_page(d_name, p) and (p.startswith("__") or p in all_tabs)]
+    d_pages = [
+        p for p in DEPARTMENTS[d_name]
+        if can_access_page(d_name, p) and (p.startswith("__") or p in all_tabs or p in ("Work_Order_Master", "WO_Material_Issue", "BOM_Items"))
+    ]
     if not d_pages:
         continue
     act_cls = " active-dept" if d_name == selected_dept else ""
@@ -2515,23 +2190,17 @@ menu.append("</div>")
 st.markdown("".join(menu), unsafe_allow_html=True)
 
 st.markdown('<div class="erp-toolbar">', unsafe_allow_html=True)
-tb1, tb2, tb3, tb4, tb5 = st.columns([2.6, 0.9, 0.9, 1.0, 1.2])
+tb1, tb2, tb3, tb4 = st.columns([3.4, 1.0, 1.0, 1.2])
 tb1.markdown(f'<div class="erp-screen-title">{escape(selected_dept)} &#10140; {escape(screen_label)}</div>', unsafe_allow_html=True)
-if has_action("add") and not selected_page.startswith("__") and tb2.button("+ New", key="tb_new", type="primary", use_container_width=True):
-    st.session_state["quick_action_mode"] = "add"
-    st.rerun()
-if has_action("edit") and not selected_page.startswith("__") and tb3.button("Edit", key="tb_edit", use_container_width=True):
-    st.session_state["quick_action_mode"] = "edit"
-    st.rerun()
-if tb4.button("Refresh", key="tb_ref", use_container_width=True):
+if tb3.button("Refresh", key="tb_ref", use_container_width=True):
     st.session_state["masters_initialized"] = False
     st.cache_data.clear()
-    if not selected_page.startswith("__"):
+    if not selected_page.startswith("__") and selected_page in all_tabs:
         pull_sheet_to_store(selected_page, force_refresh=True)
     else:
         st.session_state["cache_bust"] = int(st.session_state.get("cache_bust", 0)) + 1
     st.rerun()
-live_sync = tb5.toggle("Auto-Sync", value=False, disabled=not has_action("auto_sync"), key="top_live_sync")
+live_sync = tb4.toggle("Auto-Sync", value=False, disabled=not has_action("auto_sync"), key="top_live_sync")
 st.markdown("</div>", unsafe_allow_html=True)
 
 if selected_page == "__MANAGE_APP__":
@@ -2543,75 +2212,17 @@ elif selected_page == "__EMPLOYEE_PERMISSIONS__":
 elif selected_page == "__OVERALL_DASHBOARD__":
     render_overall_dashboard_calendar_view(apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups), lookups)
 elif selected_page == "__DASHBOARD__":
-    df_live_raw = attach_delivery_category_column(apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups), "cust_delivery_date")
-    df_live = _filter_live_sale_orders_open_partial_pending(df_live_raw)
-    cust_col = next((c for c in df_live.columns if "customer" in c and "name" in c), None) if not df_live.empty else None
-    cust_options = ["ALL CUSTOMERS"] + (sorted({normalize_text_display(x) for x in df_live[cust_col] if normalize_text_display(x)}, key=str.lower) if cust_col else [])
-    fc1, fc2, fc3 = st.columns([2.4, 1.5, 1.5])
-    sel_customer = fc1.selectbox("Customer Wise Filter (Partial / Open / Pending SOs)", cust_options, key="live_so_cust_filter")
-    status_filter = fc2.selectbox("Status Filter", ["ALL (Partial / Open / Pending)", "PARTIAL", "OPEN", "PENDING"], key="live_so_status_filter")
-    sh_only = fc3.checkbox("Only Shortage SOs", value=False, key="live_so_shortage_only")
-    df_view = df_live.copy()
-    if not df_view.empty:
-        if cust_col and sel_customer != "ALL CUSTOMERS":
-            df_view = df_view[df_view[cust_col].apply(normalize_text_display) == sel_customer]
-        st_cols = [c for c in df_view.columns if "status" in str(c).lower()]
-        if status_filter != "ALL (Partial / Open / Pending)" and st_cols:
-            df_view = df_view[df_view.apply(lambda r: any(status_filter in str(r.get(c, "")).upper() for c in st_cols), axis=1)]
-        sh_col_chk = next((c for c in df_view.columns if "shortage" in c and "item" in c), None)
-        if sh_only and sh_col_chk:
-            df_view = df_view[df_view[sh_col_chk].apply(lambda v: len(split_shortage_entries(v)) > 0)]
-    df_view = df_view.reset_index(drop=True)
-    total_lines = len(df_view)
-    unique_sos = df_view["so_number"].nunique() if (not df_view.empty and "so_number" in df_view.columns) else total_lines
-    sh_col = next((c for c in df_view.columns if "shortage" in c and "item" in c), None)
-    sh_items = sum(len(split_shortage_entries(v)) for v in df_view[sh_col].tolist()) if sh_col else 0
-    sh_nos = sum(ent["qty_nos"] for v in df_view[sh_col].tolist() for ent in split_shortage_entries(v)) if sh_col else 0.0
-    crossed = int((df_view["_del_cat_code"] == "CROSSED").sum()) if "_del_cat_code" in df_view.columns else 0
-    cr_pct = round((crossed / total_lines) * 100, 1) if total_lines else 0.0
-    sh_pct = round((sum(1 for v in df_view[sh_col].tolist() if len(split_shortage_entries(v)) > 0) / total_lines) * 100, 1) if (sh_col and total_lines) else 0.0
-    st.markdown(
-        f'<div class="kpi-grid">'
-        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Active Sale Orders</div><div class="kpi-val">{total_lines}</div><div class="kpi-detail">{unique_sos} SOs</div></div>'
-        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Current Shortage</div><div class="kpi-val">{int(sh_items)}</div><div class="kpi-detail">Order Shortage: {sh_pct}%</div></div>'
-        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Total Shortage Nos</div><div class="kpi-val">{int(round(sh_nos))}</div><div class="kpi-detail">{int(sh_items)} items</div></div>'
-        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Past Delivery Dates</div><div class="kpi-val">{crossed} / {total_lines} ({cr_pct}%)</div><div class="kpi-detail">Overdue Lines</div></div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
-    render_color_legend()
-    disp = prepare_display_dataframe(df_view.drop(columns=["_del_cat_code"], errors="ignore"), lookups, "Live_Tracking")
-    if not disp.empty and has_action("export"):
-        _download_table_button("Export Filtered Sale Orders", disp, screen_label, f"Live_Sale_Orders_{sel_customer.replace(' ', '_')}", "dl_live_so_xlsx")
-    event = st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=390, key="live_so_table", on_select="rerun", selection_mode="single-row")
-    selected_rows = (event.selection.rows if event and getattr(event, "selection", None) else [])
-    if selected_rows:
-        st.session_state["so_detail_idx"] = int(selected_rows[0])
-
-    if not df_view.empty:
-        so_c_pick = next((c for c in df_view.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
-        cust_c_pick = next((c for c in df_view.columns if "customer" in c and "name" in c), None)
-        so_labels = [
-            f"{i + 1}. {normalize_text_display(r.get(so_c_pick, '-')) if so_c_pick else f'Order {i + 1}'} — {normalize_text_display(r.get(cust_c_pick, '-')) if cust_c_pick else ''}"
-            for i, (_, r) in enumerate(df_view.iterrows())
-        ]
-        cur_idx = st.session_state.get("so_detail_idx")
-        safe_idx = int(cur_idx) if (cur_idx is not None and 0 <= int(cur_idx) < len(df_view)) else 0
-        pq1, pq2 = st.columns([5.6, 1.8])
-        picked_so = pq1.selectbox("Select Sale Order to view Full Details (or click row checkbox above)", so_labels, index=safe_idx, key="live_so_pick_sel")
-        if pq2.button("Open Full Details", key="btn_live_so_open", type="primary", use_container_width=True):
-            st.session_state["so_detail_idx"] = so_labels.index(picked_so)
-            st.rerun()
-
-    render_sale_order_detail_drawer(df_view, lookups, state_key="so_detail_idx")
-    st.markdown('<div class="screen-heading">Pending / Open / Partial SO — Shortage Material Requirement</div>', unsafe_allow_html=True)
-    df_short_mat = _build_pending_so_shortage_materials_df(df_view, lookups)
-    if not df_short_mat.empty:
-        if has_action("export"):
-            _download_table_button("Export Shortage Materials", df_short_mat, "Shortage_Materials", "Pending_SO_Shortage_Materials", "dl_short_mat_xlsx")
-        st.dataframe(style_erp_dataframe(df_short_mat), use_container_width=True, hide_index=True, height=280)
-elif selected_page == "Customer NC Register":
-    render_customer_nc_register_page(lookups)
+    df_live = _filter_live_sale_orders_open_partial_pending(apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups))
+    disp = prepare_display_dataframe(df_live, lookups, "Live_Tracking")
+    st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=390)
+elif selected_page == "Work_Order_Master":
+    render_work_order_master_page(lookups)
+elif selected_page == "WO_Material_Issue":
+    render_wo_material_issue_page(lookups)
+elif selected_page == "Production_Plan":
+    render_production_plan_page(lookups)
+elif selected_page == "Production_Actual":
+    render_production_actual_page(lookups)
 else:
     df = load_local_df(selected_page)
     render_colorful_screen_dashboard(df, selected_page, lookups)
@@ -2619,18 +2230,8 @@ else:
     tabs, headers = render_add_edit_tabs(selected_page, df, lookups)
     with tabs[0]:
         disp = prepare_display_dataframe(df, lookups, selected_page)
-        c1, c2 = st.columns([4.5, 1.5])
-        q = c1.text_input("Search", key=f"q_{selected_page}")
-        if q.strip() and not disp.empty:
-            ql = q.strip().lower()
-            mask = pd.Series(False, index=disp.index)
-            for col in disp.columns:
-                mask = mask | disp[col].astype(str).str.lower().str.contains(ql, na=False, regex=False)
-            disp = disp[mask]
         if not disp.empty and has_action("export"):
-            with c2:
-                st.markdown("<div style='padding-top:22px;'></div>", unsafe_allow_html=True)
-                _download_table_button("Export Excel", disp, screen_label, f"{screen_label}", f"dl_{selected_page}", use_container_width=True)
+            _download_table_button("Export Excel", disp, screen_label, f"{screen_label}", f"dl_{selected_page}")
         st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=460)
     t_idx = 1
     if has_action("add") and headers:
