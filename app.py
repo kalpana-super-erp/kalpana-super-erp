@@ -735,11 +735,6 @@ def _get_clean_motor_cards() -> list:
     return out
 
 
-def render_login_gate():
-    init_auth_and_audit()
-    users_db = st.session_state["users_db"]
-    now_ts = time.time()
-
     if st.session_state.get("auth_user"):
         uname = st.session_state["auth_user"].get("username", "")
         last_act = float(st.session_state.get("_last_activity_ts", now_ts) or now_ts)
@@ -747,7 +742,12 @@ def render_login_gate():
             log_audit("SESSION_TIMEOUT", f"Auto-logged out {uname} after 30 mins idle")
             _clear_auth_session(idle_expired=True)
         elif uname in users_db and users_db[uname].get("active", True):
-            _sync_user_session(uname)
+            if not st.query_params.get("auth") and st.session_state.get("_session_auth_token"):
+                try:
+                    st.query_params["auth"] = st.session_state["_session_auth_token"]
+                except Exception:
+                    pass
+            st.session_state["_last_activity_ts"] = now_ts
             return
 
     if not st.session_state.get("auth_user"):
