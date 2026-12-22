@@ -592,6 +592,7 @@ def provision_employees_as_viewers(force: bool = False):
     st.session_state["users_db"] = users_db
     st.session_state["emp_users_provisioned"] = True
 
+
 def _clear_auth_session(idle_expired: bool = False):
     st.session_state["auth_user"] = None
     st.session_state["_session_auth_token"] = ""
@@ -734,6 +735,11 @@ def _get_clean_motor_cards() -> list:
         out.append((title, sub, img_src))
     return out
 
+
+def render_login_gate():
+    init_auth_and_audit()
+    users_db = st.session_state["users_db"]
+    now_ts = float(time.time())
 
     if st.session_state.get("auth_user"):
         uname = st.session_state["auth_user"].get("username", "")
@@ -1123,7 +1129,7 @@ def pull_sheet_to_store(tab_name: str, force_refresh: bool = False):
     st.session_state[f"headers_{tab_name}"] = raw_headers
     st.session_state[f"last_sync_{tab_name}"] = time.time()
     if tab_name == "Employee_Master":
-        provision_employees_as_viewers(force=True)
+        provision_employees_as_viewers(force=False)
     return len(recs), raw_headers
 
 
@@ -1969,11 +1975,8 @@ def _build_fishbone_svg(effect_title: str, ribs: dict, highlighted_cat: str) -> 
     ]
     svg = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="440" viewBox="0 0 1060 440" style="background:#ffffff;font-family:Arial,sans-serif;">',
-        # Tail fin
         '<polygon points="18,175 72,220 18,265" fill="#0284c7" stroke="#0f172a" stroke-width="2.5"/>',
-        # Spine
         '<line x1="72" y1="220" x2="825" y2="220" stroke="#0f172a" stroke-width="6"/>',
-        # Fish head (Effect)
         '<path d="M825,220 C875,155 965,165 1035,220 C965,275 875,285 825,220 Z" fill="#091e3a" stroke="#0284c7" stroke-width="3"/>',
         '<circle cx="978" cy="204" r="9" fill="#ffffff"/><circle cx="981" cy="204" r="4.5" fill="#091e3a"/>',
         f'<text x="928" y="226" fill="#ffffff" font-size="11" font-weight="bold" text-anchor="middle">{escape(effect_title[:24])}</text>',
@@ -2120,7 +2123,7 @@ def render_employee_permissions_page(show_header_card: bool = True):
     )
 
     if show_header_card:
-        st.markdown('<div class="perm-card"><div style="font-size:0.95rem;font-weight:900;color:#0f172a;">Set Employee Permissions</div><div style="font-size:0.75rem;color:#334155;">Select any employee below to update Role, Departments, Pages, and Actions.</div></div>', unsafe_allow_html=True)
+        st.markdown('<div class="perm-card"><div style="font-size:0.95rem;font-weight:900;color:#0f172a;">Set Employee Permissions</div><div style="font-size:0.75rem;color:#334155;">Select any employee below to update Username, Role, Password, Departments, Pages, and Actions.</div></div>', unsafe_allow_html=True)
 
     c_re1, _ = st.columns([2, 6])
     if c_re1.button("Reset All Employees to Viewer", type="secondary", use_container_width=True):
@@ -2156,7 +2159,6 @@ def render_employee_permissions_page(show_header_card: bool = True):
         new_depts = st.multiselect("Allowed Departments", ALL_DEPT_NAMES, default=[d for d in default_depts if d in ALL_DEPT_NAMES])
         new_actions = st.multiselect("Allowed Actions", ALL_ACTIONS, default=[a for a in default_actions if a in ALL_ACTIONS])
         save_perm = st.form_submit_button("Save Permissions", type="primary")
-
 
     if save_perm:
         target_u = re.sub(r"[^a-z0-9_.-]", "", new_username) or sel_u
@@ -2196,7 +2198,6 @@ def render_employee_permissions_page(show_header_card: bool = True):
         log_audit("PERM_UPDATE", f"Updated {sel_u} -> user={target_u}, role={new_role}, actions={final_actions}")
         st.success(f"Permissions saved for {rec.get('name', target_u)} ({target_u}).")
         st.rerun()
-
 
     rows_html = []
     for u, c in users_db.items():
