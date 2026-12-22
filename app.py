@@ -296,6 +296,8 @@ PROFESSIONAL_COLUMN_MAP = {
     "combined_total_amount": "Total Amount",
     "combined_rev_no": "Revision No",
     "motor_part_number": "Motor Part Number",
+    "process_items": "Process Items (BOM)",
+    "process_count": "Process Count",
     "part_number": "Part Number",
     "part_no": "Part Number",
     "motor_name": "Motor Name",
@@ -1273,7 +1275,7 @@ def load_local_df(tab_name: str, auto_pull_if_missing: bool = True) -> pd.DataFr
     return st.session_state.get(k, pd.DataFrame())
 
 
-# ================= WO / BOM / STORE / PLAN / ACTUAL HELPERS =================
+# ================= WO / BOM / PROCESS / MACHINE / EMP / PLAN / ACTUAL HELPERS =================
 def generate_next_wo_id(ref_date: date = None) -> str:
     fy = _get_fy_suffix(ref_date)
     df_wo = load_local_df("Work_Order_Master", auto_pull_if_missing=False)
@@ -1349,6 +1351,66 @@ def get_bom_items_for_part(part_number: str) -> list:
         if items:
             break
     return items
+
+
+def _get_process_list_options() -> list:
+    df_p = load_local_df("Process_Master", auto_pull_if_missing=True)
+    opts = []
+    if not df_p.empty:
+        name_col = _find_col(df_p, ["process_name", "process", "operation_name", "name", "description"])
+        code_col = _find_col(df_p, ["process_code", "code", "process_id"])
+        for _, r in df_p.iterrows():
+            nm = normalize_text_display(r.get(name_col, "")) if name_col else ""
+            cd = normalize_text_display(r.get(code_col, "")) if code_col else ""
+            val = nm or cd
+            if val and val not in opts:
+                opts.append(val)
+    for fallback in ("Cutting", "Turning", "Winding", "Assembly", "Testing", "Painting", "Store Inward"):
+        if fallback not in opts:
+            opts.append(fallback)
+    return opts
+
+
+def _get_machine_code_name_options() -> list:
+    df_m = load_local_df("LIST OF MACHINERIES", auto_pull_if_missing=True)
+    if df_m.empty:
+        df_m = load_local_df("Machine_Master", auto_pull_if_missing=False)
+    opts = []
+    if not df_m.empty:
+        code_col = _find_col(df_m, ["machine_code", "code", "machine_id", "asset_code", "sl_no"])
+        name_col = _find_col(df_m, ["machine_name", "machinery_name", "name", "description"])
+        for _, r in df_m.iterrows():
+            cd = normalize_text_display(r.get(code_col, "")) if code_col else ""
+            nm = normalize_text_display(r.get(name_col, "")) if name_col else ""
+            if cd and nm:
+                lbl = f"{cd} - {nm}" if not nm.lower().startswith(cd.lower()) else nm
+            else:
+                lbl = cd or nm
+            if lbl and lbl not in opts:
+                opts.append(lbl)
+    if not opts:
+        opts = ["KMTC-01 - Standard Machine"]
+    return opts
+
+
+def _get_employee_code_name_options() -> list:
+    df_emp = load_local_df("Employee_Master", auto_pull_if_missing=True)
+    opts = []
+    if not df_emp.empty:
+        code_col = _find_col(df_emp, ["employee_id", "emp_id", "emp_code", "code"])
+        name_col = _find_col(df_emp, ["employee_name", "emp_name", "name"])
+        for _, r in df_emp.iterrows():
+            cd = normalize_text_display(r.get(code_col, "")) if code_col else ""
+            nm = normalize_text_display(r.get(name_col, "")) if name_col else ""
+            if cd and nm:
+                lbl = f"{cd} - {nm}" if not nm.lower().startswith(cd.lower()) else nm
+            else:
+                lbl = cd or nm
+            if lbl and lbl not in opts:
+                opts.append(lbl)
+    if not opts:
+        opts = ["EMP-0001 - SATHIS KUMAR .M"]
+    return opts
 
 
 def get_store_stock_map() -> dict:
@@ -1492,6 +1554,7 @@ def _get_wo_records_map() -> dict:
     dt_c = _find_col(df_wo, ["wo_date"])
     tp_c = _find_col(df_wo, ["wo_type"])
     mp_c = _find_col(df_wo, ["motor_part_number", "part_number"])
+    pi_c = _find_col(df_wo, ["process_items", "bom_items", "selected_items"])
     tq_c = _find_col(df_wo, ["target_qty"])
     dd_c = _find_col(df_wo, ["due_date"])
     st_c = _find_col(df_wo, ["status"])
@@ -1510,6 +1573,7 @@ def _get_wo_records_map() -> dict:
             "motor_part_number_raw": mp_raw,
             "part_number": pn,
             "part_name": pname,
+            "process_items": normalize_text_display(r.get(pi_c, "")) if pi_c else "",
             "target_qty": _safe_float(r.get(tq_c, 0.0), 0.0) if tq_c else 0.0,
             "due_date": normalize_text_display(r.get(dd_c, "")) if dd_c else "",
             "status": normalize_text_display(r.get(st_c, "Pending")) or "Pending",
@@ -1553,6 +1617,7 @@ def render_work_order_master_page(lookups: dict):
                     "WO ID": wo_id,
                     "WO Type": info["wo_type"],
                     "Motor Part Number": info["motor_part_number_raw"],
+                    "Process Items (BOM)": info["process_items"] or "All BOM Items",
                     "Target Qty": info["target_qty"],
                     "Issued Qty Sum": issued_total,
                     "Actual Qty": actual_q,
@@ -1569,13 +1634,26 @@ def render_work_order_master_page(lookups: dict):
         with t_objs[t_idx]:
             auto_wo_id = generate_next_wo_id()
             motor_opts = _get_motor_options()
+            c1, c2 = st.columns(2)
+            wo_date_val = c2.date_input("WO_Date", value=date.today(), key="wo_add_date")
+            c1.text_input("WO_ID (Auto)", value=auto_wo_id, disabled=True, key="wo_add_id")
+            c3, c4 = st.columns(2)
+            wo_type_val = c3.selectbox("WO_Type", ["Inventory WO Order", "SO WO Order", "Labour Work Order"], key="wo_add_type")
+            motor_val = c4.selectbox("Motor_Part_Number", motor_opts if motor_opts else ["No Motor_Master items found"], key="wo_add_motor")
+
+            bom_items = get_bom_items_for_part(motor_val)
+            bom_choices = [f"{b['item_code']} - {b['item_name']} (BOM: {b['bom_qty']:g} {b['uom']})" for b in bom_items]
+            if not bom_choices:
+                bom_choices = [f"{p} (Process Master)" for p in _get_process_list_options()]
+            select_all_bom = st.checkbox("Select All BOM / Process Items for this Part Number", value=True, key="wo_add_sel_all_bom")
+            selected_process_items = st.multiselect(
+                "Process / BOM Items to Include in Work Order (Select any or all)",
+                bom_choices,
+                default=bom_choices if select_all_bom else [],
+                key="wo_add_proc_items",
+            )
+
             with st.form("wo_master_add_form"):
-                c1, c2 = st.columns(2)
-                c1.text_input("WO_ID (Auto)", value=auto_wo_id, disabled=True)
-                wo_date_val = c2.date_input("WO_Date", value=date.today())
-                c3, c4 = st.columns(2)
-                wo_type_val = c3.selectbox("WO_Type", ["Inventory WO Order", "SO WO Order", "Labour Work Order"])
-                motor_val = c4.selectbox("Motor_Part_Number", motor_opts if motor_opts else ["No Motor_Master items found"])
                 c5, c6 = st.columns(2)
                 target_qty_val = c5.number_input("Target_Qty", min_value=1.0, step=1.0, value=10.0)
                 due_date_val = c6.date_input("Due_Date", value=date.today())
@@ -1583,11 +1661,14 @@ def render_work_order_master_page(lookups: dict):
                 submitted = st.form_submit_button("Save Entry", type="primary")
             if submitted:
                 final_wo_id = generate_next_wo_id(wo_date_val)
+                proc_joined = " | ".join(selected_process_items) if selected_process_items else "All BOM Items"
                 row_data = {
                     "WO_ID": final_wo_id,
                     "WO_Date": wo_date_val.strftime("%d/%m/%Y"),
                     "WO_Type": wo_type_val,
                     "Motor_Part_Number": motor_val,
+                    "Process_Items": proc_joined,
+                    "Process_Count": str(len(selected_process_items)),
                     "Target_Qty": str(target_qty_val),
                     "Due_Date": due_date_val.strftime("%d/%m/%Y"),
                     "Status": "Pending",
@@ -1595,7 +1676,7 @@ def render_work_order_master_page(lookups: dict):
                 res = push_row_to_google(tab_name, "add", row_data)
                 if res.get("ok"):
                     pull_sheet_to_store(tab_name, force_refresh=True)
-                    st.success(f"Work Order {final_wo_id} saved.")
+                    st.success(f"Work Order {final_wo_id} saved with {len(selected_process_items)} process item(s).")
                     st.rerun()
         t_idx += 1
 
@@ -1609,6 +1690,13 @@ def render_work_order_master_page(lookups: dict):
             else:
                 motor_opts = _get_motor_options()
                 def_m_idx = motor_opts.index(info["motor_part_number_raw"]) if info["motor_part_number_raw"] in motor_opts else 0
+                ed_motor = st.selectbox("Motor_Part_Number", motor_opts if motor_opts else [info["motor_part_number_raw"]], index=def_m_idx if motor_opts else 0, key="wo_ed_motor")
+                bom_items = get_bom_items_for_part(ed_motor)
+                bom_choices = [f"{b['item_code']} - {b['item_name']} (BOM: {b['bom_qty']:g} {b['uom']})" for b in bom_items] or [f"{p} (Process Master)" for p in _get_process_list_options()]
+                existing_proc = [x.strip() for x in str(info.get("process_items", "")).split(" | ") if x.strip()]
+                valid_defaults = [x for x in existing_proc if x in bom_choices] or bom_choices
+                ed_proc_items = st.multiselect("Process / BOM Items", bom_choices, default=valid_defaults, key="wo_ed_proc_items")
+
                 with st.form("wo_master_edit_form"):
                     c1, c2 = st.columns(2)
                     c1.text_input("WO_ID", value=sel_wo, disabled=True)
@@ -1616,10 +1704,9 @@ def render_work_order_master_page(lookups: dict):
                     c3, c4 = st.columns(2)
                     types = ["Inventory WO Order", "SO WO Order", "Labour Work Order"]
                     ed_type = c3.selectbox("WO_Type", types, index=types.index(info["wo_type"]) if info["wo_type"] in types else 0)
-                    ed_motor = c4.selectbox("Motor_Part_Number", motor_opts if motor_opts else [info["motor_part_number_raw"]], index=def_m_idx if motor_opts else 0)
+                    ed_qty = c4.number_input("Target_Qty", min_value=1.0, step=1.0, value=max(1.0, info["target_qty"]))
                     c5, c6 = st.columns(2)
-                    ed_qty = c5.number_input("Target_Qty", min_value=1.0, step=1.0, value=max(1.0, info["target_qty"]))
-                    ed_due = c6.date_input("Due_Date", value=try_parse_date(info["due_date"]) or date.today())
+                    ed_due = c5.date_input("Due_Date", value=try_parse_date(info["due_date"]) or date.today())
                     c6.text_input("Status (Auto - Locked)", value=info["status"], disabled=True)
                     upd_ok = st.form_submit_button("Update Entry", type="primary")
                 if upd_ok:
@@ -1629,6 +1716,8 @@ def render_work_order_master_page(lookups: dict):
                         "WO_Date": ed_date.strftime("%d/%m/%Y"),
                         "WO_Type": ed_type,
                         "Motor_Part_Number": ed_motor,
+                        "Process_Items": " | ".join(ed_proc_items) if ed_proc_items else "All BOM Items",
+                        "Process_Count": str(len(ed_proc_items)),
                         "Target_Qty": str(ed_qty),
                         "Due_Date": ed_due.strftime("%d/%m/%Y"),
                         "Status": auto_st,
@@ -1751,6 +1840,9 @@ def render_production_plan_page(lookups: dict):
             else:
                 sel_wo = st.selectbox("Work_Order_No", list(wo_map.keys()), key="pp_wo_sel")
                 wo_info = wo_map[sel_wo]
+                if wo_info.get("process_items"):
+                    st.info(f"WO Process Items: **{wo_info['process_items']}**")
+
                 bom_items = get_bom_items_for_part(wo_info["part_number"])
                 stock_map = get_store_stock_map()
                 missing_bom_items = []
@@ -1764,6 +1856,10 @@ def render_production_plan_page(lookups: dict):
                     st.error("BOM Item Shortage / Missing Detected: " + "; ".join(missing_bom_items))
                     accept_missing = st.checkbox("OK / Accept missing BOM items and proceed with Production Plan", key="pp_accept_missing")
 
+                proc_opts = _get_process_list_options()
+                machine_opts = _get_machine_code_name_options()
+                emp_opts = _get_employee_code_name_options()
+
                 with st.form("pp_add_form"):
                     c1, c2 = st.columns(2)
                     plan_id = c1.text_input("Plan_ID", value=f"PP-{int(time.time()) % 1000:03d}/{_get_fy_suffix()}")
@@ -1772,12 +1868,13 @@ def render_production_plan_page(lookups: dict):
                     part_no = c3.text_input("Part_Number", value=wo_info["part_number"], disabled=True)
                     part_name = c4.text_input("Part_Name", value=wo_info["part_name"], disabled=True)
                     c5, c6 = st.columns(2)
-                    proc_from = c5.text_input("Process_Name_From", value="Cutting")
-                    proc_to = c6.text_input("Process_Name_To", value="Store Inward")
+                    proc_from = c5.selectbox("Process_Name_From (Process Master)", proc_opts, index=0)
+                    def_to = proc_opts.index("Store Inward") if "Store Inward" in proc_opts else min(1, len(proc_opts) - 1)
+                    proc_to = c6.selectbox("Process_Name_To (Process Master)", proc_opts, index=def_to)
                     c7, c8 = st.columns(2)
-                    machine = c7.text_input("Machine_Name", value="KMTC-01")
+                    machine = c7.selectbox("Machine_Name (Code - Machine Name)", machine_opts)
                     plan_qty = c8.number_input("Plan_Qty", min_value=1.0, max_value=max(1.0, wo_info["target_qty"]), value=min(10.0, max(1.0, wo_info["target_qty"])))
-                    emp = st.text_input("Planned_Employee", value="EMP-0001")
+                    emp = st.selectbox("Planned_Employee (Code - Employee Name)", emp_opts)
                     save_pp = st.form_submit_button("Save Entry", type="primary")
                 if save_pp:
                     if missing_bom_items and not accept_missing:
@@ -1789,10 +1886,10 @@ def render_production_plan_page(lookups: dict):
                             "Work_Order_No": sel_wo,
                             "Part_Number": part_no,
                             "Part_Name": part_name,
-                            "Process_Name_From": proc_from.strip(),
-                            "Process_Name_To": proc_to.strip(),
-                            "Machine_Name": machine.strip(),
-                            "Planned_Employee": emp.strip(),
+                            "Process_Name_From": proc_from,
+                            "Process_Name_To": proc_to,
+                            "Machine_Name": machine,
+                            "Planned_Employee": emp,
                             "Plan_Qty": str(plan_qty),
                             "Plan_Status (Normal/Contingency)": "Contingency" if missing_bom_items else "Normal",
                             "Contingency_Reason": "; ".join(missing_bom_items) if missing_bom_items else "",
@@ -1803,6 +1900,92 @@ def render_production_plan_page(lookups: dict):
                             st.rerun()
 
 
+def _build_plan_vs_actual_df(df_plan: pd.DataFrame, df_act: pd.DataFrame) -> pd.DataFrame:
+    plan_agg = {}
+    if not df_plan.empty:
+        pid_c = _find_col(df_plan, ["plan_id"])
+        wo_c = _find_col(df_plan, ["work_order_no", "wo_id"])
+        pn_c = _find_col(df_plan, ["part_number"])
+        nm_c = _find_col(df_plan, ["part_name"])
+        pf_c = _find_col(df_plan, ["process_name_from"])
+        pt_c = _find_col(df_plan, ["process_name_to"])
+        mc_c = _find_col(df_plan, ["machine_name"])
+        em_c = _find_col(df_plan, ["planned_employee"])
+        pq_c = _find_col(df_plan, ["plan_qty"])
+        for _, r in df_plan.iterrows():
+            pid = normalize_text_display(r.get(pid_c, "")) if pid_c else ""
+            wo = normalize_text_display(r.get(wo_c, "")) if wo_c else ""
+            key = pid or f"{wo}|{normalize_text_display(r.get(pf_c, ''))}"
+            if not key:
+                continue
+            rec = plan_agg.setdefault(key, {
+                "Plan ID": pid or "-",
+                "WO No": wo or "-",
+                "Part Number": normalize_text_display(r.get(pn_c, "")) if pn_c else "-",
+                "Part Name": normalize_text_display(r.get(nm_c, "")) if nm_c else "-",
+                "Process From": normalize_text_display(r.get(pf_c, "")) if pf_c else "-",
+                "Process To": normalize_text_display(r.get(pt_c, "")) if pt_c else "-",
+                "Machine": normalize_text_display(r.get(mc_c, "")) if mc_c else "-",
+                "Employee": normalize_text_display(r.get(em_c, "")) if em_c else "-",
+                "Plan Qty": 0.0,
+                "Actual Qty": 0.0,
+                "Rejection Qty": 0.0,
+            })
+            rec["Plan Qty"] += _safe_float(r.get(pq_c, 0.0), 0.0) if pq_c else 0.0
+
+    if not df_act.empty:
+        pid_c = _find_col(df_act, ["plan_id"])
+        wo_c = _find_col(df_act, ["work_order_no", "wo_id"])
+        aq_c = _find_col(df_act, ["actual_qty", "qty"])
+        rq_c = _find_col(df_act, ["rejection_qty", "rej_qty"])
+        for _, r in df_act.iterrows():
+            pid = normalize_text_display(r.get(pid_c, "")) if pid_c else ""
+            wo = normalize_text_display(r.get(wo_c, "")) if wo_c else ""
+            key = pid if pid in plan_agg else next((k for k, v in plan_agg.items() if wo and v["WO No"] == wo), pid or wo)
+            rec = plan_agg.setdefault(key, {
+                "Plan ID": pid or "-",
+                "WO No": wo or "-",
+                "Part Number": "-",
+                "Part Name": "-",
+                "Process From": "-",
+                "Process To": "-",
+                "Machine": "-",
+                "Employee": "-",
+                "Plan Qty": 0.0,
+                "Actual Qty": 0.0,
+                "Rejection Qty": 0.0,
+            })
+            rec["Actual Qty"] += _safe_float(r.get(aq_c, 0.0), 0.0) if aq_c else 0.0
+            rec["Rejection Qty"] += _safe_float(r.get(rq_c, 0.0), 0.0) if rq_c else 0.0
+
+    rows = []
+    for i, rec in enumerate(plan_agg.values(), 1):
+        p_q = rec["Plan Qty"]
+        a_q = rec["Actual Qty"]
+        r_q = rec["Rejection Qty"]
+        var_q = a_q - p_q
+        ach_pct = round((a_q / p_q) * 100, 1) if p_q > 0 else (100.0 if a_q > 0 else 0.0)
+        status = "Achieved" if (p_q > 0 and a_q >= p_q) else ("Partial" if a_q > 0 else "Pending")
+        rows.append({
+            "Sl.No": i,
+            "Plan ID": rec["Plan ID"],
+            "WO No": rec["WO No"],
+            "Part Number": rec["Part Number"],
+            "Part Name": rec["Part Name"],
+            "Process From": rec["Process From"],
+            "Process To": rec["Process To"],
+            "Machine": rec["Machine"],
+            "Employee": rec["Employee"],
+            "Plan Qty": p_q,
+            "Actual Qty": a_q,
+            "Variance": var_q,
+            "Rejection Qty": r_q,
+            "Achievement %": f"{ach_pct}%",
+            "Status": status,
+        })
+    return pd.DataFrame(rows)
+
+
 def render_production_actual_page(lookups: dict):
     tab_name = "Production_Actual"
     df_a = load_local_df(tab_name, auto_pull_if_missing=True)
@@ -1811,15 +1994,45 @@ def render_production_actual_page(lookups: dict):
     wo_map = _get_wo_records_map()
     df_p = load_local_df("Production_Plan", auto_pull_if_missing=True)
 
-    tabs, headers = render_add_edit_tabs(tab_name, df_a, lookups)
+    headers = st.session_state.get(f"headers_{tab_name}") or pull_sheet_to_store(tab_name)[1]
+    tab_labels = ["List / View", "Plan vs Actual Analysis"]
+    if has_action("add") and headers:
+        tab_labels.append("Add Record")
+    if has_action("edit") and headers and not df_a.empty:
+        tab_labels.append("Edit Record")
+    tabs = st.tabs(tab_labels)
+
     with tabs[0]:
         disp = prepare_display_dataframe(df_a, lookups, tab_name)
         if not disp.empty and has_action("export"):
             _download_table_button("Export Production Actual", disp, "Production_Actual", "Production_Actual", "dl_pa_xlsx")
         st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=400)
 
+    with tabs[1]:
+        df_pva = _build_plan_vs_actual_df(df_p, df_a)
+        if df_pva.empty:
+            st.info("No Plan / Actual records available for analysis.")
+        else:
+            tot_p = df_pva["Plan Qty"].sum()
+            tot_a = df_pva["Actual Qty"].sum()
+            tot_r = df_pva["Rejection Qty"].sum()
+            ach = round((tot_a / tot_p) * 100, 1) if tot_p > 0 else 0.0
+            st.markdown(
+                f'<div class="kpi-grid">'
+                f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total Plan Qty</div><div class="kpi-val">{tot_p:g}</div><div class="kpi-detail">Production_Plan</div></div>'
+                f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Total Actual Qty</div><div class="kpi-val">{tot_a:g}</div><div class="kpi-detail">Achievement: {ach}%</div></div>'
+                f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Total Rejection</div><div class="kpi-val">{tot_r:g}</div><div class="kpi-detail">Scrap / Rework</div></div>'
+                f'<div class="kpi-card kpi-amber"><div class="kpi-label">Net Variance</div><div class="kpi-val">{(tot_a - tot_p):+g}</div><div class="kpi-detail">Actual - Plan</div></div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+            if has_action("export"):
+                _download_table_button("Export Plan vs Actual", df_pva, "Plan_vs_Actual", "Plan_vs_Actual_Analysis", "dl_pva_xlsx")
+            st.dataframe(style_erp_dataframe(df_pva), use_container_width=True, hide_index=True, height=380)
+
+    t_idx = 2
     if has_action("add") and headers:
-        with tabs[1]:
+        with tabs[t_idx]:
             if not wo_map:
                 st.warning("No Work Orders available.")
             else:
@@ -1854,7 +2067,7 @@ def render_production_actual_page(lookups: dict):
                         c7, c8 = st.columns(2)
                         actual_qty = c7.number_input("Actual_Qty", min_value=0.0, step=1.0, value=1.0)
                         rej_qty = c8.number_input("Rejection_Qty", min_value=0.0, step=1.0, value=0.0)
-                        logged_by = st.text_input("Logged_By", value=st.session_state["auth_user"]["name"])
+                        logged_by = st.selectbox("Logged_By (Code - Employee Name)", _get_employee_code_name_options())
                         save_pa = st.form_submit_button("Save Entry", type="primary")
                     if save_pa:
                         row_data = {
@@ -1874,6 +2087,23 @@ def render_production_actual_page(lookups: dict):
                             pull_sheet_to_store(tab_name, force_refresh=True)
                             sync_wo_status_to_sheet_and_mem(sel_wo)
                             st.rerun()
+        t_idx += 1
+
+    if has_action("edit") and headers and not df_a.empty:
+        with tabs[t_idx]:
+            chosen_id = st.selectbox("Select Sl.No", df_a["id"].tolist(), key=f"edit_id_{tab_name}")
+            row_idx = df_a.index[df_a["id"] == chosen_id][0]
+            upd_row = {}
+            cols_ui = st.columns(2)
+            for hi, hn in enumerate(headers):
+                if str(hn).strip():
+                    cdb = to_col_name(hn, hi)
+                    upd_row[hn] = cols_ui[hi % 2].text_input(hn, value=str(df_a.loc[row_idx, cdb]) if cdb in df_a.columns else "", key=f"ed_{tab_name}_{chosen_id}_{hn}")
+            if st.button("Update Entry", type="primary", key=f"upd_{tab_name}"):
+                r = push_row_to_google(tab_name, "update", upd_row, row_number=int(row_idx) + 2)
+                if r.get("ok"):
+                    pull_sheet_to_store(tab_name, force_refresh=True)
+                    st.rerun()
 
 
 def build_reference_lookups():
@@ -3103,7 +3333,7 @@ if not all_tabs:
     st.stop()
 
 if not st.session_state.get("masters_initialized"):
-    for preload_tab in ("Customer_Master", "Employee_Master", "Motor_Master", "BOM_Header", "BOM_Items", "Items_Master", "Work_Order_Master", "WO_Material_Issue"):
+    for preload_tab in ("Customer_Master", "Employee_Master", "Motor_Master", "Process_Master", "LIST OF MACHINERIES", "BOM_Header", "BOM_Items", "Items_Master", "Work_Order_Master", "WO_Material_Issue"):
         if preload_tab in all_tabs:
             try:
                 pull_sheet_to_store(preload_tab)
@@ -3331,9 +3561,5 @@ else:
                     st.rerun()
 
 if live_sync and has_action("auto_sync"):
-    last_auto = float(st.session_state.get("_last_auto_sync_ts", 0.0))
-    if time.time() - last_auto >= AUTO_SYNC_SECONDS:
-        st.session_state["_last_auto_sync_ts"] = time.time()
-        st.cache_data.clear()
-        st.rerun()
-
+    time.sleep(AUTO_SYNC_SECONDS)
+    st.rerun()
