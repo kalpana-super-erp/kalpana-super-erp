@@ -2133,11 +2133,12 @@ def render_employee_permissions_page(show_header_card: bool = True):
     sel_u = st.selectbox("Select Employee / User", usernames, format_func=lambda k: f"{users_db[k].get('name', k)} ({k}) — {users_db[k].get('role', 'Viewer')}", key="perm_sel_user")
     rec = users_db[sel_u]
 
-    with st.form("edit_employee_permission_form"):
-        f1, f2, f3 = st.columns([2, 2, 1.2])
-        new_role = f1.selectbox("Role", ["Viewer", "Operator", "Manager", "Admin"], index=["Viewer", "Operator", "Manager", "Admin"].index(rec.get("role", "Viewer")) if rec.get("role", "Viewer") in ["Viewer", "Operator", "Manager", "Admin"] else 0)
-        new_pw = f2.text_input("Password (First 4 letters + @123)", value=rec.get("default_password") or _build_employee_password(rec.get("name", sel_u)))
-        new_active = f3.checkbox("Active", value=bool(rec.get("active", True)))
+        with st.form("edit_employee_permission_form"):
+        f1, f2, f3, f4 = st.columns([1.8, 1.8, 1.8, 1.0])
+        new_username = f1.text_input("Username", value=sel_u).strip().lower()
+        new_role = f2.selectbox("Role", ["Viewer", "Operator", "Manager", "Admin"], index=["Viewer", "Operator", "Manager", "Admin"].index(rec.get("role", "Viewer")) if rec.get("role", "Viewer") in ["Viewer", "Operator", "Manager", "Admin"] else 0)
+        new_pw = f3.text_input("Password (First 4 letters + @123)", value=rec.get("default_password") or _build_employee_password(rec.get("name", sel_u)))
+        new_active = f4.checkbox("Active", value=bool(rec.get("active", True)))
 
         preset = ROLE_PRESETS.get(new_role, ROLE_PRESETS["Viewer"])
         default_depts = preset["departments"] if new_role == "Viewer" else rec.get("departments", preset["departments"])
@@ -2148,6 +2149,11 @@ def render_employee_permissions_page(show_header_card: bool = True):
         save_perm = st.form_submit_button("Save Permissions", type="primary")
 
     if save_perm:
+        target_u = re.sub(r"[^a-z0-9_.-]", "", new_username) or sel_u
+        if target_u != sel_u and target_u in users_db:
+            st.error(f"Username '{target_u}' already exists.")
+            st.stop()
+
         if new_role == "Viewer":
             final_actions = ["view", "export"]
             final_depts = [d for d in new_depts if d != "Manage App"] or list(NON_ADMIN_DEPTS)
@@ -2161,7 +2167,7 @@ def render_employee_permissions_page(show_header_card: bool = True):
             final_depts = [d for d in new_depts if d != "Manage App"]
             final_pages = [p for d in final_depts for p in DEPARTMENTS[d]]
 
-        salt = rec.get("salt") or f"salt_{sel_u}"
+        salt = rec.get("salt") or f"salt_{target_u}"
         rec["role"] = new_role
         rec["active"] = bool(new_active)
         rec["departments"] = final_depts
@@ -2170,11 +2176,17 @@ def render_employee_permissions_page(show_header_card: bool = True):
         if new_pw.strip():
             rec["default_password"] = new_pw.strip()
             rec["pw_hash"] = _hash_password(new_pw.strip(), salt)
-        users_db[sel_u] = rec
+
+        if target_u != sel_u:
+            users_db.pop(sel_u, None)
+        users_db[target_u] = rec
         st.session_state["users_db"] = users_db
-        log_audit("PERM_UPDATE", f"Updated {sel_u} -> role={new_role}, actions={final_actions}")
-        st.success(f"Permissions saved for {rec.get('name', sel_u)}.")
+        if (st.session_state.get("auth_user") or {}).get("username") == sel_u:
+            _sync_user_session(target_u)
+        log_audit("PERM_UPDATE", f"Updated {sel_u} -> user={target_u}, role={new_role}, actions={final_actions}")
+        st.success(f"Permissions saved for {rec.get('name', target_u)} ({target_u}).")
         st.rerun()
+
 
     rows_html = []
     for u, c in users_db.items():
