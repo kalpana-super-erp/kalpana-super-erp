@@ -565,18 +565,19 @@ def provision_employees_as_viewers(force: bool = False):
 
         if matched_u:
             rec = users_db[matched_u]
-            stable_salt = rec.get("salt") or salt
             rec["emp_id"] = emp_id or rec.get("emp_id", "")
             rec["emp_name"] = emp_name
             rec["name"] = emp_name
-            rec["role"] = "Viewer"
             rec["active"] = True
-            rec["departments"] = list(viewer_preset["departments"])
-            rec["pages"] = list(viewer_preset["pages"])
-            rec["actions"] = ["view", "export"]
-            rec["default_password"] = pw
-            rec["salt"] = stable_salt
-            rec["pw_hash"] = _hash_password(pw, stable_salt)
+            if force or not rec.get("pw_hash"):
+                stable_salt = rec.get("salt") or salt
+                rec["role"] = "Viewer"
+                rec["departments"] = list(viewer_preset["departments"])
+                rec["pages"] = list(viewer_preset["pages"])
+                rec["actions"] = ["view", "export"]
+                rec["default_password"] = pw
+                rec["salt"] = stable_salt
+                rec["pw_hash"] = _hash_password(pw, stable_salt)
         else:
             uname = _build_employee_username(emp_name, emp_id, existing_keys)
             existing_keys.add(uname)
@@ -590,7 +591,6 @@ def provision_employees_as_viewers(force: bool = False):
 
     st.session_state["users_db"] = users_db
     st.session_state["emp_users_provisioned"] = True
-
 
 def _clear_auth_session(idle_expired: bool = False):
     st.session_state["auth_user"] = None
