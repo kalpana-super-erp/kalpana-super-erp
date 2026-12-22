@@ -18,7 +18,7 @@ import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 st.set_page_config(
-    page_title="Kalpana Super ERP — KALPANA ENGINEERING WORKS",
+    page_title="Super ERP",
     page_icon="K",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -44,6 +44,68 @@ WEB_APP_URL = _get_secret(
 SECRET_KEY = _get_secret("SECRET_KEY", "SUPERAPP2026")
 AUTO_SYNC_SECONDS = 60
 IDLE_TIMEOUT_SECONDS = 30 * 60  # 30 minutes auto-logout on inactivity
+
+DEFAULT_COMPANY_DETAILS = {
+    "name": "KALPANA ENGINEERING WORKS",
+    "print_name": "KALPANA ENGINEERING WORKS",
+    "erp_title": "KALPANA SUPER ERP",
+    "tagline": "Precision Electric Motors Portal",
+    "billing_address": "68/3, Athipalayam Road, Chinnavedampatti, Coimbatore-641049",
+    "delivery_address": "68/3, Athipalayam Road, Chinnavedampatti, Coimbatore-641049",
+    "city": "Coimbatore",
+    "state": "Tamil Nadu",
+    "country": "India",
+    "pincode": "641049",
+    "phone_no": "0422-2331546,2332917,4376336",
+    "fax": "0422-2330187",
+    "mobile_no": "",
+    "email": "kalpanamotors81@gmail.com",
+    "website": "www.kalpanamotors.com",
+    "currency": "Rs.",
+    "finance_start": "01/04/2026",
+    "finance_end": "31/03/2027",
+    "book_from": "01/04/2026",
+    "gstin": "33ALJPK2497D1Z5",
+    "pan_it_no": "",
+    "pf_no": "",
+    "esi_no": "",
+    "iec_no": "",
+    "cin_no": "",
+    "login_method": "User Name Password",
+    "einv_user": "",
+    "einv_pswd": "",
+    "multiple_division": True,
+    "lock_data": False,
+    "since_year": 1981,
+    "logo_data_uri": "",
+    "iso_text": "",
+}
+
+
+def get_company_profile() -> dict:
+    if "company_details" not in st.session_state or not isinstance(st.session_state["company_details"], dict):
+        st.session_state["company_details"] = dict(DEFAULT_COMPANY_DETAILS)
+    prof = st.session_state["company_details"]
+    name = str(prof.get("name") or DEFAULT_COMPANY_DETAILS["name"]).strip() or DEFAULT_COMPANY_DETAILS["name"]
+    print_name = str(prof.get("print_name") or name).strip() or name
+    short_word = (name.split()[0] if name.split() else name).upper()
+    erp_title = str(prof.get("erp_title") or f"{short_word} SUPER ERP").strip() or f"{short_word} SUPER ERP"
+    try:
+        since_year = int(prof.get("since_year") or 1981)
+    except Exception:
+        since_year = 1981
+    years = max(1, date.today().year - since_year)
+    return {
+        **DEFAULT_COMPANY_DETAILS,
+        **prof,
+        "name": name,
+        "print_name": print_name,
+        "erp_title": erp_title,
+        "since_year": since_year,
+        "years": years,
+        "since_text": f"SINCE {since_year} ({years}+ YRS)",
+    }
+
 
 COMPANY_NAME = "KALPANA ENGINEERING WORKS"
 COMPANY_SINCE_YEAR = 1981
@@ -132,6 +194,7 @@ DEPARTMENTS = {
     ],
     "Manage App": [
         "__MANAGE_APP__",
+        "__COMPANY_DETAILS__",
         "__EMPLOYEE_PERMISSIONS__",
     ],
 }
@@ -174,6 +237,7 @@ PAGE_LABELS = {
     "__SO_360__": "360 Order Tracker",
     "__PERFORMANCE_CARD__": "Performance Card",
     "__MANAGE_APP__": "Manage App Console",
+    "__COMPANY_DETAILS__": "Company Details",
     "__EMPLOYEE_PERMISSIONS__": "Employee Permissions",
     "SO_Master": "Sale Order",
     "Invoice_Master": "Invoice",
@@ -346,6 +410,7 @@ st.markdown(
     .obj-st-warn { text-align: center !important; background: #fef3c7 !important; color: #92400e !important; font-weight: 800 !important; }
 
     .perm-card { background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%); border: 1px solid #93c5fd; border-left: 5px solid #1d4ed8; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08); }
+    .company-hdr-bar { background: linear-gradient(90deg, #334155 0%, #475569 100%); color: #ffffff; text-align: center; font-weight: 800; letter-spacing: 0.8px; font-size: 0.96rem; padding: 8px 12px; border-radius: 8px 8px 0 0; margin-bottom: 10px; }
     .perm-table { width: 100%; border-collapse: collapse; background: #ffffff; border-radius: 8px; overflow: hidden; }
     .perm-table th { background: linear-gradient(90deg, #091e3a 0%, #1d4ed8 100%); color: #ffffff; font-size: 0.73rem; font-weight: 800; padding: 8px 8px; border: 1px solid #cbd5e1; text-align: left; }
     .perm-table td { border: 1px solid #cbd5e1; padding: 7px 8px; font-size: 0.72rem; font-weight: 600; color: #0f172a; vertical-align: middle; }
@@ -650,7 +715,7 @@ def can_access_page(dept_name: str, page_code: str) -> bool:
     role = u.get("role", "Viewer")
     if role == "Admin":
         return True
-    if dept_name == "Manage App" or page_code in ("__MANAGE_APP__", "__EMPLOYEE_PERMISSIONS__"):
+    if dept_name == "Manage App" or page_code in ("__MANAGE_APP__", "__COMPANY_DETAILS__", "__EMPLOYEE_PERMISSIONS__"):
         return False
     if role == "Viewer":
         return dept_name in NON_ADMIN_DEPTS and page_code in VIEWER_PAGES
@@ -663,20 +728,24 @@ def _file_to_data_uri(path: Path, mime: str) -> str:
 
 
 def _load_logo_data_uri() -> str:
+    prof = get_company_profile()
+    if prof.get("logo_data_uri"):
+        return str(prof["logo_data_uri"])
     for p in (Path("logo.png"), Path("assets/logo.png"), Path("static/logo.png")):
         if p.exists():
             try:
                 return _file_to_data_uri(p, "image/png")
             except Exception:
                 pass
+    short_title = (prof["name"].split()[0] if prof["name"].split() else "ERP")[:10]
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="104" viewBox="0 0 90 104">'
         '<defs><radialGradient id="kg" cx="50%" cy="45%" r="60%"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#1e1b6b"/></radialGradient></defs>'
         '<rect x="3" y="3" width="84" height="76" rx="6" fill="url(#kg)" stroke="#1e1b6b" stroke-width="2"/>'
-        '<text x="45" y="46" fill="#ffffff" font-family="Georgia,serif" font-style="italic" font-weight="bold" font-size="21" text-anchor="middle">Kalpana</text>'
+        f'<text x="45" y="46" fill="#ffffff" font-family="Georgia,serif" font-style="italic" font-weight="bold" font-size="18" text-anchor="middle">{escape(short_title)}</text>'
         '<path d="M12 58 L78 46" stroke="#f1f5f9" stroke-width="3.2" stroke-linecap="round"/>'
-        '<text x="45" y="73" fill="#7dd3fc" font-family="Arial,sans-serif" font-weight="bold" font-size="8" text-anchor="middle">ENERGY SAVINGS...</text>'
-        f'<text x="45" y="96" fill="#0f172a" font-family="Arial,sans-serif" font-weight="bold" font-size="11" text-anchor="middle">Since {COMPANY_SINCE_YEAR}</text>'
+        '<text x="45" y="73" fill="#7dd3fc" font-family="Arial,sans-serif" font-weight="bold" font-size="8" text-anchor="middle">SUPER ERP</text>'
+        f'<text x="45" y="96" fill="#0f172a" font-family="Arial,sans-serif" font-weight="bold" font-size="11" text-anchor="middle">Since {prof["since_year"]}</text>'
         '</svg>'
     )
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
@@ -771,12 +840,13 @@ def render_login_gate():
                 return
             st.session_state["_idle_logged_out_msg"] = True
 
+    prof = get_company_profile()
     logo_uri = _load_logo_data_uri()
     st.markdown(
         f'<div class="login-top-bar">'
-        f'<div class="login-brand-row"><img class="login-logo-box" src="{logo_uri}" alt="Kalpana Logo"/>'
-        f'<div><div class="login-company-h1">{COMPANY_NAME}</div><div class="login-company-sub">Kalpana Super ERP &bull; Precision Electric Motors Portal</div></div></div>'
-        f'<div class="login-since-pill">SINCE {COMPANY_SINCE_YEAR} <span class="login-years-chip">{COMPANY_YEARS}+ YEARS</span></div></div>',
+        f'<div class="login-brand-row"><img class="login-logo-box" src="{logo_uri}" alt="Company Logo"/>'
+        f'<div><div class="login-company-h1">{escape(prof["name"])}</div><div class="login-company-sub">{escape(prof["erp_title"])} &bull; {escape(prof["tagline"])}</div></div></div>'
+        f'<div class="login-since-pill">SINCE {prof["since_year"]} <span class="login-years-chip">{prof["years"]}+ YEARS</span></div></div>',
         unsafe_allow_html=True,
     )
     if st.session_state.get("_idle_logged_out_msg"):
@@ -836,7 +906,7 @@ def render_login_gate():
     )
     st.markdown(
         f'<div class="motor-gallery-grid">{cards_html}</div>'
-        f'<div class="login-bottom-strip">{COMPANY_NAME} &bull; {COMPANY_SINCE}</div>',
+        f'<div class="login-bottom-strip">{escape(prof["name"])} &bull; {escape(prof["since_text"])}</div>',
         unsafe_allow_html=True,
     )
     st.stop()
@@ -2102,6 +2172,120 @@ def render_customer_nc_register_page(lookups: dict):
     render_7_qc_tools_panel(df_nc, lookups)
 
 
+def render_company_details_page(show_header_bar: bool = True):
+    if (st.session_state.get("auth_user") or {}).get("role") != "Admin":
+        st.error("Permission Denied. Only Admin can edit Company Details.")
+        return
+    prof = get_company_profile()
+    if show_header_bar:
+        st.markdown('<div class="company-hdr-bar">COMPANY DETAILS</div>', unsafe_allow_html=True)
+
+    with st.form("company_details_form"):
+        c_name = st.text_input("Name", value=prof["name"])
+        c_print_name = st.text_input("Print Name", value=prof["print_name"])
+
+        col_l, col_r, col_logo = st.columns([4.2, 4.2, 2.0], gap="medium")
+        with col_l:
+            c_bill = st.text_area("Billing Address", value=prof["billing_address"], height=82)
+            c_city = st.text_input("City", value=prof["city"])
+            c_state = st.text_input("State", value=prof["state"])
+            c_country = st.text_input("Country", value=prof["country"])
+            c_pincode = st.text_input("Pincode", value=prof["pincode"])
+            c_phone = st.text_input("Phone No.", value=prof["phone_no"])
+            c_fax = st.text_input("Fax", value=prof["fax"])
+            c_mobile = st.text_input("Mobile No.", value=prof["mobile_no"])
+            c_email = st.text_input("E-mail", value=prof["email"])
+            c_currency = st.text_input("Currency", value=prof["currency"])
+            fy1, fy2 = st.columns(2)
+            c_fy_start = fy1.text_input("Finance Start", value=prof["finance_start"])
+            c_fy_end = fy2.text_input("End", value=prof["finance_end"])
+            c_book_from = st.text_input("Book From", value=prof["book_from"])
+            c_gstin = st.text_input("GSTIN", value=prof["gstin"])
+            c_einv_user = st.text_input("E-inv user", value=prof["einv_user"])
+            c_einv_pswd = st.text_input("E-inv pswd", value=prof["einv_pswd"], type="password")
+
+        with col_r:
+            c_del = st.text_area("Delivery Address", value=prof["delivery_address"], height=82)
+            c_website = st.text_input("Website", value=prof["website"])
+            c_pan = st.text_input("PAN / IT No.", value=prof["pan_it_no"])
+            c_pf = st.text_input("PF No.", value=prof["pf_no"])
+            c_esi = st.text_input("ESI No.", value=prof["esi_no"])
+            c_iec = st.text_input("Import Export Code", value=prof["iec_no"])
+            c_cin = st.text_input("CIN No.", value=prof["cin_no"])
+            login_opts = ["User Name Password", "OTP Login", "SSO Login"]
+            lm_idx = login_opts.index(prof["login_method"]) if prof["login_method"] in login_opts else 0
+            c_login_method = st.selectbox("Login Method", login_opts, index=lm_idx)
+            c_erp_title = st.text_input("ERP Banner Title (leave blank for auto)", value=prof["erp_title"])
+            c_tagline = st.text_input("Tagline", value=prof["tagline"])
+            c_since_year = st.number_input("Since Year", min_value=1900, max_value=date.today().year, value=int(prof["since_year"]), step=1)
+            c_iso_text = st.text_input("ISO Certification (optional)", value=prof["iso_text"])
+
+        with col_logo:
+            st.markdown("**Logo**")
+            st.markdown(f'<div style="text-align:center;border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#ffffff;margin-bottom:8px;"><img src="{_load_logo_data_uri()}" style="max-width:110px;max-height:110px;object-fit:contain;"/></div>', unsafe_allow_html=True)
+            up_logo = st.file_uploader("Upload Logo", type=["png", "jpg", "jpeg", "webp"], key="comp_logo_upload")
+            clear_logo = st.checkbox("Reset default logo", value=False)
+
+        b1, b2, b3 = st.columns([2.2, 2.2, 2.0])
+        c_multi_div = b1.checkbox("Multiple Division", value=bool(prof["multiple_division"]))
+        c_lock_data = b2.checkbox("Lock data", value=bool(prof["lock_data"]))
+        save_company = b3.form_submit_button("Save", type="primary", use_container_width=True)
+
+    if save_company:
+        final_name = c_name.strip() or DEFAULT_COMPANY_DETAILS["name"]
+        final_print = c_print_name.strip() or final_name
+        short_w = (final_name.split()[0] if final_name.split() else final_name).upper()
+        final_erp_title = c_erp_title.strip() or f"{short_w} SUPER ERP"
+        if prof["name"] != final_name and c_erp_title.strip() == prof["erp_title"]:
+            final_erp_title = f"{short_w} SUPER ERP"
+
+        logo_uri = "" if clear_logo else prof.get("logo_data_uri", "")
+        if up_logo is not None:
+            raw_bytes = up_logo.read()
+            ext = Path(up_logo.name).suffix.lower()
+            mime = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
+            logo_uri = f"data:{mime};base64,{base64.b64encode(raw_bytes).decode('ascii')}"
+
+        st.session_state["company_details"] = {
+            "name": final_name,
+            "print_name": final_print,
+            "erp_title": final_erp_title,
+            "tagline": c_tagline.strip(),
+            "billing_address": c_bill.strip(),
+            "delivery_address": c_del.strip(),
+            "city": c_city.strip(),
+            "state": c_state.strip(),
+            "country": c_country.strip(),
+            "pincode": c_pincode.strip(),
+            "phone_no": c_phone.strip(),
+            "fax": c_fax.strip(),
+            "mobile_no": c_mobile.strip(),
+            "email": c_email.strip(),
+            "website": c_website.strip(),
+            "currency": c_currency.strip() or "Rs.",
+            "finance_start": c_fy_start.strip(),
+            "finance_end": c_fy_end.strip(),
+            "book_from": c_book_from.strip(),
+            "gstin": c_gstin.strip(),
+            "pan_it_no": c_pan.strip(),
+            "pf_no": c_pf.strip(),
+            "esi_no": c_esi.strip(),
+            "iec_no": c_iec.strip(),
+            "cin_no": c_cin.strip(),
+            "login_method": c_login_method,
+            "einv_user": c_einv_user.strip(),
+            "einv_pswd": c_einv_pswd,
+            "multiple_division": bool(c_multi_div),
+            "lock_data": bool(c_lock_data),
+            "since_year": int(c_since_year),
+            "logo_data_uri": logo_uri,
+            "iso_text": c_iso_text.strip(),
+        }
+        log_audit("COMPANY_UPDATE", f"Updated company profile to '{final_name}'")
+        st.success(f"Company Details saved! ERP branding updated to {final_name}.")
+        st.rerun()
+
+
 def render_employee_permissions_page(show_header_card: bool = True):
     if (st.session_state.get("auth_user") or {}).get("role") != "Admin":
         st.error("Permission Denied. Only Admin can manage employee permissions.")
@@ -2222,17 +2406,19 @@ def render_manage_app_console():
     if (st.session_state.get("auth_user") or {}).get("role") != "Admin":
         st.error("Permission Denied.")
         return
-    t1, t2, t3 = st.tabs(["Employee Permissions", "App & Sync", "Audit Log"])
+    t1, t2, t3, t4 = st.tabs(["Company Details", "Employee Permissions", "App & Sync", "Audit Log"])
     with t1:
-        render_employee_permissions_page(show_header_card=False)
+        render_company_details_page(show_header_bar=True)
     with t2:
+        render_employee_permissions_page(show_header_card=False)
+    with t3:
         st.markdown('<div class="perm-card"><div style="font-weight:900;color:#0f172a;">Cache &amp; Google Sheet Sync</div></div>', unsafe_allow_html=True)
         if st.button("Clear Cache & Reload All Sheets", type="primary"):
             st.cache_data.clear()
             st.session_state["masters_initialized"] = False
             st.session_state["cache_bust"] = int(st.session_state.get("cache_bust", 0)) + 1
             st.rerun()
-    with t3:
+    with t4:
         logs = st.session_state.get("audit_logs", [])
         st.dataframe(pd.DataFrame(logs), use_container_width=True, hide_index=True) if logs else st.info("No audit logs.")
 
@@ -2250,6 +2436,7 @@ def render_add_edit_tabs(selected_page: str, df: pd.DataFrame, lookups: dict):
 # ================= APP START =================
 render_login_gate()
 current_user = st.session_state["auth_user"]
+company_prof = get_company_profile()
 
 if "tabs" not in st.session_state or not st.session_state["tabs"]:
     try:
@@ -2303,7 +2490,7 @@ screen_label = PAGE_LABELS.get(selected_page, selected_page.replace("_", " "))
 rem_mins = max(0, int((float(st.session_state.get("_last_activity_ts", time.time())) + IDLE_TIMEOUT_SECONDS - time.time()) // 60))
 
 hb1, hb2 = st.columns([5.2, 1.3])
-hb1.markdown(f'<div class="erp-banner"><div class="erp-banner-title">KALPANA SUPER ERP</div><div class="erp-banner-sub">{escape(current_user["name"])} ({escape(current_user["role"])}) &bull; Idle Timeout: {rem_mins}m &bull; {COMPANY_NAME} &bull; {COMPANY_SINCE}</div></div>', unsafe_allow_html=True)
+hb1.markdown(f'<div class="erp-banner"><div class="erp-banner-title">{escape(company_prof["erp_title"])}</div><div class="erp-banner-sub">{escape(current_user["name"])} ({escape(current_user["role"])}) &bull; Idle Timeout: {rem_mins}m &bull; {escape(company_prof["name"])} &bull; {escape(company_prof["since_text"])}</div></div>', unsafe_allow_html=True)
 hb2.markdown("<div style='padding-top:8px;'></div>", unsafe_allow_html=True)
 if hb2.button("Logout", key="logout_btn", use_container_width=True):
     log_audit("LOGOUT", "Signed out")
@@ -2349,6 +2536,8 @@ st.markdown("</div>", unsafe_allow_html=True)
 
 if selected_page == "__MANAGE_APP__":
     render_manage_app_console()
+elif selected_page == "__COMPANY_DETAILS__":
+    render_company_details_page(show_header_bar=True)
 elif selected_page == "__EMPLOYEE_PERMISSIONS__":
     render_employee_permissions_page(show_header_card=True)
 elif selected_page == "__OVERALL_DASHBOARD__":
