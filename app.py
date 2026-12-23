@@ -3625,38 +3625,20 @@ def render_employee_permissions_page(show_header_card: bool = True):
     rows_html = []
     for u, c in users_db.items():
         role = c.get("role", "Viewer")
-        pill_cls = (
-            "pill-admin" if role == "Admin"
-            else ("pill-manager" if role == "Manager" else ("pill-operator" if role == "Operator" else "pill-viewer"))
-        )
+        pill_cls = "pill-admin" if role == "Admin" else ("pill-manager" if role == "Manager" else ("pill-operator" if role == "Operator" else "pill-viewer"))
         pw_disp = c.get("default_password") or _build_employee_password(c.get("name", u))
         acts_disp = "view, export" if role == "Viewer" else ", ".join(c.get("actions", []))
-        depts_disp = ", ".join(c.get("departments", []))
-        active_badge = '<span class="badge-good">Active</span>' if c.get("active", True) else '<span class="priority-badge">Inactive</span>'
         rows_html.append(
-            f"<tr>"
-            f"<td><b>{escape(u)}</b></td>"
-            f"<td>{escape(c.get('emp_id', '-'))}</td>"
-            f"<td>{escape(c.get('name', u))}</td>"
-            f"<td><span class='{pill_cls}'>{escape(role)}</span></td>"
-            f"<td><span class='pw-chip'>{escape(pw_disp)}</span></td>"
-            f"<td>{escape(depts_disp)}</td>"
-            f"<td>{escape(acts_disp)}</td>"
-            f"<td>{active_badge}</td>"
-            f"</tr>"
+            f"<tr><td><b>{escape(u)}</b></td><td>{escape(c.get('emp_id', '-'))}</td><td>{escape(c.get('name', u))}</td>"
+            f"<td><span class='{pill_cls}'>{escape(role)}</span></td><td><span class='pw-chip'>{escape(pw_disp)}</span></td>"
+            f"<td>{escape(', '.join(c.get('departments', [])))}</td><td><b>{escape(acts_disp)}</b></td></tr>"
         )
-
-    table_html = (
-        '<div style="overflow-x:auto;margin-top:10px;">'
-        '<table class="perm-table">'
-        '<thead><tr>'
-        '<th>Username</th><th>Emp ID</th><th>Name</th><th>Role</th>'
-        '<th>Default Password</th><th>Departments</th><th>Actions</th><th>Status</th>'
-        '</tr></thead>'
-        f'<tbody>{"".join(rows_html)}</tbody>'
-        '</table></div>'
+    st.markdown(
+        '<div style="overflow-x:auto;margin-top:10px;"><table class="perm-table"><thead><tr>'
+        '<th>Username</th><th>Emp ID</th><th>Employee Name</th><th>Role</th><th>Password</th><th>Departments</th><th>Actions</th>'
+        '</tr></thead><tbody>' + "".join(rows_html) + "</tbody></table></div>",
+        unsafe_allow_html=True,
     )
-    st.markdown(table_html, unsafe_allow_html=True)
 
 
 def render_manage_app_console():
@@ -3823,24 +3805,6 @@ elif selected_page == "__DASHBOARD__":
         df_cat = attach_delivery_category_column(df_live_open, del_col, today_dt)
         st.session_state.setdefault("so_detail_idx", None)
         st.session_state.setdefault("so_cat_filter", "ALL")
-        cust_col = next((c for c in df_cat.columns if "customer" in c.lower() and "name" in c.lower()), None)
-        if not cust_col:
-            cust_col = next((c for c in df_cat.columns if "customer" in c.lower()), None)
-
-        f1, f2 = st.columns([2, 2])
-        if cust_col:
-            customers = ["ALL"] + sorted(df_cat[cust_col].dropna().astype(str).str.strip().unique().tolist())
-            sel_cust = f1.selectbox("Customer Wise Filter", customers, key="so_cust_filter")
-        else:
-            sel_cust = "ALL"
-
-        search_q = f2.text_input("Search SO / Item / Customer", key="so_search_q").strip().lower()
-
-        df_cust = df_cat.copy()
-        if cust_col and sel_cust != "ALL":
-            df_cust = df_cust[df_cust[cust_col].astype(str).str.strip() == sel_cust].copy()
-        if search_q:
-            df_cust = df_cust[df_cust.apply(lambda r: search_q in " ".join(r.astype(str)).lower(), axis=1)].copy()
 
         c_all, c_cr, c_7d, c_up = st.columns(4)
         n_all = len(df_cat)
@@ -3863,21 +3827,6 @@ elif selected_page == "__DASHBOARD__":
         cat_f = st.session_state["so_cat_filter"]
         df_view = df_cat if cat_f == "ALL" else df_cat[df_cat["_del_cat_code"] == cat_f].copy()
         df_view = df_view.drop(columns=["_del_cat_code"], errors="ignore").reset_index(drop=True)
-                if cust_col and not df_cust.empty:
-            with st.expander("Customer-wise Summary", expanded=(sel_cust == "ALL")):
-                summary_df = (
-                    df_cust.groupby(cust_col, dropna=False)
-                    .agg(
-                        Orders=("_del_cat_code", "count"),
-                        Date_Crossed=("_del_cat_code", lambda s: int((s == "CROSSED").sum())),
-                        Within_7d=("_del_cat_code", lambda s: int((s == "WITHIN_7_DAYS").sum())),
-                        Upcoming=("_del_cat_code", lambda s: int((s == "UPCOMING").sum())),
-                    )
-                    .reset_index()
-                    .sort_values("Orders", ascending=False)
-                )
-                st.dataframe(summary_df, use_container_width=True, hide_index=True)
-
 
         disp_live = prepare_display_dataframe(df_view, lookups, "Live_Tracking")
         if not disp_live.empty and has_action("export"):
