@@ -3056,7 +3056,10 @@ def render_company_details_page(show_header_bar: bool = True):
     if (st.session_state.get("auth_user") or {}).get("role") != "Admin":
         st.error("Permission Denied. Only Admin can edit Company Details.")
         return
+
     prof = get_company_profile()
+    logo_disk_path = Path(__file__).resolve().parent / "assets" / "company_logo.png"
+
     if show_header_bar:
         st.markdown('<div class="company-hdr-bar">COMPANY DETAILS</div>', unsafe_allow_html=True)
 
@@ -3102,7 +3105,11 @@ def render_company_details_page(show_header_bar: bool = True):
 
         with col_logo:
             st.markdown("**Logo**")
-            st.markdown(f'<div style="text-align:center;border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#ffffff;margin-bottom:8px;"><img src="{_load_logo_data_uri()}" style="max-width:110px;max-height:110px;object-fit:contain;"/></div>', unsafe_allow_html=True)
+            st.markdown(
+                f'<div style="text-align:center;border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#ffffff;margin-bottom:8px;">'
+                f'<img src="{_load_logo_data_uri()}" style="max-width:110px;max-height:110px;object-fit:contain;"/></div>',
+                unsafe_allow_html=True,
+            )
             up_logo = st.file_uploader("Upload Logo", type=["png", "jpg", "jpeg", "webp"], key="comp_logo_upload")
             clear_logo = st.checkbox("Reset default logo", value=False)
 
@@ -3119,14 +3126,26 @@ def render_company_details_page(show_header_bar: bool = True):
         if prof["name"] != final_name and c_erp_title.strip() == prof["erp_title"]:
             final_erp_title = f"{short_w} SUPER ERP"
 
-        logo_uri = "" if clear_logo else prof.get("logo_data_uri", "")
+        logo_uri = "" if clear_logo else str(prof.get("logo_data_uri") or "")
+        if clear_logo:
+            try:
+                if logo_disk_path.exists():
+                    logo_disk_path.unlink()
+            except Exception:
+                pass
+
         if up_logo is not None:
-            raw_bytes = up_logo.read()
+            raw_bytes = up_logo.getvalue()
             ext = Path(up_logo.name).suffix.lower()
             mime = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
             logo_uri = f"data:{mime};base64,{base64.b64encode(raw_bytes).decode('ascii')}"
+            try:
+                logo_disk_path.parent.mkdir(parents=True, exist_ok=True)
+                logo_disk_path.write_bytes(raw_bytes)
+            except Exception:
+                pass
 
-        st.session_state["company_details"] = {
+        updated_profile = {
             "name": final_name,
             "print_name": final_print,
             "erp_title": final_erp_title,
@@ -3161,10 +3180,22 @@ def render_company_details_page(show_header_bar: bool = True):
             "logo_data_uri": logo_uri,
             "iso_text": c_iso_text.strip(),
         }
+
+        st.session_state["company_details"] = updated_profile
+
+        # Optional: Google Sheet-ல Company_Config tab இருந்தா sync பண்ணும் (fail ஆனா local/session save-ஐ நிறுத்தாது)
+        try:
+            sheet_tabs = st.session_state.get("tabs") or []
+            if "Company_Config" in sheet_tabs:
+                sync_payload = {k: v for k, v in updated_profile.items() if k != "logo_data_uri"}
+                sync_payload["Updated_At"] = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+                push_row_to_google("Company_Config", "add", sync_payload)
+        except Exception:
+            pass
+
         log_audit("COMPANY_UPDATE", f"Updated company profile to '{final_name}'")
         st.success(f"Company Details saved! ERP branding updated to {final_name}.")
         st.rerun()
-
 
 def render_employee_permissions_page(show_header_card: bool = True):
     if (st.session_state.get("auth_user") or {}).get("role") != "Admin":
