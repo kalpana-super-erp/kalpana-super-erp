@@ -201,7 +201,7 @@ DEPARTMENTS = {
     ],
 }
 
-VIRTUAL_SHEET_PAGES = {"Work_Order_Master", "WO_Material_Issue", "BOM_Items"}
+VIRTUAL_SHEET_PAGES = {"Work_Order_Master", "WO_Material_Issue", "BOM_Items", "BOM_Details"}
 
 ALL_DEPT_NAMES = list(DEPARTMENTS.keys())
 NON_ADMIN_DEPTS = [d for d in ALL_DEPT_NAMES if d != "Manage App"]
@@ -254,6 +254,7 @@ PAGE_LABELS = {
     "Job_Work_DC": "Job Work DC",
     "MoM_Master": "MoM",
     "Customer NC Register": "Customer NC Register",
+    "BOM_Header": "BOM Builder & Tree",
 }
 
 PROFESSIONAL_COLUMN_MAP = {
@@ -1158,21 +1159,21 @@ def style_erp_dataframe(df: pd.DataFrame):
         for col_name, val in row.items():
             if "delivery category" in str(col_name).lower() or "delivery_bucket" in str(col_name).lower():
                 sv = str(val).upper()
-                row_cat = "CROSSED" if "DATE CROSSED" in sv else ("WITHIN_7_DAYS" if "WITHIN 7 DAYS" in sv else ("UPCOMING" if "UPCOMING" in sv else ""))
+                row_cat = "CROSSED" if "DATE CROSSED" in sv else ("WITHIN 7 DAYS" if "WITHIN 7 DAYS" in sv else ("UPCOMING" if "UPCOMING" in sv else ""))
         for i, (col_name, val) in enumerate(row.items()):
             cl, sv = str(col_name).lower(), str(val).strip().upper()
             wrap = "white-space: normal; word-wrap: break-word; overflow-wrap: break-word; vertical-align: middle;"
             if "delivery category" in cl or "delivery_bucket" in cl:
                 styles[i] = (
                     f"background-color: #fee2e2; color: #991b1b; font-weight: 800; {wrap}" if row_cat == "CROSSED"
-                    else f"background-color: #fef3c7; color: #92400e; font-weight: 800; {wrap}" if row_cat == "WITHIN_7_DAYS"
+                    else f"background-color: #fef3c7; color: #92400e; font-weight: 800; {wrap}" if row_cat == "WITHIN 7 DAYS"
                     else f"background-color: #dbeafe; color: #1e40af; font-weight: 800; {wrap}" if row_cat == "UPCOMING"
                     else f"background-color: #f1f5f9; color: #475569; {wrap}"
                 )
             elif "delivery date" in cl:
                 styles[i] = (
                     f"background-color: #fef2f2; color: #dc2626; font-weight: 800; {wrap}" if row_cat == "CROSSED"
-                    else f"background-color: #fffbeb; color: #b45309; font-weight: 800; {wrap}" if row_cat == "WITHIN_7_DAYS"
+                    else f"background-color: #fffbeb; color: #b45309; font-weight: 800; {wrap}" if row_cat == "WITHIN 7 DAYS"
                     else f"background-color: #eff6ff; color: #1d4ed8; font-weight: 800; {wrap}"
                 )
             elif i == 0 or cl in ("id", "sl.no", "record id"):
@@ -1273,6 +1274,333 @@ def load_local_df(tab_name: str, auto_pull_if_missing: bool = True) -> pd.DataFr
         except Exception:
             return pd.DataFrame()
     return st.session_state.get(k, pd.DataFrame())
+
+
+# ================= BOM BUILDER & MULTI-LEVEL TREE EXPLORER =================
+def _build_items_master_map() -> dict:
+    df_items = load_local_df("Items_Master", auto_pull_if_missing=True)
+    out = {}
+    if df_items.empty:
+        return out
+    code_c = _find_col(df_items, ["item_part_number", "part_number", "item_code", "code"])
+    name_c = _find_col(df_items, ["item_name", "part_name", "description", "name"])
+    uom_c = _find_col(df_items, ["uom", "unit"])
+    if not code_c:
+        return out
+    for _, r in df_items.iterrows():
+        code = normalize_text_display(r.get(code_c, ""))
+        if not code:
+            continue
+        out[normalize_text_key(code)] = {
+            "code": code,
+            "name": normalize_text_display(r.get(name_c, "")) if name_c else code,
+            "uom": normalize_text_display(r.get(uom_c, "Nos")) if uom_c else "Nos",
+        }
+    return out
+
+
+def _generate_next_bom_id() -> str:
+    df_hdr = load_local_df("BOM_Header", auto_pull_if_missing=True)
+    max_num = 0
+    if not df_hdr.empty:
+        b_col = _find_col(df_hdr, ["bom_id", "bomid", "id"])
+        if b_col:
+            for v in df_hdr[b_col].tolist():
+                m = re.search(r"BOM[-_]?(\d+)", str(v or ""), flags=re.IGNORECASE)
+                if m:
+                    max_num = max(max_num, int(m.group(1)))
+    return f"BOM-{max_num + 1:04d}"
+
+
+def _load_bom_indexes() -> tuple:
+    df_hdr = load_local_df("BOM_Header", auto_pull_if_missing=True)
+    df_det = load_local_df("BOM_Details", auto_pull_if_missing=True)
+
+    hdr_by_bom = {}
+    boms_by_parent = {}
+    if not df_hdr.empty:
+        b_c = _find_col(df_hdr, ["bom_id", "bomid"])
+        p_c = _find_col(df_hdr, ["parent_item_code", "parent_code", "item_code"])
+        r_c = _find_col(df_hdr, ["revision_no", "rev_no", "revision"])
+        d_c = _find_col(df_hdr, ["revision_details", "details", "remarks"])
+        u_c = _find_col(df_hdr, ["updated_date", "date"])
+        by_c = _find_col(df_hdr, ["updated_by", "user"])
+        for _, r in df_hdr.iterrows():
+            bid = normalize_text_display(r.get(b_c, "")) if b_c else ""
+            parent = normalize_text_display(r.get(p_c, "")) if p_c else ""
+            if not bid:
+                continue
+            rec = {
+                "bom_id": bid,
+                "parent_code": parent,
+                "rev_no": normalize_text_display(r.get(r_c, "REV-01")) if r_c else "REV-01",
+                "rev_details": normalize_text_display(r.get(d_c, "")) if d_c else "",
+                "updated_date": normalize_text_display(r.get(u_c, "")) if u_c else "",
+                "updated_by": normalize_text_display(r.get(by_c, "")) if by_c else "",
+            }
+            hdr_by_bom[normalize_text_key(bid)] = rec
+            if parent:
+                boms_by_parent.setdefault(normalize_text_key(parent), []).append(rec)
+
+    details_by_bom = {}
+    if not df_det.empty:
+        b_c = _find_col(df_det, ["bom_id", "bomid"])
+        ch_c = _find_col(df_det, ["child_item_code", "child_code", "item_code"])
+        rq_c = _find_col(df_det, ["req_qty", "qty"])
+        ru_c = _find_col(df_det, ["req_uom", "uom"])
+        sq_c = _find_col(df_det, ["scrap_qty"])
+        rp_c = _find_col(df_det, ["rp_qty"])
+        for _, r in df_det.iterrows():
+            bid = normalize_text_display(r.get(b_c, "")) if b_c else ""
+            child = normalize_text_display(r.get(ch_c, "")) if ch_c else ""
+            if not bid or not child:
+                continue
+            details_by_bom.setdefault(normalize_text_key(bid), []).append({
+                "child_code": child,
+                "req_qty": normalize_text_display(r.get(rq_c, "0")) or "0",
+                "req_uom": normalize_text_display(r.get(ru_c, "Nos")) or "Nos",
+                "scrap_qty": normalize_text_display(r.get(sq_c, "0")) or "0",
+                "rp_qty": normalize_text_display(r.get(rp_c, "0")) or "0",
+            })
+
+    return df_hdr, df_det, hdr_by_bom, boms_by_parent, details_by_bom
+
+
+def _flatten_bom_tree(
+    part_code: str,
+    boms_by_parent: dict,
+    details_by_bom: dict,
+    items_map: dict,
+    depth: int = 0,
+    visited: set = None,
+    bom_ref: str = "",
+    qty_label: str = "1",
+    uom_label: str = "Nos",
+    scrap_label: str = "0",
+    rp_label: str = "0",
+) -> list:
+    if visited is None:
+        visited = set()
+    p_key = normalize_text_key(part_code)
+    meta = items_map.get(p_key, {})
+    part_name = meta.get("name") or part_code
+    linked_boms = boms_by_parent.get(p_key, [])
+    has_sub_bom = len(linked_boms) > 0
+
+    node_type = "MAIN" if depth == 0 else ("SUB_PARENT" if has_sub_bom else "CHILD")
+    row = {
+        "depth": depth,
+        "node_type": node_type,
+        "bom_id": bom_ref or (linked_boms[0]["bom_id"] if linked_boms else "-"),
+        "part_code": part_code,
+        "part_name": part_name,
+        "req_qty": qty_label,
+        "req_uom": uom_label or meta.get("uom", "Nos"),
+        "scrap_qty": scrap_label,
+        "rp_qty": rp_label,
+        "rev_no": linked_boms[0]["rev_no"] if linked_boms else "",
+        "cycle": p_key in visited,
+    }
+    rows = [row]
+
+    if p_key in visited or depth >= 8:
+        return rows
+
+    next_visited = set(visited) | {p_key}
+    for b_rec in linked_boms:
+        bid_key = normalize_text_key(b_rec["bom_id"])
+        for ch in details_by_bom.get(bid_key, []):
+            rows.extend(
+                _flatten_bom_tree(
+                    part_code=ch["child_code"],
+                    boms_by_parent=boms_by_parent,
+                    details_by_bom=details_by_bom,
+                    items_map=items_map,
+                    depth=depth + 1,
+                    visited=next_visited,
+                    bom_ref=b_rec["bom_id"],
+                    qty_label=ch["req_qty"],
+                    uom_label=ch["req_uom"],
+                    scrap_label=ch["scrap_qty"],
+                    rp_label=ch["rp_qty"],
+                )
+            )
+    return rows
+
+
+def _render_bom_tree_html(tree_rows: list) -> str:
+    palette = {
+        "MAIN": ("#eff6ff", "#1d4ed8", "#1e3a8a", "MAIN PART"),
+        "SUB_PARENT": ("#fefce8", "#d97706", "#92400e", "SUB-ASSEMBLY"),
+        "CHILD": ("#f0fdf4", "#16a34a", "#166534", "CHILD ITEM"),
+    }
+    html = [
+        '<div style="border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;padding:10px;overflow-x:auto;">',
+        '<table style="width:100%;border-collapse:collapse;font-size:0.74rem;">',
+        '<thead><tr style="background:linear-gradient(90deg,#0f172a,#1e3a8a);color:#fff;">'
+        '<th style="padding:7px 8px;text-align:left;">BOM Tree (Main &rarr; Parent/Sub &rarr; Child)</th>'
+        '<th style="padding:7px 8px;text-align:left;">BOM ID</th>'
+        '<th style="padding:7px 8px;text-align:left;">Item Name (Items_Master)</th>'
+        '<th style="padding:7px 8px;text-align:right;">Req Qty</th>'
+        '<th style="padding:7px 8px;text-align:center;">UOM</th>'
+        '<th style="padding:7px 8px;text-align:right;">Scrap</th>'
+        '<th style="padding:7px 8px;text-align:right;">RP Qty</th>'
+        '</tr></thead><tbody>',
+    ]
+    for r in tree_rows:
+        bg, border_c, badge_fg, badge_txt = palette.get(r["node_type"], ("#f8fafc", "#64748b", "#334155", "ITEM"))
+        indent = r["depth"] * 22
+        connector = "&#9492;&#9472; " if r["depth"] > 0 else "&#9670; "
+        cyc_note = ' <span style="color:#dc2626;font-weight:800;">[CYCLE]</span>' if r["cycle"] else ""
+        html.append(
+            f'<tr style="background:{bg};border-bottom:1px solid #e2e8f0;">'
+            f'<td style="padding:6px 8px;padding-left:{10 + indent}px;border-left:4px solid {border_c};font-weight:800;color:#0f172a;">'
+            f'<span style="color:{border_c};">{connector}</span>{escape(r["part_code"])}'
+            f' <span style="background:#fff;color:{badge_fg};border:1px solid {border_c};border-radius:999px;padding:1px 6px;font-size:0.62rem;margin-left:4px;">{badge_txt}</span>{cyc_note}</td>'
+            f'<td style="padding:6px 8px;font-weight:700;color:#0369a1;">{escape(r["bom_id"])}</td>'
+            f'<td style="padding:6px 8px;color:#1e293b;">{escape(r["part_name"])}</td>'
+            f'<td style="padding:6px 8px;text-align:right;font-weight:800;">{escape(r["req_qty"])}</td>'
+            f'<td style="padding:6px 8px;text-align:center;">{escape(r["req_uom"])}</td>'
+            f'<td style="padding:6px 8px;text-align:right;color:#b45309;">{escape(r["scrap_qty"])}</td>'
+            f'<td style="padding:6px 8px;text-align:right;color:#6d28d9;">{escape(r["rp_qty"])}</td>'
+            f'</tr>'
+        )
+    html.append("</tbody></table></div>")
+    return "".join(html)
+
+
+def render_bom_explorer_page(lookups: dict):
+    df_hdr, df_det, hdr_by_bom, boms_by_parent, details_by_bom = _load_bom_indexes()
+    items_map = _build_items_master_map()
+
+    total_boms = len(hdr_by_bom)
+    total_lines = len(df_det) if not df_det.empty else 0
+    sub_parents = sum(1 for k in boms_by_parent if k in {normalize_text_key(x["child_code"]) for v in details_by_bom.values() for x in v})
+    st.markdown(
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">BOM Headers</div><div class="kpi-val">{total_boms}</div><div class="kpi-detail">Linked Parent Parts</div></div>'
+        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">BOM Child Lines</div><div class="kpi-val">{total_lines}</div><div class="kpi-detail">BOM_Details Rows</div></div>'
+        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Multi-Level Sub-BOMs</div><div class="kpi-val">{sub_parents}</div><div class="kpi-detail">Parent &rarr; Child Links</div></div>'
+        f'<div class="kpi-card kpi-purple"><div class="kpi-label">Items Master Pool</div><div class="kpi-val">{len(items_map):,}</div><div class="kpi-detail">Ready for New BOM</div></div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    tab_labels = ["Tree Explorer (Visual)", "BOM Header Table"]
+    if has_action("add"):
+        tab_labels.append("Create New BOM (From Items_Master)")
+    tabs = st.tabs(tab_labels)
+
+    with tabs[0]:
+        if df_hdr.empty:
+            st.info("No BOM_Header records found.")
+        else:
+            parent_codes = sorted({r["parent_code"] for r in hdr_by_bom.values() if r["parent_code"]})
+            labels = [
+                f"{p} — {items_map.get(normalize_text_key(p), {}).get('name', '')} ({', '.join(x['bom_id'] for x in boms_by_parent.get(normalize_text_key(p), []))})"
+                for p in parent_codes
+            ]
+            c_sel, c_flt = st.columns([4.2, 1.8])
+            q_filter = c_flt.text_input("Filter Main Part", "", key="bom_tree_filter").strip().lower()
+            if q_filter:
+                filtered_pairs = [(p, l) for p, l in zip(parent_codes, labels) if q_filter in l.lower()]
+                if filtered_pairs:
+                    parent_codes, labels = zip(*filtered_pairs)
+                    parent_codes, labels = list(parent_codes), list(labels)
+            picked_lbl = c_sel.selectbox("Select Main / Parent Item Code", labels, key="bom_tree_pick")
+            picked_parent = parent_codes[labels.index(picked_lbl)]
+
+            tree_rows = _flatten_bom_tree(picked_parent, boms_by_parent, details_by_bom, items_map)
+            st.markdown(_render_bom_tree_html(tree_rows), unsafe_allow_html=True)
+
+            df_tree_exp = pd.DataFrame([
+                {
+                    "Level": r["depth"],
+                    "Type": r["node_type"],
+                    "BOM ID": r["bom_id"],
+                    "Item Code": r["part_code"],
+                    "Item Name": r["part_name"],
+                    "Req Qty": r["req_qty"],
+                    "UOM": r["req_uom"],
+                    "Scrap Qty": r["scrap_qty"],
+                    "RP Qty": r["rp_qty"],
+                }
+                for r in tree_rows
+            ])
+            if has_action("export"):
+                _download_table_button("Export BOM Tree Excel", df_tree_exp, "BOM_Tree", f"BOM_Tree_{picked_parent}", "dl_bom_tree_xlsx")
+
+    with tabs[1]:
+        disp_hdr = prepare_display_dataframe(df_hdr, lookups, "BOM_Header")
+        if not disp_hdr.empty and has_action("export"):
+            _download_table_button("Export BOM Headers", disp_hdr, "BOM_Header", "BOM_Header", "dl_bom_hdr_xlsx")
+        st.dataframe(style_erp_dataframe(disp_hdr), use_container_width=True, hide_index=True, height=420)
+
+    if has_action("add"):
+        with tabs[2]:
+            item_options = [f"{v['code']} - {v['name']}" for v in items_map.values()]
+            if not item_options:
+                st.warning("Items_Master is empty. Load Items_Master first.")
+            else:
+                next_bom_id = _generate_next_bom_id()
+                st.markdown('<div class="screen-heading">Step 1: BOM Header (Main / Sub-Assembly Part)</div>', unsafe_allow_html=True)
+                h1, h2, h3 = st.columns([1.4, 3.0, 1.4])
+                h1.text_input("BOM ID (Auto)", value=next_bom_id, disabled=True, key="new_bom_id_disp")
+                main_pick = h2.selectbox("Main / Parent Item (from Items_Master)", item_options, key="new_bom_parent_pick")
+                rev_no = h3.text_input("Revision No", value="REV-01", key="new_bom_rev")
+
+                d1, d2 = st.columns([3.2, 1.6])
+                rev_details = d1.text_input("Revision Details", value="Created from Super ERP BOM Builder", key="new_bom_rev_det")
+                line_count = d2.number_input("Child / Sub-Assembly Rows", min_value=1, max_value=30, value=3, step=1, key="new_bom_row_cnt")
+
+                st.markdown('<div class="screen-heading">Step 2: Add Multiple Child / Sub-Assembly Items (One Main Part &rarr; Many Sub-Parents / Children)</div>', unsafe_allow_html=True)
+                child_entries = []
+                for idx in range(int(line_count)):
+                    rc1, rc2, rc3, rc4, rc5 = st.columns([3.2, 1.0, 0.9, 0.9, 0.9])
+                    c_pick = rc1.selectbox(f"Child / Sub-Part #{idx + 1}", item_options, key=f"bom_ch_pick_{idx}")
+                    c_code = c_pick.split(" - ", 1)[0].strip()
+                    def_uom = items_map.get(normalize_text_key(c_code), {}).get("uom", "Nos")
+                    c_qty = rc2.text_input("Req Qty", value="1", key=f"bom_ch_qty_{idx}")
+                    c_uom = rc3.text_input("UOM", value=def_uom, key=f"bom_ch_uom_{idx}")
+                    c_scrap = rc4.text_input("Scrap", value="0", key=f"bom_ch_scrap_{idx}")
+                    c_rp = rc5.text_input("RP Qty", value="0", key=f"bom_ch_rp_{idx}")
+                    child_entries.append((c_code, c_qty, c_uom, c_scrap, c_rp))
+
+                if st.button("Save BOM Header + All Child Items", type="primary", key="save_full_bom_btn"):
+                    parent_code = main_pick.split(" - ", 1)[0].strip()
+                    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    user_email = (st.session_state.get("auth_user") or {}).get("username", "admin")
+
+                    hdr_payload = {
+                        "BOM ID": next_bom_id,
+                        "Parent Item Code": parent_code,
+                        "Revision No": rev_no.strip() or "REV-01",
+                        "Revision Details": rev_details.strip(),
+                        "Updated Date": now_str,
+                        "Updated By": user_email,
+                    }
+                    res_h = push_row_to_google("BOM_Header", "add", hdr_payload)
+                    if not res_h.get("ok"):
+                        st.error(f"BOM_Header save failed: {res_h.get('error', 'Unknown error')}")
+                    else:
+                        saved_lines = 0
+                        for idx, (c_code, c_qty, c_uom, c_scrap, c_rp) in enumerate(child_entries, 1):
+                            det_payload = {
+                                "Detail ID": f"{next_bom_id.lower()}-{idx:02d}-{int(time.time()) % 10000}",
+                                "BOM ID": next_bom_id,
+                                "Child Item Code": c_code,
+                                "Req Qty": c_qty.strip() or "0",
+                                "Req UOM": c_uom.strip() or "Nos",
+                                "Scrap Qty": c_scrap.strip() or "0",
+                                "RP Qty": c_rp.strip() or "0",
+                            }
+                            res_d = push_row_to_google("BOM_Details", "add", det_payload)
+                            if res_d.get("ok"):
+                                saved_lines += 1
+                        pull_sheet_to_store("BOM_Header", force_refresh=True)
+                        pull_sheet_to_store("BOM_Details", force_refresh=True)
+                        st.success(f"Saved {next_bom_id} for {parent_code} with {saved_lines} child line(s).")
+                        st.rerun()
 
 
 # ================= WO / BOM / PROCESS / MACHINE / EMP / PLAN / ACTUAL HELPERS =================
@@ -3196,6 +3524,7 @@ def render_company_details_page(show_header_bar: bool = True):
         st.success(f"Company Details saved! ERP branding updated to {final_name}.")
         st.rerun()
 
+
 def render_employee_permissions_page(show_header_card: bool = True):
     if (st.session_state.get("auth_user") or {}).get("role") != "Admin":
         st.error("Permission Denied. Only Admin can manage employee permissions.")
@@ -3335,230 +3664,12 @@ def render_manage_app_console():
 
 def render_add_edit_tabs(selected_page: str, df: pd.DataFrame, lookups: dict):
     headers = st.session_state.get(f"headers_{selected_page}") or pull_sheet_to_store(selected_page)[1]
-    tab_labels = ["List / View"]
-    if has_action("add") and headers:
-        tab_labels.append("Add Record")
-    if has_action("edit") and headers and not df.empty:
-        tab_labels.append("Edit Record")
-    return st.tabs(tab_labels), headers
-
-
-def _is_page_available(page_code: str, all_tabs: list) -> bool:
-    return page_code.startswith("__") or (page_code in all_tabs) or (page_code in VIRTUAL_SHEET_PAGES)
-
-
-# ================= APP START =================
-render_login_gate()
-current_user = st.session_state["auth_user"]
-company_prof = get_company_profile()
-
-if "tabs" not in st.session_state or not st.session_state["tabs"]:
-    try:
-        st.session_state["tabs"] = cached_fetch_tabs()
-    except Exception:
-        st.session_state["tabs"] = []
-all_tabs = st.session_state["tabs"]
-if not all_tabs:
-    st.error("Unable to connect to Google Sheet Web App.")
-    st.stop()
-
-if not st.session_state.get("masters_initialized"):
-    for preload_tab in ("Customer_Master", "Employee_Master", "Motor_Master", "Process_Master", "LIST OF MACHINERIES", "BOM_Header", "BOM_Items", "Items_Master", "Work_Order_Master", "WO_Material_Issue"):
-        if preload_tab in all_tabs:
-            try:
-                pull_sheet_to_store(preload_tab)
-            except Exception:
-                pass
-    provision_employees_as_viewers(force=False)
-    st.session_state["masters_initialized"] = True
-lookups = build_reference_lookups()
-
-allowed_depts = [d for d in ALL_DEPT_NAMES if any(can_access_page(d, p) for p in DEPARTMENTS[d])]
-if st.session_state.get("active_dept") not in allowed_depts:
-    st.session_state["active_dept"] = "Live Center" if "Live Center" in allowed_depts else allowed_depts[0]
-
-qp = st.query_params
-if qp.get("dept") in allowed_depts:
-    st.session_state["active_dept"] = qp["dept"]
-    avail = [p for p in DEPARTMENTS[qp["dept"]] if can_access_page(qp["dept"], p) and _is_page_available(p, all_tabs)]
-    if qp.get("page") in avail:
-        st.session_state[f"active_page_{qp['dept']}"] = qp["page"]
-    try:
-        if "dept" in st.query_params:
-            del st.query_params["dept"]
-        if "page" in st.query_params:
-            del st.query_params["page"]
-        if st.session_state.get("_session_auth_token") and not st.query_params.get("auth"):
-            st.query_params["auth"] = st.session_state["_session_auth_token"]
-    except Exception:
-        pass
-
-selected_dept = st.session_state["active_dept"]
-dept_pages = [p for p in DEPARTMENTS[selected_dept] if can_access_page(selected_dept, p) and _is_page_available(p, all_tabs)] or ["__DASHBOARD__"]
-p_key = f"active_page_{selected_dept}"
-if st.session_state.get(p_key) not in dept_pages:
-    st.session_state[p_key] = dept_pages[0]
-selected_page = st.session_state[p_key]
-screen_label = PAGE_LABELS.get(selected_page, selected_page.replace("_", " "))
-
-rem_mins = max(0, int((float(st.session_state.get("_last_activity_ts", time.time())) + IDLE_TIMEOUT_SECONDS - time.time()) // 60))
-
-hb1, hb2 = st.columns([5.2, 1.3])
-hb1.markdown(f'<div class="erp-banner"><div class="erp-banner-title">{escape(company_prof["erp_title"])}</div><div class="erp-banner-sub">{escape(current_user["name"])} ({escape(current_user["role"])}) &bull; Idle Timeout: {rem_mins}m &bull; {escape(company_prof["name"])} &bull; {escape(company_prof["since_text"])}</div></div>', unsafe_allow_html=True)
-hb2.markdown("<div style='padding-top:8px;'></div>", unsafe_allow_html=True)
-if hb2.button("Logout", key="logout_btn", use_container_width=True):
-    log_audit("LOGOUT", "Signed out")
-    _clear_auth_session(idle_expired=False)
-    st.rerun()
-
-auth_tok = quote(str(st.session_state.get("_session_auth_token") or st.query_params.get("auth", "") or ""))
-menu = ['<div class="freedom-menubar">']
-for d_name in allowed_depts:
-    d_pages = [p for p in DEPARTMENTS[d_name] if can_access_page(d_name, p) and _is_page_available(p, all_tabs)]
-    if not d_pages:
-        continue
-    act_cls = " active-dept" if d_name == selected_dept else ""
-    menu.append(f'<div class="dept-hover-item"><span class="dept-trigger{act_cls}">{escape(d_name)} &#9662;</span><div class="dept-submenu">')
-    for i, p_code in enumerate(d_pages, 1):
-        lbl = PAGE_LABELS.get(p_code, p_code.replace("_", " "))
-        sel = " active-page" if (d_name == selected_dept and p_code == selected_page) else ""
-        href = f"?auth={auth_tok}&dept={quote(d_name)}&page={quote(p_code)}" if auth_tok else f"?dept={quote(d_name)}&page={quote(p_code)}"
-        menu.append(f'<a class="dept-sublink{sel}" href="{href}" target="_self">{i}. {escape(lbl)}</a>')
-    menu.append("</div></div>")
-menu.append("</div>")
-st.markdown("".join(menu), unsafe_allow_html=True)
-
-st.markdown('<div class="erp-toolbar">', unsafe_allow_html=True)
-tb1, tb2, tb3, tb4, tb5 = st.columns([2.6, 0.9, 0.9, 1.0, 1.2])
-tb1.markdown(f'<div class="erp-screen-title">{escape(selected_dept)} &#10140; {escape(screen_label)}</div>', unsafe_allow_html=True)
-if has_action("add") and not selected_page.startswith("__") and tb2.button("+ New", key="tb_new", type="primary", use_container_width=True):
-    st.session_state["quick_action_mode"] = "add"
-    st.rerun()
-if has_action("edit") and not selected_page.startswith("__") and tb3.button("Edit", key="tb_edit", use_container_width=True):
-    st.session_state["quick_action_mode"] = "edit"
-    st.rerun()
-if tb4.button("Refresh", key="tb_ref", use_container_width=True):
-    st.session_state["masters_initialized"] = False
-    st.cache_data.clear()
-    if not selected_page.startswith("__") and selected_page in all_tabs:
-        pull_sheet_to_store(selected_page, force_refresh=True)
-    else:
-        st.session_state["cache_bust"] = int(st.session_state.get("cache_bust", 0)) + 1
-    st.rerun()
-live_sync = tb5.toggle("Auto-Sync", value=False, disabled=not has_action("auto_sync"), key="top_live_sync")
-st.markdown("</div>", unsafe_allow_html=True)
-
-if selected_page == "__MANAGE_APP__":
-    render_manage_app_console()
-elif selected_page == "__COMPANY_DETAILS__":
-    render_company_details_page(show_header_bar=True)
-elif selected_page == "__EMPLOYEE_PERMISSIONS__":
-    render_employee_permissions_page(show_header_card=True)
-elif selected_page == "__OVERALL_DASHBOARD__":
-    render_overall_dashboard_calendar_view(apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups), lookups)
-elif selected_page == "__DASHBOARD__":
-    df_live_raw = attach_delivery_category_column(apply_customer_name_mapping(load_local_df("Live_Tracking"), lookups), "cust_delivery_date")
-    df_live = _filter_live_sale_orders_open_partial_pending(df_live_raw)
-    cust_col = next((c for c in df_live.columns if "customer" in c and "name" in c), None) if not df_live.empty else None
-    cust_options = ["ALL CUSTOMERS"] + (sorted({normalize_text_display(x) for x in df_live[cust_col] if normalize_text_display(x)}, key=str.lower) if cust_col else [])
-    fc1, fc2, fc3 = st.columns([2.4, 1.5, 1.5])
-    sel_customer = fc1.selectbox("Customer Wise Filter (Partial / Open / Pending SOs)", cust_options, key="live_so_cust_filter")
-    status_filter = fc2.selectbox("Status Filter", ["ALL (Partial / Open / Pending)", "PARTIAL", "OPEN", "PENDING"], key="live_so_status_filter")
-    sh_only = fc3.checkbox("Only Shortage SOs", value=False, key="live_so_shortage_only")
-    df_view = df_live.copy()
-    if not df_view.empty:
-        if cust_col and sel_customer != "ALL CUSTOMERS":
-            df_view = df_view[df_view[cust_col].apply(normalize_text_display) == sel_customer]
-        st_cols = [c for c in df_view.columns if "status" in str(c).lower()]
-        if status_filter != "ALL (Partial / Open / Pending)" and st_cols:
-            df_view = df_view[df_view.apply(lambda r: any(status_filter in str(r.get(c, "")).upper() for c in st_cols), axis=1)]
-        sh_col_chk = next((c for c in df_view.columns if "shortage" in c and "item" in c), None)
-        if sh_only and sh_col_chk:
-            df_view = df_view[df_view[sh_col_chk].apply(lambda v: len(split_shortage_entries(v)) > 0)]
-    df_view = df_view.reset_index(drop=True)
-    total_lines = len(df_view)
-    unique_sos = df_view["so_number"].nunique() if (not df_view.empty and "so_number" in df_view.columns) else total_lines
-    sh_col = next((c for c in df_view.columns if "shortage" in c and "item" in c), None)
-    sh_items = sum(len(split_shortage_entries(v)) for v in df_view[sh_col].tolist()) if sh_col else 0
-    sh_nos = sum(ent["qty_nos"] for v in df_view[sh_col].tolist() for ent in split_shortage_entries(v)) if sh_col else 0.0
-    crossed = int((df_view["_del_cat_code"] == "CROSSED").sum()) if "_del_cat_code" in df_view.columns else 0
-    cr_pct = round((crossed / total_lines) * 100, 1) if total_lines else 0.0
-    sh_pct = round((sum(1 for v in df_view[sh_col].tolist() if len(split_shortage_entries(v)) > 0) / total_lines) * 100, 1) if (sh_col and total_lines) else 0.0
-    st.markdown(
-        f'<div class="kpi-grid">'
-        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Active Sale Orders</div><div class="kpi-val">{total_lines}</div><div class="kpi-detail">{unique_sos} SOs</div></div>'
-        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Current Shortage</div><div class="kpi-val">{int(sh_items)}</div><div class="kpi-detail">Order Shortage: {sh_pct}%</div></div>'
-        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Total Shortage Nos</div><div class="kpi-val">{int(round(sh_nos))}</div><div class="kpi-detail">{int(sh_items)} items</div></div>'
-        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Past Delivery Dates</div><div class="kpi-val">{crossed} / {total_lines} ({cr_pct}%)</div><div class="kpi-detail">Overdue Lines</div></div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
-    render_color_legend()
-    disp = prepare_display_dataframe(df_view.drop(columns=["_del_cat_code"], errors="ignore"), lookups, "Live_Tracking")
-    if not disp.empty and has_action("export"):
-        _download_table_button("Export Filtered Sale Orders", disp, screen_label, f"Live_Sale_Orders_{sel_customer.replace(' ', '_')}", "dl_live_so_xlsx")
-    event = st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=390, key="live_so_table", on_select="rerun", selection_mode="single-row")
-    selected_rows = (event.selection.rows if event and getattr(event, "selection", None) else [])
-    if selected_rows:
-        st.session_state["so_detail_idx"] = int(selected_rows[0])
-
-    if not df_view.empty:
-        so_c_pick = next((c for c in df_view.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
-        cust_c_pick = next((c for c in df_view.columns if "customer" in c and "name" in c), None)
-        so_labels = [
-            f"{i + 1}. {normalize_text_display(r.get(so_c_pick, '-')) if so_c_pick else f'Order {i + 1}'} — {normalize_text_display(r.get(cust_c_pick, '-')) if cust_c_pick else ''}"
-            for i, (_, r) in enumerate(df_view.iterrows())
-        ]
-        cur_idx = st.session_state.get("so_detail_idx")
-        safe_idx = int(cur_idx) if (cur_idx is not None and 0 <= int(cur_idx) < len(df_view)) else 0
-        pq1, pq2 = st.columns([5.6, 1.8])
-        picked_so = pq1.selectbox("Select Sale Order to view Full Details (or click row checkbox above)", so_labels, index=safe_idx, key="live_so_pick_sel")
-        if pq2.button("Open Full Details", key="btn_live_so_open", type="primary", use_container_width=True):
-            st.session_state["so_detail_idx"] = so_labels.index(picked_so)
-            st.rerun()
-
-    render_sale_order_detail_drawer(df_view, lookups, state_key="so_detail_idx")
-    st.markdown('<div class="screen-heading">Pending / Open / Partial SO — Shortage Material Requirement</div>', unsafe_allow_html=True)
-    df_short_mat = _build_pending_so_shortage_materials_df(df_view, lookups)
-    if not df_short_mat.empty:
-        if has_action("export"):
-            _download_table_button("Export Shortage Materials", df_short_mat, "Shortage_Materials", "Pending_SO_Shortage_Materials", "dl_short_mat_xlsx")
-        st.dataframe(style_erp_dataframe(df_short_mat), use_container_width=True, hide_index=True, height=280)
-elif selected_page == "Customer NC Register":
-    render_customer_nc_register_page(lookups)
-elif selected_page == "Work_Order_Master":
-    render_work_order_master_page(lookups)
-elif selected_page == "WO_Material_Issue":
-    render_wo_material_issue_page(lookups)
-elif selected_page == "Production_Plan":
-    render_production_plan_page(lookups)
-elif selected_page == "Production_Actual":
-    render_production_actual_page(lookups)
-else:
-    df = load_local_df(selected_page)
-    render_colorful_screen_dashboard(df, selected_page, lookups)
-    render_color_legend()
-    tabs, headers = render_add_edit_tabs(selected_page, df, lookups)
-    with tabs[0]:
-        disp = prepare_display_dataframe(df, lookups, selected_page)
-        c1, c2 = st.columns([4.5, 1.5])
-        q = c1.text_input("Search", key=f"q_{selected_page}")
-        if q.strip() and not disp.empty:
-            ql = q.strip().lower()
-            mask = pd.Series(False, index=disp.index)
-            for col in disp.columns:
-                mask = mask | disp[col].astype(str).str.lower().str.contains(ql, na=False, regex=False)
-            disp = disp[mask]
-        if not disp.empty and has_action("export"):
-            with c2:
-                st.markdown("<div style='padding-top:22px;'></div>", unsafe_allow_html=True)
-                _download_table_button("Export Excel", disp, screen_label, f"{screen_label}", f"dl_{selected_page}", use_container_width=True)
-        st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=460)
+    tab_labels = ["List / View"] + (["Add Record"] if (has_action("add") and headers) else []) + (["Edit Record"] if (has_action("edit") and headers and not df.empty) else [])
+    tabs = st.tabs(tab_labels)
     t_idx = 1
     if has_action("add") and headers:
         with tabs[t_idx]:
-            new_row = {}
-            cols_ui = st.columns(2)
+            new_row, cols_ui = {}, st.columns(2)
             for hi, hn in enumerate(headers):
                 if str(hn).strip():
                     new_row[hn] = cols_ui[hi % 2].text_input(hn, key=f"add_{selected_page}_{hn}")
@@ -3572,351 +3683,192 @@ else:
         with tabs[t_idx]:
             chosen_id = st.selectbox("Select Sl.No", df["id"].tolist(), key=f"edit_id_{selected_page}")
             row_idx = df.index[df["id"] == chosen_id][0]
-            upd_row = {}
-            cols_ui = st.columns(2)
+            upd_row, cols_ui = {}, st.columns(2)
             for hi, hn in enumerate(headers):
                 if str(hn).strip():
                     cdb = to_col_name(hn, hi)
                     upd_row[hn] = cols_ui[hi % 2].text_input(hn, value=str(df.loc[row_idx, cdb]) if cdb in df.columns else "", key=f"ed_{selected_page}_{chosen_id}_{hn}")
-            b1, b2 = st.columns(2)
-            if b1.button("Update Entry", type="primary", key=f"upd_{selected_page}"):
+            if st.button("Update Entry", type="primary", key=f"upd_{selected_page}"):
                 r = push_row_to_google(selected_page, "update", upd_row, row_number=int(row_idx) + 2)
                 if r.get("ok"):
                     pull_sheet_to_store(selected_page, force_refresh=True)
                     st.rerun()
-            if has_action("delete") and b2.button("Delete Entry", key=f"del_{selected_page}"):
-                r = push_row_to_google(selected_page, "delete", {}, row_number=int(row_idx) + 2)
-                if r.get("ok"):
-                    pull_sheet_to_store(selected_page, force_refresh=True)
-                    st.rerun()
+    return tabs, headers
+
+
+# ================= MAIN APP EXECUTION =================
+render_login_gate()
+current_user = st.session_state["auth_user"]
+prof = get_company_profile()
+
+st.session_state.setdefault("cache_bust", 0)
+if not st.session_state.get("tabs"):
+    try:
+        st.session_state["tabs"] = cached_fetch_tabs()
+    except Exception:
+        st.session_state["tabs"] = []
+
+if not st.session_state.get("masters_initialized"):
+    for t_preload in (
+        "Customer_Master", "Items_Master", "Motor_Master", "Process_Master",
+        "LIST OF MACHINERIES", "Employee_Master", "Live_Tracking", "SO_Master",
+        "Invoice_Master", "Quality_Objectives_History", "Quality_Objectives_Master",
+        "Customer NC Register", "Work_Order_Master", "WO_Material_Issue",
+        "Production_Plan", "Production_Actual", "BOM_Header", "BOM_Details",
+    ):
+        try:
+            pull_sheet_to_store(t_preload)
+        except Exception:
+            pass
+    st.session_state["masters_initialized"] = True
+
+provision_employees_as_viewers(force=False)
+lookups = build_reference_lookups()
+allowed_depts = [d for d in ALL_DEPT_NAMES if can_access_page(d, DEPARTMENTS[d][0])] or ["Live Center"]
+
+qp_dept, qp_page = str(st.query_params.get("dept", "") or ""), str(st.query_params.get("page", "") or "")
+if qp_dept in allowed_depts and qp_page in DEPARTMENTS.get(qp_dept, []) and can_access_page(qp_dept, qp_page):
+    st.session_state["active_dept"], st.session_state[f"dept_page_{qp_dept}"] = qp_dept, qp_page
+
+active_dept = st.session_state.get("active_dept", allowed_depts[0])
+if active_dept not in allowed_depts:
+    active_dept = allowed_depts[0]
+allowed_pages = [p for p in DEPARTMENTS[active_dept] if can_access_page(active_dept, p)] or DEPARTMENTS[active_dept]
+selected_page = st.session_state.get(f"dept_page_{active_dept}", allowed_pages[0])
+if selected_page not in allowed_pages:
+    selected_page = allowed_pages[0]
+
+st.markdown(
+    f'<div class="erp-banner"><div><div class="erp-banner-title">{escape(prof["erp_title"])} &mdash; {escape(prof["name"])}</div>'
+    f'<div class="erp-banner-sub">{escape(prof["tagline"])} &bull; {escape(prof["since_text"])} &bull; {escape(current_user["name"])} ({escape(current_user["role"])})</div></div>'
+    f'<div style="font-size:0.75rem;font-weight:700;">{escape(active_dept)} &rsaquo; {escape(PAGE_LABELS.get(selected_page, selected_page))}</div></div>',
+    unsafe_allow_html=True,
+)
+
+auth_tok = quote(str(st.session_state.get("_session_auth_token") or st.query_params.get("auth", "") or ""))
+menu_html = ['<div class="freedom-menubar">']
+for dept_name in allowed_depts:
+    d_pages = [p for p in DEPARTMENTS[dept_name] if can_access_page(dept_name, p)]
+    if not d_pages:
+        continue
+    d_cls = "dept-trigger active-dept" if dept_name == active_dept else "dept-trigger"
+    sub_links = []
+    for p_code in d_pages:
+        p_lbl = PAGE_LABELS.get(p_code, p_code.replace("_", " "))
+        p_cls = "dept-sublink active-page" if (dept_name == active_dept and p_code == selected_page) else "dept-sublink"
+        href = f"?auth={auth_tok}&dept={quote(dept_name)}&page={quote(p_code)}" if auth_tok else f"?dept={quote(dept_name)}&page={quote(p_code)}"
+        sub_links.append(f'<a class="{p_cls}" href="{href}" target="_self">{escape(p_lbl)}</a>')
+    menu_html.append(f'<div class="dept-hover-item"><span class="{d_cls}">{escape(dept_name)} &#9662;</span><div class="dept-submenu">{"".join(sub_links)}</div></div>')
+menu_html.append("</div>")
+st.markdown("".join(menu_html), unsafe_allow_html=True)
+
+st.markdown('<div class="erp-toolbar">', unsafe_allow_html=True)
+tb1, tb2, tb3, tb4 = st.columns([4.6, 1.3, 1.3, 1.2])
+tb1.markdown(f'<div class="erp-screen-title">{escape(active_dept)} &rsaquo; {escape(PAGE_LABELS.get(selected_page, selected_page))}</div>', unsafe_allow_html=True)
+live_sync = tb2.toggle("Live Sync", value=st.session_state.get("live_sync", False), disabled=not has_action("auto_sync"))
+st.session_state["live_sync"] = live_sync
+if tb3.button("Refresh", use_container_width=True):
+    if selected_page not in VIRTUAL_SHEET_PAGES and not selected_page.startswith("__"):
+        pull_sheet_to_store(selected_page, force_refresh=True)
+    else:
+        for t in ("Live_Tracking", "SO_Master", "Quality_Objectives_History", "Customer NC Register", "Work_Order_Master", "WO_Material_Issue", "Production_Plan", "Production_Actual", "BOM_Header", "BOM_Details"):
+            try:
+                pull_sheet_to_store(t, force_refresh=True)
+            except Exception:
+                pass
+    st.rerun()
+if tb4.button("Logout", type="secondary", use_container_width=True):
+    log_audit("LOGOUT", "User signed out")
+    _clear_auth_session(idle_expired=False)
+    st.rerun()
+st.markdown("</div>", unsafe_allow_html=True)
+
+df_live = load_local_df("Live_Tracking")
+
+if selected_page == "__OVERALL_DASHBOARD__":
+    render_overall_dashboard_calendar_view(df_live, lookups)
+elif selected_page == "__MANAGE_APP__":
+    render_manage_app_console()
+elif selected_page == "__COMPANY_DETAILS__":
+    render_company_details_page(show_header_bar=True)
+elif selected_page == "__EMPLOYEE_PERMISSIONS__":
+    render_employee_permissions_page(show_header_card=True)
+elif selected_page == "__DASHBOARD__":
+    df_live_open = _filter_live_sale_orders_open_partial_pending(df_live)
+    render_colorful_screen_dashboard(df_live_open, "__DASHBOARD__", lookups)
+    render_color_legend()
+    if df_live_open.empty:
+        st.info("No Open / Partial / Pending Sale Orders found.")
+    else:
+        today_dt = date.today()
+        del_col = next((c for c in df_live_open.columns if "delivery" in c and "date" in c), None)
+        df_cat = attach_delivery_category_column(df_live_open, del_col, today_dt)
+        st.session_state.setdefault("so_detail_idx", None)
+        st.session_state.setdefault("so_cat_filter", "ALL")
+
+        c_all, c_cr, c_7d, c_up = st.columns(4)
+        n_all = len(df_cat)
+        n_cr = int((df_cat["_del_cat_code"] == "CROSSED").sum())
+        n_7d = int((df_cat["_del_cat_code"] == "WITHIN_7_DAYS").sum())
+        n_up = int((df_cat["_del_cat_code"] == "UPCOMING").sum())
+        if c_all.button(f"All Open/Partial ({n_all})", use_container_width=True, type="primary" if st.session_state["so_cat_filter"] == "ALL" else "secondary"):
+            st.session_state["so_cat_filter"], st.session_state["so_detail_idx"] = "ALL", None
+            st.rerun()
+        if c_cr.button(f"Date Crossed ({n_cr})", use_container_width=True, type="primary" if st.session_state["so_cat_filter"] == "CROSSED" else "secondary"):
+            st.session_state["so_cat_filter"], st.session_state["so_detail_idx"] = "CROSSED", None
+            st.rerun()
+        if c_7d.button(f"Within 7 Days ({n_7d})", use_container_width=True, type="primary" if st.session_state["so_cat_filter"] == "WITHIN_7_DAYS" else "secondary"):
+            st.session_state["so_cat_filter"], st.session_state["so_detail_idx"] = "WITHIN_7_DAYS", None
+            st.rerun()
+        if c_up.button(f"Upcoming ({n_up})", use_container_width=True, type="primary" if st.session_state["so_cat_filter"] == "UPCOMING" else "secondary"):
+            st.session_state["so_cat_filter"], st.session_state["so_detail_idx"] = "UPCOMING", None
+            st.rerun()
+
+        cat_f = st.session_state["so_cat_filter"]
+        df_view = df_cat if cat_f == "ALL" else df_cat[df_cat["_del_cat_code"] == cat_f].copy()
+        df_view = df_view.drop(columns=["_del_cat_code"], errors="ignore").reset_index(drop=True)
+
+        disp_live = prepare_display_dataframe(df_view, lookups, "Live_Tracking")
+        if not disp_live.empty and has_action("export"):
+            _download_table_button("Export Live Sale Orders", disp_live, "Live_Sale_Orders", "Live_Sale_Orders", "dl_live_so_xlsx")
+
+        ev = st.dataframe(style_erp_dataframe(disp_live), use_container_width=True, hide_index=True, height=390, key="live_so_table", on_select="rerun", selection_mode="single-row")
+        sel_rows = (ev.selection.rows if ev and getattr(ev, "selection", None) else [])
+        if sel_rows:
+            st.session_state["so_detail_idx"] = int(sel_rows[0])
+        render_sale_order_detail_drawer(df_view, lookups, "so_detail_idx")
+
+        df_short_mat = _build_pending_so_shortage_materials_df(df_view, lookups)
+        st.markdown('<div class="screen-heading">Pending Sale Order — Shortage Materials (Item-Wise Breakdown)</div>', unsafe_allow_html=True)
+        if df_short_mat.empty:
+            st.info("No shortage materials found in the selected Open / Partial / Pending Sale Orders.")
+        else:
+            if has_action("export"):
+                _download_table_button("Export Pending SO Shortage Materials", df_short_mat, "Pending_SO_Shortages", "Pending_SO_Shortage_Materials", "dl_so_short_xlsx")
+            st.dataframe(style_erp_dataframe(df_short_mat), use_container_width=True, hide_index=True, height=300)
+elif selected_page == "Work_Order_Master":
+    render_work_order_master_page(lookups)
+elif selected_page == "WO_Material_Issue":
+    render_wo_material_issue_page(lookups)
+elif selected_page == "Production_Plan":
+    render_production_plan_page(lookups)
+elif selected_page == "Production_Actual":
+    render_production_actual_page(lookups)
+elif selected_page == "Customer NC Register":
+    render_customer_nc_register_page(lookups)
+elif selected_page == "BOM_Header":
+    render_bom_explorer_page(lookups)
+else:
+    df_p = load_local_df(selected_page)
+    render_colorful_screen_dashboard(df_p, selected_page, lookups)
+    render_color_legend()
+    tabs, _ = render_add_edit_tabs(selected_page, df_p, lookups)
+    with tabs[0]:
+        disp_p = prepare_display_dataframe(df_p, lookups, selected_page)
+        if not disp_p.empty and has_action("export"):
+            _download_table_button(f"Export {PAGE_LABELS.get(selected_page, selected_page)}", disp_p, selected_page[:31], selected_page, f"dl_{selected_page}_xlsx")
+        st.dataframe(style_erp_dataframe(disp_p), use_container_width=True, hide_index=True, height=430)
 
 if live_sync and has_action("auto_sync"):
     time.sleep(AUTO_SYNC_SECONDS)
     st.rerun()
-def _build_items_master_map() -> dict:
-    df_items = load_local_df("Items_Master", auto_pull_if_missing=True)
-    out = {}
-    if df_items.empty:
-        return out
-    code_c = _find_col(df_items, ["item_part_number", "part_number", "item_code", "code"])
-    name_c = _find_col(df_items, ["item_name", "part_name", "description", "name"])
-    uom_c = _find_col(df_items, ["uom", "unit"])
-    if not code_c:
-        return out
-    for _, r in df_items.iterrows():
-        code = normalize_text_display(r.get(code_c, ""))
-        if not code:
-            continue
-        out[normalize_text_key(code)] = {
-            "code": code,
-            "name": normalize_text_display(r.get(name_c, "")) if name_c else code,
-            "uom": normalize_text_display(r.get(uom_c, "Nos")) if uom_c else "Nos",
-        }
-    return out
-
-
-def _generate_next_bom_id() -> str:
-    df_hdr = load_local_df("BOM_Header", auto_pull_if_missing=True)
-    max_num = 0
-    if not df_hdr.empty:
-        b_col = _find_col(df_hdr, ["bom_id", "bomid", "id"])
-        if b_col:
-            for v in df_hdr[b_col].tolist():
-                m = re.search(r"BOM[-_]?(\d+)", str(v or ""), flags=re.IGNORECASE)
-                if m:
-                    max_num = max(max_num, int(m.group(1)))
-    return f"BOM-{max_num + 1:04d}"
-
-
-def _load_bom_indexes() -> tuple:
-    df_hdr = load_local_df("BOM_Header", auto_pull_if_missing=True)
-    df_det = load_local_df("BOM_Details", auto_pull_if_missing=True)
-
-    hdr_by_bom = {}
-    boms_by_parent = {}
-    if not df_hdr.empty:
-        b_c = _find_col(df_hdr, ["bom_id", "bomid"])
-        p_c = _find_col(df_hdr, ["parent_item_code", "parent_code", "item_code"])
-        r_c = _find_col(df_hdr, ["revision_no", "rev_no", "revision"])
-        d_c = _find_col(df_hdr, ["revision_details", "details", "remarks"])
-        u_c = _find_col(df_hdr, ["updated_date", "date"])
-        by_c = _find_col(df_hdr, ["updated_by", "user"])
-        for _, r in df_hdr.iterrows():
-            bid = normalize_text_display(r.get(b_c, "")) if b_c else ""
-            parent = normalize_text_display(r.get(p_c, "")) if p_c else ""
-            if not bid:
-                continue
-            rec = {
-                "bom_id": bid,
-                "parent_code": parent,
-                "rev_no": normalize_text_display(r.get(r_c, "REV-01")) if r_c else "REV-01",
-                "rev_details": normalize_text_display(r.get(d_c, "")) if d_c else "",
-                "updated_date": normalize_text_display(r.get(u_c, "")) if u_c else "",
-                "updated_by": normalize_text_display(r.get(by_c, "")) if by_c else "",
-            }
-            hdr_by_bom[normalize_text_key(bid)] = rec
-            if parent:
-                boms_by_parent.setdefault(normalize_text_key(parent), []).append(rec)
-
-    details_by_bom = {}
-    if not df_det.empty:
-        b_c = _find_col(df_det, ["bom_id", "bomid"])
-        ch_c = _find_col(df_det, ["child_item_code", "child_code", "item_code"])
-        rq_c = _find_col(df_det, ["req_qty", "qty"])
-        ru_c = _find_col(df_det, ["req_uom", "uom"])
-        sq_c = _find_col(df_det, ["scrap_qty"])
-        rp_c = _find_col(df_det, ["rp_qty"])
-        for _, r in df_det.iterrows():
-            bid = normalize_text_display(r.get(b_c, "")) if b_c else ""
-            child = normalize_text_display(r.get(ch_c, "")) if ch_c else ""
-            if not bid or not child:
-                continue
-            details_by_bom.setdefault(normalize_text_key(bid), []).append({
-                "child_code": child,
-                "req_qty": normalize_text_display(r.get(rq_c, "0")) or "0",
-                "req_uom": normalize_text_display(r.get(ru_c, "Nos")) or "Nos",
-                "scrap_qty": normalize_text_display(r.get(sq_c, "0")) or "0",
-                "rp_qty": normalize_text_display(r.get(rp_c, "0")) or "0",
-            })
-
-    return df_hdr, df_det, hdr_by_bom, boms_by_parent, details_by_bom
-
-
-def _flatten_bom_tree(
-    part_code: str,
-    boms_by_parent: dict,
-    details_by_bom: dict,
-    items_map: dict,
-    depth: int = 0,
-    visited: set = None,
-    bom_ref: str = "",
-    qty_label: str = "1",
-    uom_label: str = "Nos",
-    scrap_label: str = "0",
-    rp_label: str = "0",
-) -> list:
-    if visited is None:
-        visited = set()
-    p_key = normalize_text_key(part_code)
-    meta = items_map.get(p_key, {})
-    part_name = meta.get("name") or part_code
-    linked_boms = boms_by_parent.get(p_key, [])
-    has_sub_bom = len(linked_boms) > 0
-
-    node_type = "MAIN" if depth == 0 else ("SUB_PARENT" if has_sub_bom else "CHILD")
-    row = {
-        "depth": depth,
-        "node_type": node_type,
-        "bom_id": bom_ref or (linked_boms[0]["bom_id"] if linked_boms else "-"),
-        "part_code": part_code,
-        "part_name": part_name,
-        "req_qty": qty_label,
-        "req_uom": uom_label or meta.get("uom", "Nos"),
-        "scrap_qty": scrap_label,
-        "rp_qty": rp_label,
-        "rev_no": linked_boms[0]["rev_no"] if linked_boms else "",
-        "cycle": p_key in visited,
-    }
-    rows = [row]
-
-    if p_key in visited or depth >= 8:
-        return rows
-
-    next_visited = set(visited) | {p_key}
-    for b_rec in linked_boms:
-        bid_key = normalize_text_key(b_rec["bom_id"])
-        for ch in details_by_bom.get(bid_key, []):
-            rows.extend(
-                _flatten_bom_tree(
-                    part_code=ch["child_code"],
-                    boms_by_parent=boms_by_parent,
-                    details_by_bom=details_by_bom,
-                    items_map=items_map,
-                    depth=depth + 1,
-                    visited=next_visited,
-                    bom_ref=b_rec["bom_id"],
-                    qty_label=ch["req_qty"],
-                    uom_label=ch["req_uom"],
-                    scrap_label=ch["scrap_qty"],
-                    rp_label=ch["rp_qty"],
-                )
-            )
-    return rows
-
-
-def _render_bom_tree_html(tree_rows: list) -> str:
-    palette = {
-        "MAIN": ("#eff6ff", "#1d4ed8", "#1e3a8a", "MAIN PART"),
-        "SUB_PARENT": ("#fefce8", "#d97706", "#92400e", "SUB-ASSEMBLY"),
-        "CHILD": ("#f0fdf4", "#16a34a", "#166534", "CHILD ITEM"),
-    }
-    html = [
-        '<div style="border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;padding:10px;overflow-x:auto;">',
-        '<table style="width:100%;border-collapse:collapse;font-size:0.74rem;">',
-        '<thead><tr style="background:linear-gradient(90deg,#0f172a,#1e3a8a);color:#fff;">'
-        '<th style="padding:7px 8px;text-align:left;">BOM Tree (Main &rarr; Parent/Sub &rarr; Child)</th>'
-        '<th style="padding:7px 8px;text-align:left;">BOM ID</th>'
-        '<th style="padding:7px 8px;text-align:left;">Item Name (Items_Master)</th>'
-        '<th style="padding:7px 8px;text-align:right;">Req Qty</th>'
-        '<th style="padding:7px 8px;text-align:center;">UOM</th>'
-        '<th style="padding:7px 8px;text-align:right;">Scrap</th>'
-        '<th style="padding:7px 8px;text-align:right;">RP Qty</th>'
-        '</tr></thead><tbody>',
-    ]
-    for r in tree_rows:
-        bg, border_c, badge_fg, badge_txt = palette.get(r["node_type"], ("#f8fafc", "#64748b", "#334155", "ITEM"))
-        indent = r["depth"] * 22
-        connector = "&#9492;&#9472; " if r["depth"] > 0 else "&#9670; "
-        cyc_note = ' <span style="color:#dc2626;font-weight:800;">[CYCLE]</span>' if r["cycle"] else ""
-        html.append(
-            f'<tr style="background:{bg};border-bottom:1px solid #e2e8f0;">'
-            f'<td style="padding:6px 8px;padding-left:{10 + indent}px;border-left:4px solid {border_c};font-weight:800;color:#0f172a;">'
-            f'<span style="color:{border_c};">{connector}</span>{escape(r["part_code"])}'
-            f' <span style="background:#fff;color:{badge_fg};border:1px solid {border_c};border-radius:999px;padding:1px 6px;font-size:0.62rem;margin-left:4px;">{badge_txt}</span>{cyc_note}</td>'
-            f'<td style="padding:6px 8px;font-weight:700;color:#0369a1;">{escape(r["bom_id"])}</td>'
-            f'<td style="padding:6px 8px;color:#1e293b;">{escape(r["part_name"])}</td>'
-            f'<td style="padding:6px 8px;text-align:right;font-weight:800;">{escape(r["req_qty"])}</td>'
-            f'<td style="padding:6px 8px;text-align:center;">{escape(r["req_uom"])}</td>'
-            f'<td style="padding:6px 8px;text-align:right;color:#b45309;">{escape(r["scrap_qty"])}</td>'
-            f'<td style="padding:6px 8px;text-align:right;color:#6d28d9;">{escape(r["rp_qty"])}</td>'
-            f'</tr>'
-        )
-    html.append("</tbody></table></div>")
-    return "".join(html)
-
-
-def render_bom_explorer_page(lookups: dict):
-    df_hdr, df_det, hdr_by_bom, boms_by_parent, details_by_bom = _load_bom_indexes()
-    items_map = _build_items_master_map()
-
-    total_boms = len(hdr_by_bom)
-    total_lines = len(df_det) if not df_det.empty else 0
-    sub_parents = sum(1 for k in boms_by_parent if k in {normalize_text_key(x["child_code"]) for v in details_by_bom.values() for x in v})
-    st.markdown(
-        f'<div class="kpi-grid">'
-        f'<div class="kpi-card kpi-blue"><div class="kpi-label">BOM Headers</div><div class="kpi-val">{total_boms}</div><div class="kpi-detail">Linked Parent Parts</div></div>'
-        f'<div class="kpi-card kpi-emerald"><div class="kpi-label">BOM Child Lines</div><div class="kpi-val">{total_lines}</div><div class="kpi-detail">BOM_Details Rows</div></div>'
-        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Multi-Level Sub-BOMs</div><div class="kpi-val">{sub_parents}</div><div class="kpi-detail">Parent &rarr; Child Links</div></div>'
-        f'<div class="kpi-card kpi-purple"><div class="kpi-label">Items Master Pool</div><div class="kpi-val">{len(items_map):,}</div><div class="kpi-detail">Ready for New BOM</div></div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
-
-    tab_labels = ["Tree Explorer (Visual)", "BOM Header Table"]
-    if has_action("add"):
-        tab_labels.append("Create New BOM (From Items_Master)")
-    tabs = st.tabs(tab_labels)
-
-    # TAB 1: Tree Explorer
-    with tabs[0]:
-        if df_hdr.empty:
-            st.info("No BOM_Header records found.")
-        else:
-            parent_codes = sorted({r["parent_code"] for r in hdr_by_bom.values() if r["parent_code"]})
-            labels = [
-                f"{p} — {items_map.get(normalize_text_key(p), {}).get('name', '')} ({', '.join(x['bom_id'] for x in boms_by_parent.get(normalize_text_key(p), []))})"
-                for p in parent_codes
-            ]
-            c_sel, c_flt = st.columns([4.2, 1.8])
-            q_filter = c_flt.text_input("Filter Main Part", "", key="bom_tree_filter").strip().lower()
-            if q_filter:
-                filtered_pairs = [(p, l) for p, l in zip(parent_codes, labels) if q_filter in l.lower()]
-                if filtered_pairs:
-                    parent_codes, labels = zip(*filtered_pairs)
-                    parent_codes, labels = list(parent_codes), list(labels)
-            picked_lbl = c_sel.selectbox("Select Main / Parent Item Code", labels, key="bom_tree_pick")
-            picked_parent = parent_codes[labels.index(picked_lbl)]
-
-            tree_rows = _flatten_bom_tree(picked_parent, boms_by_parent, details_by_bom, items_map)
-            st.markdown(_render_bom_tree_html(tree_rows), unsafe_allow_html=True)
-
-            df_tree_exp = pd.DataFrame([
-                {
-                    "Level": r["depth"],
-                    "Type": r["node_type"],
-                    "BOM ID": r["bom_id"],
-                    "Item Code": r["part_code"],
-                    "Item Name": r["part_name"],
-                    "Req Qty": r["req_qty"],
-                    "UOM": r["req_uom"],
-                    "Scrap Qty": r["scrap_qty"],
-                    "RP Qty": r["rp_qty"],
-                }
-                for r in tree_rows
-            ])
-            if has_action("export"):
-                _download_table_button("Export BOM Tree Excel", df_tree_exp, "BOM_Tree", f"BOM_Tree_{picked_parent}", "dl_bom_tree_xlsx")
-
-    # TAB 2: BOM Header Table
-    with tabs[1]:
-        disp_hdr = prepare_display_dataframe(df_hdr, lookups, "BOM_Header")
-        if not disp_hdr.empty and has_action("export"):
-            _download_table_button("Export BOM Headers", disp_hdr, "BOM_Header", "BOM_Header", "dl_bom_hdr_xlsx")
-        st.dataframe(style_erp_dataframe(disp_hdr), use_container_width=True, hide_index=True, height=420)
-
-    # TAB 3: Create New BOM from Items_Master
-    if has_action("add"):
-        with tabs[2]:
-            item_options = [f"{v['code']} - {v['name']}" for v in items_map.values()]
-            if not item_options:
-                st.warning("Items_Master is empty. Load Items_Master first.")
-            else:
-                next_bom_id = _generate_next_bom_id()
-                st.markdown('<div class="screen-heading">Step 1: BOM Header (Main / Sub-Assembly Part)</div>', unsafe_allow_html=True)
-                h1, h2, h3 = st.columns([1.4, 3.0, 1.4])
-                h1.text_input("BOM ID (Auto)", value=next_bom_id, disabled=True, key="new_bom_id_disp")
-                main_pick = h2.selectbox("Main / Parent Item (from Items_Master)", item_options, key="new_bom_parent_pick")
-                rev_no = h3.text_input("Revision No", value="REV-01", key="new_bom_rev")
-
-                d1, d2 = st.columns([3.2, 1.6])
-                rev_details = d1.text_input("Revision Details", value="Created from Super ERP BOM Builder", key="new_bom_rev_det")
-                line_count = d2.number_input("Child / Sub-Assembly Rows", min_value=1, max_value=30, value=3, step=1, key="new_bom_row_cnt")
-
-                st.markdown('<div class="screen-heading">Step 2: Add Multiple Child / Sub-Assembly Items (One Main Part &rarr; Many Sub-Parents / Children)</div>', unsafe_allow_html=True)
-                child_entries = []
-                for idx in range(int(line_count)):
-                    rc1, rc2, rc3, rc4, rc5 = st.columns([3.2, 1.0, 0.9, 0.9, 0.9])
-                    c_pick = rc1.selectbox(f"Child / Sub-Part #{idx + 1}", item_options, key=f"bom_ch_pick_{idx}")
-                    c_code = c_pick.split(" - ", 1)[0].strip()
-                    def_uom = items_map.get(normalize_text_key(c_code), {}).get("uom", "Nos")
-                    c_qty = rc2.text_input("Req Qty", value="1", key=f"bom_ch_qty_{idx}")
-                    c_uom = rc3.text_input("UOM", value=def_uom, key=f"bom_ch_uom_{idx}")
-                    c_scrap = rc4.text_input("Scrap", value="0", key=f"bom_ch_scrap_{idx}")
-                    c_rp = rc5.text_input("RP Qty", value="0", key=f"bom_ch_rp_{idx}")
-                    child_entries.append((c_code, c_qty, c_uom, c_scrap, c_rp))
-
-                if st.button("Save BOM Header + All Child Items", type="primary", key="save_full_bom_btn"):
-                    parent_code = main_pick.split(" - ", 1)[0].strip()
-                    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                    user_email = (st.session_state.get("auth_user") or {}).get("username", "admin")
-
-                    hdr_payload = {
-                        "BOM ID": next_bom_id,
-                        "Parent Item Code": parent_code,
-                        "Revision No": rev_no.strip() or "REV-01",
-                        "Revision Details": rev_details.strip(),
-                        "Updated Date": now_str,
-                        "Updated By": user_email,
-                    }
-                    res_h = push_row_to_google("BOM_Header", "add", hdr_payload)
-                    if not res_h.get("ok"):
-                        st.error(f"BOM_Header save failed: {res_h.get('error', 'Unknown error')}")
-                    else:
-                        saved_lines = 0
-                        for idx, (c_code, c_qty, c_uom, c_scrap, c_rp) in enumerate(child_entries, 1):
-                            det_payload = {
-                                "Detail ID": f"{next_bom_id.lower()}-{idx:02d}-{int(time.time()) % 10000}",
-                                "BOM ID": next_bom_id,
-                                "Child Item Code": c_code,
-                                "Req Qty": c_qty.strip() or "0",
-                                "Req UOM": c_uom.strip() or "Nos",
-                                "Scrap Qty": c_scrap.strip() or "0",
-                                "RP Qty": c_rp.strip() or "0",
-                            }
-                            res_d = push_row_to_google("BOM_Details", "add", det_payload)
-                            if res_d.get("ok"):
-                                saved_lines += 1
-                        pull_sheet_to_store("BOM_Header", force_refresh=True)
-                        pull_sheet_to_store("BOM_Details", force_refresh=True)
-                        st.success(f"Saved {next_bom_id} for {parent_code} with {saved_lines} child line(s).")
-                        st.rerun()
