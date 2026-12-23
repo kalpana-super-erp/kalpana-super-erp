@@ -3622,23 +3622,41 @@ def render_employee_permissions_page(show_header_card: bool = True):
         st.success(f"Permissions saved for {rec.get('name', target_u)} ({target_u}).")
         st.rerun()
 
-   rows_html = []
+    rows_html = []
     for u, c in users_db.items():
         role = c.get("role", "Viewer")
-        pill_cls = "pill-admin" if role == "Admin" else ("pill-manager" if role == "Manager" else ("pill-operator" if role == "Operator" else "pill-viewer"))
+        pill_cls = (
+            "pill-admin" if role == "Admin"
+            else ("pill-manager" if role == "Manager" else ("pill-operator" if role == "Operator" else "pill-viewer"))
+        )
         pw_disp = c.get("default_password") or _build_employee_password(c.get("name", u))
         acts_disp = "view, export" if role == "Viewer" else ", ".join(c.get("actions", []))
+        depts_disp = ", ".join(c.get("departments", []))
+        active_badge = '<span class="badge-good">Active</span>' if c.get("active", True) else '<span class="priority-badge">Inactive</span>'
         rows_html.append(
-            f"<tr><td><b>{escape(u)}</b></td><td>{escape(c.get('emp_id', '-'))}</td><td>{escape(c.get('name', u))}</td>"
-            f"<td><span class='{pill_cls}'>{escape(role)}</span></td><td><span class='pw-chip'>{escape(pw_disp)}</span></td>"
-            f"<td>{escape(', '.join(c.get('departments', [])))}</td><td><b>{escape(acts_disp)}</b></td></tr>"
+            f"<tr>"
+            f"<td><b>{escape(u)}</b></td>"
+            f"<td>{escape(c.get('emp_id', '-'))}</td>"
+            f"<td>{escape(c.get('name', u))}</td>"
+            f"<td><span class='{pill_cls}'>{escape(role)}</span></td>"
+            f"<td><span class='pw-chip'>{escape(pw_disp)}</span></td>"
+            f"<td>{escape(depts_disp)}</td>"
+            f"<td>{escape(acts_disp)}</td>"
+            f"<td>{active_badge}</td>"
+            f"</tr>"
         )
-    st.markdown(
-        '<div style="overflow-x:auto;margin-top:10px;"><table class="perm-table"><thead><tr>'
-        '<th>Username</th><th>Emp ID</th><th>Employee Name</th><th>Role</th><th>Password</th><th>Departments</th><th>Actions</th>'
-        '</tr></thead><tbody>' + "".join(rows_html) + "</tbody></table></div>",
-        unsafe_allow_html=True,
+
+    table_html = (
+        '<div style="overflow-x:auto;margin-top:10px;">'
+        '<table class="perm-table">'
+        '<thead><tr>'
+        '<th>Username</th><th>Emp ID</th><th>Name</th><th>Role</th>'
+        '<th>Default Password</th><th>Departments</th><th>Actions</th><th>Status</th>'
+        '</tr></thead>'
+        f'<tbody>{"".join(rows_html)}</tbody>'
+        '</table></div>'
     )
+    st.markdown(table_html, unsafe_allow_html=True)
 
 
 def render_manage_app_console():
