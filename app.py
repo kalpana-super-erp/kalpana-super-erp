@@ -469,7 +469,6 @@ st.markdown(
     .fishbone-wrap { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; overflow-x: auto; margin-top: 8px; }
     .qc-result-box { background: #eff6ff; border: 1px solid #93c5fd; border-left: 5px solid #0f766e; border-radius: 8px; padding: 10px 14px; margin-top: 8px; font-size: 0.78rem; font-weight: 700; color: #0f172a; }
 
-    /* Login UI */
     .login-top-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: linear-gradient(90deg, #fff7ed 0%, #eff6ff 55%, #fef3c7 100%); border: 1px solid #cbd5e1; border-bottom: 3px solid #d97706; border-radius: 12px; padding: 10px 16px; margin-bottom: 10px; }
     .login-brand-row { display: flex; align-items: center; gap: 12px; }
     .login-logo-box { width: 58px; height: 66px; object-fit: contain; border-radius: 6px; border: 1px solid #94a3b8; background: #ffffff; padding: 2px; }
@@ -480,7 +479,6 @@ st.markdown(
     .login-side-card { background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border: 1px solid #cbd5e1; border-left: 4px solid #0284c7; border-radius: 10px; padding: 12px 14px; color: #0f172a; font-size: 0.78rem; line-height: 1.55; }
     .login-form-card { background: #ffffff; border: 1px solid #94a3b8; border-top: 4px solid #1d4ed8; border-radius: 12px; padding: 14px 18px 6px 18px; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10); }
 
-    /* Clean Motor Gallery — Original photos only, no overlays, no animation */
     .motor-gallery-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
     .motor-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10); display: flex; flex-direction: column; }
     .motor-img-wrap { width: 100%; height: 190px; background: #ffffff; display: flex; align-items: center; justify-content: center; padding: 8px; overflow: hidden; }
@@ -3659,216 +3657,300 @@ def render_manage_app_console():
             st.rerun()
     with t4:
         logs = st.session_state.get("audit_logs", [])
-        st.dataframe(pd.DataFrame(logs), use_container_width=True, hide_index=True) if logs else st.info("No audit logs.")
+        if logs:
+            st.dataframe(pd.DataFrame(logs), use_container_width=True, hide_index=True, height=380)
+        else:
+            st.info("No audit entries yet.")
 
 
-def render_add_edit_tabs(selected_page: str, df: pd.DataFrame, lookups: dict):
-    headers = st.session_state.get(f"headers_{selected_page}") or pull_sheet_to_store(selected_page)[1]
-    tab_labels = ["List / View"] + (["Add Record"] if (has_action("add") and headers) else []) + (["Edit Record"] if (has_action("edit") and headers and not df.empty) else [])
-    tabs = st.tabs(tab_labels)
-    t_idx = 1
+def render_add_edit_tabs(tab_name: str, df: pd.DataFrame, lookups: dict):
+    headers = st.session_state.get(f"headers_{tab_name}") or pull_sheet_to_store(tab_name)[1]
+    labels = ["List / View"]
     if has_action("add") and headers:
-        with tabs[t_idx]:
-            new_row, cols_ui = {}, st.columns(2)
-            for hi, hn in enumerate(headers):
-                if str(hn).strip():
-                    new_row[hn] = cols_ui[hi % 2].text_input(hn, key=f"add_{selected_page}_{hn}")
-            if st.button("Save Entry", type="primary", key=f"save_{selected_page}"):
-                r = push_row_to_google(selected_page, "add", new_row)
-                if r.get("ok"):
-                    pull_sheet_to_store(selected_page, force_refresh=True)
-                    st.rerun()
-        t_idx += 1
+        labels.append("Add Record")
     if has_action("edit") and headers and not df.empty:
-        with tabs[t_idx]:
-            chosen_id = st.selectbox("Select Sl.No", df["id"].tolist(), key=f"edit_id_{selected_page}")
+        labels.append("Edit Record")
+    return st.tabs(labels), headers
+
+
+def render_generic_sheet_page(tab_name: str, lookups: dict):
+    if tab_name == "BOM_Header":
+        render_bom_explorer_page(lookups)
+        return
+    if tab_name == "Work_Order_Master":
+        render_work_order_master_page(lookups)
+        return
+    if tab_name == "WO_Material_Issue":
+        render_wo_material_issue_page(lookups)
+        return
+    if tab_name == "Production_Plan":
+        render_production_plan_page(lookups)
+        return
+    if tab_name == "Production_Actual":
+        render_production_actual_page(lookups)
+        return
+    if tab_name == "Customer NC Register":
+        render_customer_nc_register_page(lookups)
+        return
+    df = load_local_df(tab_name)
+    render_colorful_screen_dashboard(df, tab_name, lookups)
+    render_color_legend()
+    tabs, headers = render_add_edit_tabs(tab_name, df, lookups)
+    with tabs[0]:
+        disp = prepare_display_dataframe(df, lookups, tab_name)
+        if not disp.empty and has_action("export"):
+            _download_table_button(f"Export {PAGE_LABELS.get(tab_name, tab_name)}", disp, tab_name, tab_name, f"dl_{tab_name}")
+        st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=400)
+    if has_action("add") and headers:
+        with tabs[1]:
+            with st.form(f"add_form_{tab_name}"):
+                row_data = {}
+                cols_ui = st.columns(2)
+                for hi, hn in enumerate(headers):
+                    if str(hn).strip():
+                        row_data[hn] = cols_ui[hi % 2].text_input(hn, key=f"add_{tab_name}_{hn}")
+                if st.form_submit_button("Save Entry", type="primary"):
+                    r = push_row_to_google(tab_name, "add", row_data)
+                    if r.get("ok"):
+                        pull_sheet_to_store(tab_name, force_refresh=True)
+                        st.rerun()
+    if has_action("edit") and headers and not df.empty:
+        with tabs[2]:
+            chosen_id = st.selectbox("Select Sl.No", df["id"].tolist(), key=f"edit_id_{tab_name}")
             row_idx = df.index[df["id"] == chosen_id][0]
-            upd_row, cols_ui = {}, st.columns(2)
+            upd_row = {}
+            cols_ui = st.columns(2)
             for hi, hn in enumerate(headers):
                 if str(hn).strip():
                     cdb = to_col_name(hn, hi)
-                    upd_row[hn] = cols_ui[hi % 2].text_input(hn, value=str(df.loc[row_idx, cdb]) if cdb in df.columns else "", key=f"ed_{selected_page}_{chosen_id}_{hn}")
-            if st.button("Update Entry", type="primary", key=f"upd_{selected_page}"):
-                r = push_row_to_google(selected_page, "update", upd_row, row_number=int(row_idx) + 2)
+                    upd_row[hn] = cols_ui[hi % 2].text_input(hn, value=str(df.loc[row_idx, cdb]) if cdb in df.columns else "", key=f"ed_{tab_name}_{chosen_id}_{hn}")
+            if st.button("Update Entry", type="primary", key=f"upd_{tab_name}"):
+                r = push_row_to_google(tab_name, "update", upd_row, row_number=int(row_idx) + 2)
                 if r.get("ok"):
-                    pull_sheet_to_store(selected_page, force_refresh=True)
+                    pull_sheet_to_store(tab_name, force_refresh=True)
                     st.rerun()
-    return tabs, headers
 
 
 # ================= MAIN APP EXECUTION =================
 render_login_gate()
-current_user = st.session_state["auth_user"]
-prof = get_company_profile()
 
+st.session_state.setdefault("tabs", [])
+st.session_state.setdefault("masters_initialized", False)
+st.session_state.setdefault("active_dept", "Live Center")
+st.session_state.setdefault("active_page", "__OVERALL_DASHBOARD__")
+st.session_state.setdefault("so_detail_idx", None)
 st.session_state.setdefault("cache_bust", 0)
-if not st.session_state.get("tabs"):
+
+qp = st.query_params
+qp_dept = str(qp.get("dept", "") or "").strip()
+qp_page = str(qp.get("page", "") or "").strip()
+if qp_dept in DEPARTMENTS and qp_page in DEPARTMENTS[qp_dept] and can_access_page(qp_dept, qp_page):
+    st.session_state["active_dept"] = qp_dept
+    st.session_state["active_page"] = qp_page
+
+if not st.session_state["masters_initialized"]:
     try:
         st.session_state["tabs"] = cached_fetch_tabs()
     except Exception:
         st.session_state["tabs"] = []
-
-if not st.session_state.get("masters_initialized"):
-    for t_preload in (
-        "Customer_Master", "Items_Master", "Motor_Master", "Process_Master",
-        "LIST OF MACHINERIES", "Employee_Master", "Live_Tracking", "SO_Master",
-        "Invoice_Master", "Quality_Objectives_History", "Quality_Objectives_Master",
-        "Customer NC Register", "Work_Order_Master", "WO_Material_Issue",
-        "Production_Plan", "Production_Actual", "BOM_Header", "BOM_Details",
-    ):
+    for t in [
+        "Customer_Master", "Items_Master", "Motor_Master", "Employee_Master",
+        "LIST OF MACHINERIES", "Process_Master", "BOM_Header", "BOM_Details",
+        "Work_Order_Master", "WO_Material_Issue", "Production_Plan", "Production_Actual",
+        "Live_Tracking", "SO_Master", "Invoice_Master", "Shortage_Master",
+        "Customer NC Register", "Breakdown Register", "Manpower Requirments",
+        "Leave_Requests", "Kaizen_Master", "Quality_Objectives_History",
+    ]:
         try:
-            pull_sheet_to_store(t_preload)
+            pull_sheet_to_store(t)
         except Exception:
             pass
+    provision_employees_as_viewers(force=False)
     st.session_state["masters_initialized"] = True
 
-provision_employees_as_viewers(force=False)
-lookups = build_reference_lookups()
-allowed_depts = [d for d in ALL_DEPT_NAMES if can_access_page(d, DEPARTMENTS[d][0])] or ["Live Center"]
+active_user = st.session_state["auth_user"]
+allowed_depts = [d for d in ALL_DEPT_NAMES if any(can_access_page(d, p) for p in DEPARTMENTS[d])]
+if st.session_state["active_dept"] not in allowed_depts:
+    st.session_state["active_dept"] = allowed_depts[0] if allowed_depts else "Live Center"
+active_dept = st.session_state["active_dept"]
+dept_pages = [p for p in DEPARTMENTS[active_dept] if can_access_page(active_dept, p)]
+if st.session_state["active_page"] not in dept_pages:
+    st.session_state["active_page"] = dept_pages[0] if dept_pages else "__OVERALL_DASHBOARD__"
+active_page = st.session_state["active_page"]
 
-qp_dept, qp_page = str(st.query_params.get("dept", "") or ""), str(st.query_params.get("page", "") or "")
-if qp_dept in allowed_depts and qp_page in DEPARTMENTS.get(qp_dept, []) and can_access_page(qp_dept, qp_page):
-    st.session_state["active_dept"], st.session_state[f"dept_page_{qp_dept}"] = qp_dept, qp_page
-
-active_dept = st.session_state.get("active_dept", allowed_depts[0])
-if active_dept not in allowed_depts:
-    active_dept = allowed_depts[0]
-allowed_pages = [p for p in DEPARTMENTS[active_dept] if can_access_page(active_dept, p)] or DEPARTMENTS[active_dept]
-selected_page = st.session_state.get(f"dept_page_{active_dept}", allowed_pages[0])
-if selected_page not in allowed_pages:
-    selected_page = allowed_pages[0]
-
+prof = get_company_profile()
 st.markdown(
-    f'<div class="erp-banner"><div><div class="erp-banner-title">{escape(prof["erp_title"])} &mdash; {escape(prof["name"])}</div>'
-    f'<div class="erp-banner-sub">{escape(prof["tagline"])} &bull; {escape(prof["since_text"])} &bull; {escape(current_user["name"])} ({escape(current_user["role"])})</div></div>'
-    f'<div style="font-size:0.75rem;font-weight:700;">{escape(active_dept)} &rsaquo; {escape(PAGE_LABELS.get(selected_page, selected_page))}</div></div>',
+    f'<div class="erp-banner"><div><div class="erp-banner-title">{escape(prof["erp_title"])}</div>'
+    f'<div class="erp-banner-sub">{escape(prof["name"])} &bull; {escape(prof["since_text"])} &bull; 30-Min Auto Logout</div></div>'
+    f'<div class="erp-banner-sub"><b>{escape(active_user["name"])}</b> ({escape(active_user["role"])})</div></div>',
     unsafe_allow_html=True,
 )
 
-auth_tok = quote(str(st.session_state.get("_session_auth_token") or st.query_params.get("auth", "") or ""))
+auth_tok = quote(str(st.session_state.get("_session_auth_token") or qp.get("auth", "") or ""))
 menu_html = ['<div class="freedom-menubar">']
-for dept_name in allowed_depts:
-    d_pages = [p for p in DEPARTMENTS[dept_name] if can_access_page(dept_name, p)]
-    if not d_pages:
-        continue
-    d_cls = "dept-trigger active-dept" if dept_name == active_dept else "dept-trigger"
-    sub_links = []
-    for p_code in d_pages:
-        p_lbl = PAGE_LABELS.get(p_code, p_code.replace("_", " "))
-        p_cls = "dept-sublink active-page" if (dept_name == active_dept and p_code == selected_page) else "dept-sublink"
-        href = f"?auth={auth_tok}&dept={quote(dept_name)}&page={quote(p_code)}" if auth_tok else f"?dept={quote(dept_name)}&page={quote(p_code)}"
-        sub_links.append(f'<a class="{p_cls}" href="{href}" target="_self">{escape(p_lbl)}</a>')
-    menu_html.append(f'<div class="dept-hover-item"><span class="{d_cls}">{escape(dept_name)} &#9662;</span><div class="dept-submenu">{"".join(sub_links)}</div></div>')
+for dept in allowed_depts:
+    d_cls = "dept-trigger active-dept" if dept == active_dept else "dept-trigger"
+    subs = []
+    for p in DEPARTMENTS[dept]:
+        if not can_access_page(dept, p):
+            continue
+        lbl = PAGE_LABELS.get(p, p.replace("_", " "))
+        p_cls = "dept-sublink active-page" if (dept == active_dept and p == active_page) else "dept-sublink"
+        href = f"?auth={auth_tok}&dept={quote(dept)}&page={quote(p)}" if auth_tok else f"?dept={quote(dept)}&page={quote(p)}"
+        subs.append(f'<a class="{p_cls}" href="{href}" target="_self">{escape(lbl)}</a>')
+    menu_html.append(f'<div class="dept-hover-item"><span class="{d_cls}">{escape(dept)} &#9662;</span><div class="dept-submenu">{"".join(subs)}</div></div>')
 menu_html.append("</div>")
 st.markdown("".join(menu_html), unsafe_allow_html=True)
 
-st.markdown('<div class="erp-toolbar">', unsafe_allow_html=True)
-tb1, tb2, tb3, tb4 = st.columns([4.6, 1.3, 1.3, 1.2])
-tb1.markdown(f'<div class="erp-screen-title">{escape(active_dept)} &rsaquo; {escape(PAGE_LABELS.get(selected_page, selected_page))}</div>', unsafe_allow_html=True)
-live_sync = tb2.toggle("Live Sync", value=st.session_state.get("live_sync", False), disabled=not has_action("auto_sync"))
-st.session_state["live_sync"] = live_sync
-if tb3.button("Refresh", use_container_width=True):
-    if selected_page not in VIRTUAL_SHEET_PAGES and not selected_page.startswith("__"):
-        pull_sheet_to_store(selected_page, force_refresh=True)
-    else:
-        for t in ("Live_Tracking", "SO_Master", "Quality_Objectives_History", "Customer NC Register", "Work_Order_Master", "WO_Material_Issue", "Production_Plan", "Production_Actual", "BOM_Header", "BOM_Details"):
-            try:
-                pull_sheet_to_store(t, force_refresh=True)
-            except Exception:
-                pass
+tb1, tb2, tb3, tb4 = st.columns([5.2, 1.4, 1.4, 1.2])
+tb1.markdown(f'<div class="erp-screen-title">{escape(active_dept)} &rarr; {escape(PAGE_LABELS.get(active_page, active_page))}</div>', unsafe_allow_html=True)
+if tb2.button("Sync Sheet", use_container_width=True, disabled=not has_action("auto_sync")):
+    try:
+        if active_page not in VIRTUAL_SHEET_PAGES and not active_page.startswith("__"):
+            pull_sheet_to_store(active_page, force_refresh=True)
+        st.rerun()
+    except Exception as e:
+        st.error(str(e))
+if tb3.button("Reload All", use_container_width=True, disabled=not has_action("auto_sync")):
+    st.cache_data.clear()
+    st.session_state["masters_initialized"] = False
+    st.session_state["cache_bust"] = int(st.session_state.get("cache_bust", 0)) + 1
     st.rerun()
 if tb4.button("Logout", type="secondary", use_container_width=True):
-    log_audit("LOGOUT", "User signed out")
+    log_audit("LOGOUT", "Signed out")
     _clear_auth_session(idle_expired=False)
     st.rerun()
-st.markdown("</div>", unsafe_allow_html=True)
 
+lookups = build_reference_lookups()
 df_live = load_local_df("Live_Tracking")
 
-if selected_page == "__OVERALL_DASHBOARD__":
+if active_page == "__OVERALL_DASHBOARD__":
     render_overall_dashboard_calendar_view(df_live, lookups)
-elif selected_page == "__MANAGE_APP__":
+elif active_page == "__MANAGE_APP__":
     render_manage_app_console()
-elif selected_page == "__COMPANY_DETAILS__":
+elif active_page == "__COMPANY_DETAILS__":
     render_company_details_page(show_header_bar=True)
-elif selected_page == "__EMPLOYEE_PERMISSIONS__":
+elif active_page == "__EMPLOYEE_PERMISSIONS__":
     render_employee_permissions_page(show_header_card=True)
-elif selected_page == "__DASHBOARD__":
+elif active_page == "__DASHBOARD__":
     df_live_open = _filter_live_sale_orders_open_partial_pending(df_live)
     render_colorful_screen_dashboard(df_live_open, "__DASHBOARD__", lookups)
     render_color_legend()
-    if df_live_open.empty:
-        st.info("No Open / Partial / Pending Sale Orders found.")
-    else:
-        today_dt = date.today()
-        del_col = next((c for c in df_live_open.columns if "delivery" in c and "date" in c), None)
-        df_cat = attach_delivery_category_column(df_live_open, del_col, today_dt)
-        st.session_state.setdefault("so_detail_idx", None)
-        st.session_state.setdefault("so_cat_filter", "ALL")
 
-        c_all, c_cr, c_7d, c_up = st.columns(4)
-        n_all = len(df_cat)
-        n_cr = int((df_cat["_del_cat_code"] == "CROSSED").sum())
-        n_7d = int((df_cat["_del_cat_code"] == "WITHIN_7_DAYS").sum())
-        n_up = int((df_cat["_del_cat_code"] == "UPCOMING").sum())
-        if c_all.button(f"All Open/Partial ({n_all})", use_container_width=True, type="primary" if st.session_state["so_cat_filter"] == "ALL" else "secondary"):
-            st.session_state["so_cat_filter"], st.session_state["so_detail_idx"] = "ALL", None
-            st.rerun()
-        if c_cr.button(f"Date Crossed ({n_cr})", use_container_width=True, type="primary" if st.session_state["so_cat_filter"] == "CROSSED" else "secondary"):
-            st.session_state["so_cat_filter"], st.session_state["so_detail_idx"] = "CROSSED", None
-            st.rerun()
-        if c_7d.button(f"Within 7 Days ({n_7d})", use_container_width=True, type="primary" if st.session_state["so_cat_filter"] == "WITHIN_7_DAYS" else "secondary"):
-            st.session_state["so_cat_filter"], st.session_state["so_detail_idx"] = "WITHIN_7_DAYS", None
-            st.rerun()
-        if c_up.button(f"Upcoming ({n_up})", use_container_width=True, type="primary" if st.session_state["so_cat_filter"] == "UPCOMING" else "secondary"):
-            st.session_state["so_cat_filter"], st.session_state["so_detail_idx"] = "UPCOMING", None
-            st.rerun()
+    df_mapped_open = apply_customer_name_mapping(df_live_open, lookups) if not df_live_open.empty else pd.DataFrame()
+    cust_col = next((c for c in df_mapped_open.columns if "customer" in c and "name" in c), None) if not df_mapped_open.empty else None
+    so_col = next((c for c in df_mapped_open.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None) if not df_mapped_open.empty else None
+    del_col = next((c for c in df_mapped_open.columns if "delivery" in c and "date" in c), None) if not df_mapped_open.empty else None
+    st_col = ("overall_status" if "overall_status" in df_mapped_open.columns else next((c for c in df_mapped_open.columns if "status" in c), None)) if not df_mapped_open.empty else None
+    mot_col = next((c for c in df_mapped_open.columns if "motor_name" in c or "motor" in c), None) if not df_mapped_open.empty else None
+    sh_col = next((c for c in df_mapped_open.columns if "shortage" in c and "item" in c), None) if not df_mapped_open.empty else None
 
-        cat_f = st.session_state["so_cat_filter"]
-        df_view = df_cat if cat_f == "ALL" else df_cat[df_cat["_del_cat_code"] == cat_f].copy()
-        df_view = df_view.drop(columns=["_del_cat_code"], errors="ignore").reset_index(drop=True)
+    cust_opts = ["ALL CUSTOMERS"]
+    if cust_col:
+        cust_opts += sorted({normalize_text_display(x) for x in df_mapped_open[cust_col].tolist() if normalize_text_display(x)}, key=str.lower)
 
-        disp_live = prepare_display_dataframe(df_view, lookups, "Live_Tracking")
-        if not disp_live.empty and has_action("export"):
-            _download_table_button("Export Live Sale Orders", disp_live, "Live_Sale_Orders", "Live_Sale_Orders", "dl_live_so_xlsx")
+    fc1, fc2, fc3 = st.columns([3.0, 2.6, 1.4])
+    sel_customer = fc1.selectbox("Filter by Customer", cust_opts, key="live_so_cust_filter")
+    search_q = fc2.text_input("Search SO / Customer / Motor / Shortage", "", key="live_so_search").strip().lower()
+    if fc3.button("Reset Filters", key="live_so_reset_btn", use_container_width=True):
+        st.session_state["live_so_cust_filter"] = "ALL CUSTOMERS"
+        st.session_state["live_so_search"] = ""
+        st.session_state["so_detail_idx"] = None
+        st.rerun()
 
-        ev = st.dataframe(style_erp_dataframe(disp_live), use_container_width=True, hide_index=True, height=390, key="live_so_table", on_select="rerun", selection_mode="single-row")
-        sel_rows = (ev.selection.rows if ev and getattr(ev, "selection", None) else [])
-        if sel_rows:
-            st.session_state["so_detail_idx"] = int(sel_rows[0])
-        render_sale_order_detail_drawer(df_view, lookups, "so_detail_idx")
+    df_cust_view = df_live_open.copy()
+    if not df_live_open.empty:
+        mask = pd.Series(True, index=df_live_open.index)
+        if sel_customer != "ALL CUSTOMERS" and cust_col:
+            mask &= df_mapped_open[cust_col].map(normalize_text_display) == sel_customer
+        if search_q:
+            cols_to_check = [c for c in (cust_col, so_col, mot_col, sh_col, st_col) if c]
+            q_mask = pd.Series(False, index=df_live_open.index)
+            for c in cols_to_check:
+                q_mask |= df_mapped_open[c].astype(str).str.lower().str.contains(re.escape(search_q), na=False)
+            mask &= q_mask
+        df_cust_view = df_live_open[mask].copy()
 
-        df_short_mat = _build_pending_so_shortage_materials_df(df_view, lookups)
-        st.markdown('<div class="screen-heading">Pending Sale Order — Shortage Materials (Item-Wise Breakdown)</div>', unsafe_allow_html=True)
-        if df_short_mat.empty:
-            st.info("No shortage materials found in the selected Open / Partial / Pending Sale Orders.")
-        else:
-            if has_action("export"):
-                _download_table_button("Export Pending SO Shortage Materials", df_short_mat, "Pending_SO_Shortages", "Pending_SO_Shortage_Materials", "dl_so_short_xlsx")
-            st.dataframe(style_erp_dataframe(df_short_mat), use_container_width=True, hide_index=True, height=300)
-elif selected_page == "Work_Order_Master":
-    render_work_order_master_page(lookups)
-elif selected_page == "WO_Material_Issue":
-    render_wo_material_issue_page(lookups)
-elif selected_page == "Production_Plan":
-    render_production_plan_page(lookups)
-elif selected_page == "Production_Actual":
-    render_production_actual_page(lookups)
-elif selected_page == "Customer NC Register":
-    render_customer_nc_register_page(lookups)
-elif selected_page == "BOM_Header":
-    render_bom_explorer_page(lookups)
-else:
-    df_p = load_local_df(selected_page)
-    render_colorful_screen_dashboard(df_p, selected_page, lookups)
+    filter_sig = f"{sel_customer}|{search_q}"
+    if st.session_state.get("live_so_filter_sig") != filter_sig:
+        st.session_state["live_so_filter_sig"] = filter_sig
+        st.session_state["so_detail_idx"] = None
+
+    df_cat = attach_delivery_category_column(df_cust_view, del_col) if not df_cust_view.empty else pd.DataFrame()
+    n_all = len(df_cat)
+    n_cr = int((df_cat["_del_cat_code"] == "CROSSED").sum()) if n_all else 0
+    n_7d = int((df_cat["_del_cat_code"] == "WITHIN_7_DAYS").sum()) if n_all else 0
+    n_up = int((df_cat["_del_cat_code"] == "UPCOMING").sum()) if n_all else 0
+
+    if not df_mapped_open.empty and cust_col:
+        with st.expander("Customer-Wise Live Order Summary", expanded=False):
+            df_m_cat = attach_delivery_category_column(df_mapped_open, del_col)
+            sum_rows = []
+            for cname, grp in df_m_cat.groupby(cust_col, sort=True):
+                c_disp = normalize_text_display(cname) or "Unknown Customer"
+                sum_rows.append({
+                    "Customer Name": c_disp,
+                    "Open / Partial Orders": len(grp),
+                    "Date Crossed": int((grp["_del_cat_code"] == "CROSSED").sum()),
+                    "Within 7 Days": int((grp["_del_cat_code"] == "WITHIN_7_DAYS").sum()),
+                    "Upcoming": int((grp["_del_cat_code"] == "UPCOMING").sum()),
+                })
+            df_cust_sum = pd.DataFrame(sum_rows)
+            if not df_cust_sum.empty:
+                df_cust_sum = df_cust_sum.sort_values(["Date Crossed", "Open / Partial Orders"], ascending=[False, False]).reset_index(drop=True)
+                df_cust_sum.insert(0, "Sl.No", range(1, len(df_cust_sum) + 1))
+                st.dataframe(style_erp_dataframe(df_cust_sum), use_container_width=True, hide_index=True, height=230)
+
+    t1, t2, t3, t4 = st.tabs([
+        f"All Open/Partial ({n_all})",
+        f"Date Crossed ({n_cr})",
+        f"Within 7 Days ({n_7d})",
+        f"Upcoming ({n_up})",
+    ])
+    for tab_obj, code_filter, tag in [
+        (t1, None, "all"),
+        (t2, "CROSSED", "cr"),
+        (t3, "WITHIN_7_DAYS", "7d"),
+        (t4, "UPCOMING", "up"),
+    ]:
+        with tab_obj:
+            sub = df_cat if code_filter is None else df_cat[df_cat["_del_cat_code"] == code_filter].copy()
+            sub = sub.drop(columns=["_del_cat_code"], errors="ignore").reset_index(drop=True)
+            if sub.empty:
+                st.info("No records in this delivery category.")
+            else:
+                disp = prepare_display_dataframe(sub, lookups, "Live_Tracking")
+                if has_action("export"):
+                    _download_table_button(f"Export {tag.upper()}", disp, "Live_SO", f"Live_SO_{tag}", f"dl_live_{tag}")
+                ev = st.dataframe(
+                    style_erp_dataframe(disp),
+                    use_container_width=True,
+                    hide_index=True,
+                    height=360,
+                    key=f"live_so_tbl_{tag}_{filter_sig}",
+                    on_select="rerun",
+                    selection_mode="single-row",
+                )
+                sel_rows = (ev.selection.rows if ev and getattr(ev, "selection", None) else [])
+                if sel_rows:
+                    st.session_state["so_detail_idx"] = int(sel_rows[0])
+                    st.session_state["live_so_drawer_df"] = sub
+                if st.session_state.get("so_detail_idx") is not None and st.session_state.get("live_so_drawer_df") is not None:
+                    render_sale_order_detail_drawer(st.session_state["live_so_drawer_df"], lookups, "so_detail_idx")
+    df_sh_pending = _build_pending_so_shortage_materials_df(df_cust_view, lookups)
+    st.markdown(f'<div class="screen-heading">Pending SO Shortage Materials ({len(df_sh_pending)})</div>', unsafe_allow_html=True)
+    if not df_sh_pending.empty and has_action("export"):
+        _download_table_button("Export Pending SO Shortage Materials", df_sh_pending, "Pending_SO_Shortage", "Pending_SO_Shortage_Materials", "dl_pending_so_sh")
+    st.dataframe(style_erp_dataframe(df_sh_pending), use_container_width=True, hide_index=True, height=280)
+elif active_page == "__SO_360__":
+    render_colorful_screen_dashboard(df_live, "__SO_360__", lookups)
     render_color_legend()
-    tabs, _ = render_add_edit_tabs(selected_page, df_p, lookups)
-    with tabs[0]:
-        disp_p = prepare_display_dataframe(df_p, lookups, selected_page)
-        if not disp_p.empty and has_action("export"):
-            _download_table_button(f"Export {PAGE_LABELS.get(selected_page, selected_page)}", disp_p, selected_page[:31], selected_page, f"dl_{selected_page}_xlsx")
-        st.dataframe(style_erp_dataframe(disp_p), use_container_width=True, hide_index=True, height=430)
-
-if live_sync and has_action("auto_sync"):
-    time.sleep(AUTO_SYNC_SECONDS)
-    st.rerun()
+    so_list = sorted({str(x).strip() for x in df_live.get("so_number", pd.Series(dtype=str)).tolist() if str(x).strip()}) if not df_live.empty else []
+    if so_list:
+        sel_so = st.selectbox("Select Sale Order", so_list, key="so_360_pick")
+        sub_so = df_live[df_live["so_number"].astype(str).str.strip() == sel_so].reset_index(drop=True)
+        render_sale_order_detail_drawer(sub_so, lookups, "so_360_idx")
+        st.session_state["so_360_idx"] = 0
+        st.dataframe(style_erp_dataframe(prepare_display_dataframe(sub_so, lookups, "SO_360")), use_container_width=True, hide_index=True)
+else:
+    render_generic_sheet_page(active_page, lookups)
