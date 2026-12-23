@@ -127,7 +127,7 @@ ALL_ACTIONS = [
 # =================================================
 
 DEPARTMENTS = {
-    "Live Center": ["__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__"],
+    "Live Center": ["__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__", "__PRODUCTION_LIVE__"],
     "Masters": [
         "Customer_Master",
         "Items_Master",
@@ -3240,8 +3240,7 @@ def render_overall_dashboard_calendar_view(df_live: pd.DataFrame, lookups: dict)
             _render_quality_objectives_panel(df_qo, qo_src, lookups)
         with c2:
             _render_delivery_calendar_panel(recs, by_date, today_dt)
-
-
+          
 def _build_fishbone_svg(effect_title: str, ribs: dict, highlighted_cat: str) -> str:
     cats = [
         ("Man", 140, 65, 210, 220),
