@@ -3622,7 +3622,7 @@ def render_employee_permissions_page(show_header_card: bool = True):
         st.success(f"Permissions saved for {rec.get('name', target_u)} ({target_u}).")
         st.rerun()
 
-    rows_html = []
+   rows_html = []
     for u, c in users_db.items():
         role = c.get("role", "Viewer")
         pill_cls = "pill-admin" if role == "Admin" else ("pill-manager" if role == "Manager" else ("pill-operator" if role == "Operator" else "pill-viewer"))
