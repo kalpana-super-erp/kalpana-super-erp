@@ -3836,6 +3836,8 @@ elif active_page == "__DASHBOARD__":
     df_live_open = _filter_live_sale_orders_open_partial_pending(df_live)
     render_colorful_screen_dashboard(df_live_open, "__DASHBOARD__", lookups)
     render_color_legend()
+elif active_page == "__PRODUCTION_LIVE__":
+    render_production_live_page(lookups)
 
     df_mapped_open = apply_customer_name_mapping(df_live_open, lookups) if not df_live_open.empty else pd.DataFrame()
     cust_col = next((c for c in df_mapped_open.columns if "customer" in c and "name" in c), None) if not df_mapped_open.empty else None
