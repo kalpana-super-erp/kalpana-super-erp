@@ -3183,7 +3183,6 @@ def render_company_details_page(show_header_bar: bool = True):
 
         st.session_state["company_details"] = updated_profile
 
-        # Optional: Google Sheet-ல Company_Config tab இருந்தா sync பண்ணும் (fail ஆனா local/session save-ஐ நிறுத்தாது)
         try:
             sheet_tabs = st.session_state.get("tabs") or []
             if "Company_Config" in sheet_tabs:
