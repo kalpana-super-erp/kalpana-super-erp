@@ -3979,4 +3979,5 @@ def render_production_live_page(lookups: dict):
             if a_pid_c:
                 pk = normalize_text_key(ar.get(a_pid_c, ""))
                 if pk:
-                    act_by_pid[pk] = act_by_pid.
+                    act_by_pid[pk] = act_by_pid.get(pk, 0.0) + q
+
