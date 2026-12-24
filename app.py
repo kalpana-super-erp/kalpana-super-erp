@@ -5085,6 +5085,538 @@ def render_generic_sheet_page(tab_name: str, lookups: dict):
                     st.rerun()
 
 
+# ================= HR EMPLOYEE PERFORMANCE & RANK CARD CENTER =================
+
+def _pc_grade(score: float):
+    if score >= 90:
+        return "A+", "linear-gradient(135deg,#059669 0%,#10b981 55%,#34d399 100%)", "#ecfdf5", "#065f46"
+    if score >= 80:
+        return "A", "linear-gradient(135deg,#1d4ed8 0%,#2563eb 55%,#0ea5e9 100%)", "#eff6ff", "#1e3a8a"
+    if score >= 70:
+        return "B+", "linear-gradient(135deg,#7c3aed 0%,#8b5cf6 55%,#a855f7 100%)", "#f5f3ff", "#4c1d95"
+    if score >= 60:
+        return "B", "linear-gradient(135deg,#b45309 0%,#f59e0b 65%,#fbbf24 100%)", "#fffbeb", "#78350f"
+    return "C", "linear-gradient(135deg,#be123c 0%,#e11d48 60%,#fb7185 100%)", "#fff1f2", "#881337"
+
+
+def _pc_match_emp_key(raw_val: str, code_to_key: dict, name_to_key: dict) -> str:
+    s = _lp_clean_str(raw_val)
+    if not s:
+        return ""
+    if " - " in s:
+        left = _lp_norm_key(s.split(" - ", 1)[0])
+        right = _lp_norm_key(s.split(" - ", 1)[1])
+        if left in code_to_key:
+            return code_to_key[left]
+        if right in name_to_key:
+            return name_to_key[right]
+    full_k = _lp_norm_key(s)
+    if full_k in code_to_key:
+        return code_to_key[full_k]
+    if full_k in name_to_key:
+        return name_to_key[full_k]
+    # Soft substring match on exact employee name
+    low_s = s.lower()
+    for nm_k, emp_k in name_to_key.items():
+        if len(nm_k) >= 4 and nm_k.lower() in re.sub(r"\s+", "", low_s):
+            return emp_k
+    return ""
+
+
+def build_hr_performance_data(
+    emp_df: pd.DataFrame,
+    leave_df: pd.DataFrame,
+    plan_df: pd.DataFrame,
+    actual_df: pd.DataFrame,
+    kaizen_df: pd.DataFrame,
+    task_df: pd.DataFrame,
+    nc_df: pd.DataFrame,
+    start_date: date = None,
+    end_date: date = None,
+    working_days: int = 26,
+):
+    """Aggregate Attendance, Production, Quality, Tasks, Kaizen & NC into individual Employee Rank Cards."""
+    code_col = _lp_find_col(emp_df, ["emp_code", "employee_code", "employee_id", "emp_id", "code", "id"])
+    name_col = _lp_find_col(emp_df, ["employee_name", "emp_name", "name", "full_name"])
+    dept_col = _lp_find_col(emp_df, ["department", "dept"])
+    desig_col = _lp_find_col(emp_df, ["designation", "role", "position"])
+
+    employees = {}
+    code_to_key = {}
+    name_to_key = {}
+
+    if emp_df is not None and not emp_df.empty:
+        for _, r in emp_df.iterrows():
+            nm = _lp_clean_str(r.get(name_col, "")) if name_col else ""
+            cd = _lp_clean_str(r.get(code_col, "")) if code_col else ""
+            if not nm and not cd:
+                continue
+            ek = _lp_norm_key(cd or nm)
+            if ek in employees:
+                continue
+            dept = _lp_clean_str(r.get(dept_col, "")) if dept_col else "General"
+            desig = _lp_clean_str(r.get(desig_col, "")) if desig_col else "-"
+            employees[ek] = {
+                "emp_key": ek,
+                "emp_code": cd or "-",
+                "emp_name": nm or cd,
+                "department": dept or "General",
+                "designation": desig or "-",
+                "leave_days": 0.0,
+                "leave_count": 0,
+                "permission_count": 0,
+                "permission_hours": 0.0,
+                "plan_qty": 0.0,
+                "actual_qty": 0.0,
+                "reject_qty": 0.0,
+                "rework_qty": 0.0,
+                "shortage_qty": 0.0,
+                "kaizen_total": 0,
+                "kaizen_done": 0,
+                "tasks_total": 0,
+                "tasks_done": 0,
+                "nc_count": 0,
+            }
+            if cd:
+                code_to_key[_lp_norm_key(cd)] = ek
+            if nm:
+                name_to_key[_lp_norm_key(nm)] = ek
+
+    def _in_range(raw_dt):
+        if start_date is None or end_date is None:
+            return True
+        d = try_parse_date(str(raw_dt)) if raw_dt is not None else None
+        if d is None:
+            return True
+        return start_date <= d <= end_date
+
+    # 1) Leave_Requests -> Leave Days & Permission Count/Hours
+    if leave_df is not None and not leave_df.empty:
+        l_emp_c = _lp_find_col(leave_df, ["employee_name", "emp_name", "employee", "emp_code", "requested_by", "name"])
+        l_typ_c = _lp_find_col(leave_df, ["leave_type", "type", "request_type", "category"])
+        l_day_c = _lp_find_col(leave_df, ["days", "no_of_days", "total_days", "duration", "hours"])
+        l_dt_c = _lp_find_col(leave_df, ["from_date", "leave_date", "date", "request_date"])
+        l_st_c = _lp_find_col(leave_df, ["status", "approval_status"])
+        if l_emp_c:
+            for _, r in leave_df.iterrows():
+                if l_dt_c and not _in_range(r.get(l_dt_c, "")):
+                    continue
+                st_val = _lp_clean_str(r.get(l_st_c, "")).lower() if l_st_c else ""
+                if "reject" in st_val or "cancel" in st_val:
+                    continue
+                ek = _pc_match_emp_key(r.get(l_emp_c, ""), code_to_key, name_to_key)
+                if not ek or ek not in employees:
+                    continue
+                typ_val = _lp_clean_str(r.get(l_typ_c, "")).lower() if l_typ_c else ""
+                qty_val = _safe_float(r.get(l_day_c, 1.0), 1.0) if l_day_c else 1.0
+                if "perm" in typ_val or "hour" in typ_val or "short" in typ_val:
+                    employees[ek]["permission_count"] += 1
+                    employees[ek]["permission_hours"] += max(0.0, qty_val)
+                else:
+                    employees[ek]["leave_count"] += 1
+                    employees[ek]["leave_days"] += max(0.5, qty_val) if qty_val > 0 else 1.0
+
+    # 2) Production_Plan -> Plan Qty by Planned_Employee + Plan_ID -> Employee map
+    plan_to_emp = {}
+    if plan_df is not None and not plan_df.empty:
+        p_id_c = _lp_find_col(plan_df, ["plan_id"])
+        p_emp_c = _lp_find_col(plan_df, ["planned_employee", "operator", "employee"])
+        p_qty_c = _lp_find_col(plan_df, ["plan_qty"])
+        p_dt_c = _lp_find_col(plan_df, ["date", "plan_date"])
+        if p_emp_c:
+            for _, r in plan_df.iterrows():
+                if p_dt_c and not _in_range(r.get(p_dt_c, "")):
+                    continue
+                ek = _pc_match_emp_key(r.get(p_emp_c, ""), code_to_key, name_to_key)
+                if not ek or ek not in employees:
+                    continue
+                pid_k = _lp_norm_key(r.get(p_id_c, "")) if p_id_c else ""
+                if pid_k:
+                    plan_to_emp[pid_k] = ek
+                employees[ek]["plan_qty"] += _safe_float(r.get(p_qty_c, 0.0), 0.0) if p_qty_c else 0.0
+
+    # 3) Production_Actual -> Actual, Rejection, Rework, Shortage (join via Plan_ID or Logged_By)
+    if actual_df is not None and not actual_df.empty:
+        a_pid_c = _lp_find_col(actual_df, ["plan_id"])
+        a_usr_c = _lp_find_col(actual_df, ["logged_by", "operator", "employee"])
+        a_act_c = _lp_find_col(actual_df, ["actual_qty"])
+        a_rej_c = _lp_find_col(actual_df, ["rejection_qty", "reject_qty"])
+        a_rew_c = _lp_find_col(actual_df, ["rework_qty"])
+        a_shr_c = _lp_find_col(actual_df, ["shortage_qty"])
+        a_dt_c = _lp_find_col(actual_df, ["date", "actual_date"])
+        for _, r in actual_df.iterrows():
+            if a_dt_c and not _in_range(r.get(a_dt_c, "")):
+                continue
+            pid_k = _lp_norm_key(r.get(a_pid_c, "")) if a_pid_c else ""
+            ek = plan_to_emp.get(pid_k, "")
+            if not ek and a_usr_c:
+                ek = _pc_match_emp_key(r.get(a_usr_c, ""), code_to_key, name_to_key)
+            if not ek or ek not in employees:
+                continue
+            employees[ek]["actual_qty"] += _safe_float(r.get(a_act_c, 0.0), 0.0) if a_act_c else 0.0
+            employees[ek]["reject_qty"] += _safe_float(r.get(a_rej_c, 0.0), 0.0) if a_rej_c else 0.0
+            employees[ek]["rework_qty"] += _safe_float(r.get(a_rew_c, 0.0), 0.0) if a_rew_c else 0.0
+            employees[ek]["shortage_qty"] += _safe_float(r.get(a_shr_c, 0.0), 0.0) if a_shr_c else 0.0
+
+    # 4) Kaizen_Master -> Improvement Ideas
+    if kaizen_df is not None and not kaizen_df.empty:
+        k_emp_c = _lp_find_col(kaizen_df, ["submitted_by", "employee_name", "emp_name", "proposed_by", "owner", "name"])
+        k_st_c = _lp_find_col(kaizen_df, ["status", "approval_status"])
+        k_dt_c = _lp_find_col(kaizen_df, ["date", "submitted_date"])
+        if k_emp_c:
+            for _, r in kaizen_df.iterrows():
+                if k_dt_c and not _in_range(r.get(k_dt_c, "")):
+                    continue
+                ek = _pc_match_emp_key(r.get(k_emp_c, ""), code_to_key, name_to_key)
+                if not ek or ek not in employees:
+                    continue
+                employees[ek]["kaizen_total"] += 1
+                st_val = _lp_clean_str(r.get(k_st_c, "")).lower() if k_st_c else ""
+                if any(w in st_val for w in ("approv", "implement", "complet", "closed", "done")):
+                    employees[ek]["kaizen_done"] += 1
+
+    # 5) Employee_Tasks -> Assigned & Completed Tasks
+    if task_df is not None and not task_df.empty:
+        t_emp_c = _lp_find_col(task_df, ["assigned_to", "employee_name", "emp_name", "owner", "employee", "name"])
+        t_st_c = _lp_find_col(task_df, ["status", "task_status"])
+        t_dt_c = _lp_find_col(task_df, ["due_date", "date", "assigned_date"])
+        if t_emp_c:
+            for _, r in task_df.iterrows():
+                if t_dt_c and not _in_range(r.get(t_dt_c, "")):
+                    continue
+                ek = _pc_match_emp_key(r.get(t_emp_c, ""), code_to_key, name_to_key)
+                if not ek or ek not in employees:
+                    continue
+                employees[ek]["tasks_total"] += 1
+                st_val = _lp_clean_str(r.get(t_st_c, "")).lower() if t_st_c else ""
+                if any(w in st_val for w in ("complet", "closed", "done")):
+                    employees[ek]["tasks_done"] += 1
+
+    # 6) Customer NC Register -> NC count
+    if nc_df is not None and not nc_df.empty:
+        n_emp_c = _lp_find_col(nc_df, ["responsible", "owner", "employee_name", "assigned_to", "reported_by"])
+        n_dt_c = _lp_find_col(nc_df, ["date", "nc_date"])
+        if n_emp_c:
+            for _, r in nc_df.iterrows():
+                if n_dt_c and not _in_range(r.get(n_dt_c, "")):
+                    continue
+                ek = _pc_match_emp_key(r.get(n_emp_c, ""), code_to_key, name_to_key)
+                if not ek or ek not in employees:
+                    continue
+                employees[ek]["nc_count"] += 1
+
+    # Compute individual scores & rank
+    rows = []
+    wd = max(1.0, float(working_days))
+    for emp in employees.values():
+        # Attendance % (leave days + 0.25 per permission counted against working days)
+        eff_absent = emp["leave_days"] + (emp["permission_count"] * 0.25)
+        att_pct = max(0.0, min(100.0, round(((wd - eff_absent) / wd) * 100.0, 1)))
+
+        # Production %
+        has_prod = (emp["plan_qty"] > 0 or emp["actual_qty"] > 0)
+        prod_pct = min(100.0, round((emp["actual_qty"] / emp["plan_qty"]) * 100.0, 1)) if emp["plan_qty"] > 0 else (100.0 if emp["actual_qty"] > 0 else None)
+
+        # Quality %
+        tot_out = emp["actual_qty"] + emp["reject_qty"] + emp["rework_qty"]
+        has_qual = (tot_out > 0 or emp["nc_count"] > 0)
+        if tot_out > 0:
+            qual_pct = max(0.0, min(100.0, round((emp["actual_qty"] / tot_out) * 100.0 - (emp["nc_count"] * 5.0), 1)))
+        elif emp["nc_count"] > 0:
+            qual_pct = max(0.0, round(100.0 - (emp["nc_count"] * 10.0), 1))
+        else:
+            qual_pct = None
+
+        # Tasks & Kaizen %
+        has_task = emp["tasks_total"] > 0
+        task_pct = round((emp["tasks_done"] / emp["tasks_total"]) * 100.0, 1) if has_task else None
+        kaizen_bonus = min(15.0, emp["kaizen_total"] * 3.0 + emp["kaizen_done"] * 2.0)
+
+        # Weighted overall score over active metrics
+        weighted_sum = att_pct * 0.25
+        weight_tot = 0.25
+        if has_prod and prod_pct is not None:
+            weighted_sum += prod_pct * 0.30
+            weight_tot += 0.30
+        if has_qual and qual_pct is not None:
+            weighted_sum += qual_pct * 0.25
+            weight_tot += 0.25
+        if has_task and task_pct is not None:
+            weighted_sum += task_pct * 0.20
+            weight_tot += 0.20
+        overall = min(100.0, round((weighted_sum / weight_tot) + kaizen_bonus, 1))
+        grade, _bg, _bbg, _bfg = _pc_grade(overall)
+
+        rows.append({
+            "Emp Key": emp["emp_key"],
+            "Emp Code": emp["emp_code"],
+            "Employee Name": emp["emp_name"],
+            "Department": emp["department"],
+            "Designation": emp["designation"],
+            "Overall %": overall,
+            "Grade": grade,
+            "Attendance %": att_pct,
+            "Leaves": emp["leave_days"],
+            "Permissions": emp["permission_count"],
+            "Production %": prod_pct if prod_pct is not None else -1.0,
+            "Plan Qty": emp["plan_qty"],
+            "Actual Qty": emp["actual_qty"],
+            "Quality %": qual_pct if qual_pct is not None else -1.0,
+            "Rejection Qty": emp["reject_qty"],
+            "Rework Qty": emp["rework_qty"],
+            "NC Count": emp["nc_count"],
+            "Tasks Done": emp["tasks_done"],
+            "Tasks Total": emp["tasks_total"],
+            "Task %": task_pct if task_pct is not None else -1.0,
+            "Kaizen Total": emp["kaizen_total"],
+            "Kaizen Done": emp["kaizen_done"],
+        })
+
+    df_out = pd.DataFrame(rows)
+    if not df_out.empty:
+        df_out = df_out.sort_values(
+            ["Overall %", "Actual Qty", "Kaizen Total", "Employee Name"],
+            ascending=[False, False, False, True],
+        ).reset_index(drop=True)
+        df_out.insert(0, "Rank", range(1, len(df_out) + 1))
+    return df_out
+
+
+def render_hr_performance_card_page(lookups: dict):
+    _inject_live_prod_css()
+    st.markdown(
+        """
+        <style>
+        .pc-card {
+            border-radius: 18px;
+            padding: 16px 18px;
+            color: #ffffff;
+            margin-bottom: 16px;
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+        }
+        .pc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .pc-rank { font-size: 0.72rem; font-weight: 800; background: rgba(255,255,255,0.22); padding: 3px 9px; border-radius: 999px; display: inline-block; margin-bottom: 4px; }
+        .pc-name { font-size: 1.08rem; font-weight: 800; margin: 0; color: #ffffff; }
+        .pc-sub  { font-size: 0.74rem; opacity: 0.92; margin: 2px 0 8px 0; color: #f8fafc; }
+        .pc-grade { font-size: 1.35rem; font-weight: 900; padding: 6px 12px; border-radius: 12px; text-align: center; line-height: 1.05; }
+        .pc-score-row { display: flex; justify-content: space-between; font-size: 0.80rem; font-weight: 700; margin: 4px 0 5px 0; }
+        .pc-bar-bg { background: rgba(255,255,255,0.25); height: 8px; border-radius: 999px; overflow: hidden; margin-bottom: 10px; }
+        .pc-bar-fg { background: #ffffff; height: 100%; border-radius: 999px; }
+        .pc-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+        .pc-box {
+            background: rgba(255,255,255,0.16);
+            border: 1px solid rgba(255,255,255,0.22);
+            border-radius: 11px;
+            padding: 8px 10px;
+        }
+        .pc-box-title { font-size: 0.65rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.9; }
+        .pc-box-main  { font-size: 1.02rem; font-weight: 800; margin: 2px 0; }
+        .pc-box-sub   { font-size: 0.68rem; opacity: 0.93; line-height: 1.25; }
+        @media (max-width: 768px) {
+            .pc-grid { grid-template-columns: 1fr; }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    today_ist = datetime.now(IST_TZ).date()
+    st.markdown(
+        f"""
+        <div class="lp-hero">
+            <h2>HR Employee Performance &amp; Rank Card Center</h2>
+            <p>Live Attendance • Production Plan vs Actual • Quality (Rejection &amp; Rework) • Tasks • Kaizen • {today_ist.strftime('%b %Y')}</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    emp_df = load_local_df("Employee_Master", auto_pull_if_missing=True)
+    leave_df = load_local_df("Leave_Requests", auto_pull_if_missing=True)
+    plan_df = load_local_df("Production_Plan", auto_pull_if_missing=True)
+    actual_df = load_local_df("Production_Actual", auto_pull_if_missing=True)
+    kaizen_df = load_local_df("Kaizen_Master", auto_pull_if_missing=True)
+    task_df = load_local_df("Employee_Tasks", auto_pull_if_missing=True)
+    nc_df = load_local_df("Customer NC Register", auto_pull_if_missing=True)
+
+    c1, c2, c3, c4 = st.columns([1.2, 1.1, 1.2, 1.5])
+    with c1:
+        period_mode = st.selectbox("Period", ["This Month", "All Time", "Custom Range"], key="pc_period")
+    if period_mode == "This Month":
+        s_dt = today_ist.replace(day=1)
+        e_dt = today_ist
+        wd_default = max(1, today_ist.day)
+    elif period_mode == "All Time":
+        s_dt, e_dt = None, None
+        wd_default = 26
+    else:
+        s_dt = c2.date_input("From Date", value=today_ist.replace(day=1), key="pc_from")
+        e_dt = c3.date_input("To Date", value=today_ist, key="pc_to")
+        wd_default = max(1, (e_dt - s_dt).days + 1)
+
+    with c2 if period_mode != "Custom Range" else st.container():
+        working_days = st.number_input("Working Days (for Att %)", min_value=1, max_value=366, value=wd_default, step=1, key="pc_wd")
+
+    df_perf = build_hr_performance_data(
+        emp_df, leave_df, plan_df, actual_df, kaizen_df, task_df, nc_df,
+        start_date=s_dt, end_date=e_dt, working_days=int(working_days),
+    )
+
+    if df_perf.empty:
+        st.info("No employees found in **Employee_Master** yet. Add employees in **Masters → Employee_Master** to generate Rank Cards.")
+        return
+
+    dept_list = ["All Departments"] + sorted({str(x) for x in df_perf["Department"].tolist() if str(x).strip()})
+    sel_dept = c3.selectbox("Department", dept_list, key="pc_dept") if period_mode != "Custom Range" else st.selectbox("Department", dept_list, key="pc_dept_c")
+    search_emp = c4.text_input("Search Employee Name / Code", placeholder="e.g. Kumar, EMP-001...", key="pc_search")
+
+    view_df = df_perf.copy()
+    if sel_dept != "All Departments":
+        view_df = view_df[view_df["Department"] == sel_dept]
+    if search_emp.strip():
+        q = search_emp.strip().lower()
+        view_df = view_df[
+            view_df["Employee Name"].str.lower().str.contains(q, na=False)
+            | view_df["Emp Code"].str.lower().str.contains(q, na=False)
+            | view_df["Designation"].str.lower().str.contains(q, na=False)
+        ]
+
+    # Top KPI Strip
+    avg_overall = float(view_df["Overall %"].mean()) if not view_df.empty else 0.0
+    avg_att = float(view_df["Attendance %"].mean()) if not view_df.empty else 0.0
+    tot_leaves = float(view_df["Leaves"].sum()) if not view_df.empty else 0.0
+    tot_perms = int(view_df["Permissions"].sum()) if not view_df.empty else 0
+    tot_act = float(view_df["Actual Qty"].sum()) if not view_df.empty else 0.0
+    tot_rej = float(view_df["Rejection Qty"].sum()) if not view_df.empty else 0.0
+    tot_kzn = int(view_df["Kaizen Total"].sum()) if not view_df.empty else 0
+
+    k1, k2, k3, k4, k5 = st.columns(5)
+    for col, bg, lbl, val, sub in [
+        (k1, "linear-gradient(135deg,#0284c7,#2563eb)", "EMPLOYEES SHOWN", f"{len(view_df)} / {len(df_perf)}", f"Dept: {sel_dept}"),
+        (k2, "linear-gradient(135deg,#7c3aed,#a855f7)", "AVG OVERALL SCORE", f"{avg_overall:.1f}%", "Weighted Rank Score"),
+        (k3, "linear-gradient(135deg,#059669,#10b981)", "AVG ATTENDANCE", f"{avg_att:.1f}%", f"Leaves: {tot_leaves:g} • Perm: {tot_perms}"),
+        (k4, "linear-gradient(135deg,#d97706,#f59e0b)", "PROD ACTUAL / REJ", f"{tot_act:,.0f} / {tot_rej:,.0f}", "Good / Scrap Qty"),
+        (k5, "linear-gradient(135deg,#e11d48,#f43f5e)", "KAIZEN IDEAS", f"{tot_kzn}", f"Done: {int(view_df['Kaizen Done'].sum()) if not view_df.empty else 0}"),
+    ]:
+        col.markdown(
+            f'<div class="lp-kpi-card" style="background:{bg};"><div class="lp-kpi-label">{lbl}</div><div class="lp-kpi-value">{val}</div><div class="lp-kpi-sub">{sub}</div></div>',
+            unsafe_allow_html=True,
+        )
+
+    st.caption("Score Formula: **Attendance (25%)** + **Production (30%)** + **Quality (25%)** + **Tasks (20%)** + **Kaizen Bonus** (auto-adjusted when a role has no Production/Task entries).")
+
+    tab_cards, tab_tbl, tab_chart = st.tabs(["Individual Rank Cards", "Leaderboard Table & Export", "Score Comparison Chart"])
+
+    with tab_cards:
+        if view_df.empty:
+            st.info("No employees match your filter.")
+        else:
+            emp_pick_list = ["All Employees (Grid View)"] + [
+                f"#{int(r['Rank'])} • {r['Emp Code']} - {r['Employee Name']} ({r['Overall %']:.1f}%)"
+                for _, r in view_df.iterrows()
+            ]
+            picked_emp = st.selectbox("View Single Employee Rank Card or All", emp_pick_list, key="pc_pick_emp")
+            if picked_emp != "All Employees (Grid View)":
+                sel_idx = emp_pick_list.index(picked_emp) - 1
+                cards_df = view_df.iloc[[sel_idx]]
+            else:
+                cards_df = view_df
+
+            cards_per_row = 1 if len(cards_df) == 1 else 3
+            chunks = [cards_df.iloc[i : i + cards_per_row] for i in range(0, len(cards_df), cards_per_row)]
+            for chunk in chunks:
+                cols = st.columns(cards_per_row)
+                for col, (_, r) in zip(cols, chunk.iterrows()):
+                    grade, bg, bbg, bfg = _pc_grade(float(r["Overall %"]))
+                    pct_bar = min(max(float(r["Overall %"]), 0.0), 100.0)
+                    prod_txt = f"{r['Production %']:.1f}%" if r["Production %"] >= 0 else "N/A"
+                    qual_txt = f"{r['Quality %']:.1f}%" if r["Quality %"] >= 0 else "N/A"
+                    task_txt = f"{r['Task %']:.1f}%" if r["Task %"] >= 0 else "N/A"
+                    medal = {1: "🥇 ", 2: "🥈 ", 3: "🥉 "}.get(int(r["Rank"]), "")
+                    col.markdown(
+                        f"""
+                        <div class="pc-card" style="background:{bg};">
+                            <div class="pc-top">
+                                <div>
+                                    <span class="pc-rank">{medal}RANK #{int(r['Rank'])} • {html.escape(str(r['Emp Code']))}</span>
+                                    <div class="pc-name">{html.escape(str(r['Employee Name']))}</div>
+                                    <div class="pc-sub">{html.escape(str(r['Department']))} • {html.escape(str(r['Designation']))}</div>
+                                </div>
+                                <div class="pc-grade" style="background:{bbg};color:{bfg};">
+                                    {grade}<div style="font-size:0.62rem;font-weight:700;">GRADE</div>
+                                </div>
+                            </div>
+                            <div class="pc-score-row">
+                                <span>OVERALL PERFORMANCE</span>
+                                <span>{r['Overall %']:.1f}%</span>
+                            </div>
+                            <div class="pc-bar-bg"><div class="pc-bar-fg" style="width:{pct_bar:.1f}%;"></div></div>
+                            <div class="pc-grid">
+                                <div class="pc-box">
+                                    <div class="pc-box-title">Attendance</div>
+                                    <div class="pc-box-main">{r['Attendance %']:.1f}%</div>
+                                    <div class="pc-box-sub">Leave: {r['Leaves']:g} day(s)<br>Permission: {int(r['Permissions'])}</div>
+                                </div>
+                                <div class="pc-box">
+                                    <div class="pc-box-title">Quality</div>
+                                    <div class="pc-box-main">{qual_txt}</div>
+                                    <div class="pc-box-sub">Reject: {r['Rejection Qty']:g} • Rework: {r['Rework Qty']:g}<br>Cust NC: {int(r['NC Count'])}</div>
+                                </div>
+                                <div class="pc-box">
+                                    <div class="pc-box-title">Production</div>
+                                    <div class="pc-box-main">{prod_txt}</div>
+                                    <div class="pc-box-sub">Plan: {r['Plan Qty']:,.0f}<br>Actual: {r['Actual Qty']:,.0f}</div>
+                                </div>
+                                <div class="pc-box">
+                                    <div class="pc-box-title">Tasks &amp; Kaizen</div>
+                                    <div class="pc-box-main">{task_txt}</div>
+                                    <div class="pc-box-sub">Tasks: {int(r['Tasks Done'])}/{int(r['Tasks Total'])}<br>Kaizen: {int(r['Kaizen Total'])} (Done {int(r['Kaizen Done'])})</div>
+                                </div>
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
+    with tab_tbl:
+        disp_cols = [
+            "Rank", "Emp Code", "Employee Name", "Department", "Designation",
+            "Overall %", "Grade", "Attendance %", "Leaves", "Permissions",
+            "Plan Qty", "Actual Qty", "Rejection Qty", "Rework Qty", "NC Count",
+            "Tasks Done", "Tasks Total", "Kaizen Total", "Kaizen Done",
+        ]
+        exp_df = view_df[disp_cols].copy()
+        st.dataframe(exp_df, use_container_width=True, hide_index=True, height=420)
+        d1, d2 = st.columns(2)
+        d1.download_button(
+            "Download Performance Rank Card CSV",
+            data=exp_df.to_csv(index=False).encode("utf-8"),
+            file_name=f"kalpana_hr_rank_cards_{today_ist.isoformat()}.csv",
+            mime="text/csv",
+            key="pc_dl_csv",
+        )
+        if not exp_df.empty and "dataframe_to_xlsx_bytes" in globals():
+            try:
+                x_res = dataframe_to_xlsx_bytes(exp_df, "HR_Performance")
+                xb, xe, xm = x_res if (isinstance(x_res, tuple) and len(x_res) == 3) else (x_res, "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                d2.download_button(
+                    "Download Performance Rank Card Excel",
+                    data=xb,
+                    file_name=f"kalpana_hr_rank_cards_{today_ist.isoformat()}.{xe}",
+                    mime=xm,
+                    key="pc_dl_xlsx",
+                )
+            except Exception as _xe:
+                d2.caption(f"Excel export unavailable: {_xe}")
+
+    with tab_chart:
+        top_chart = view_df.head(15)[["Employee Name", "Overall %", "Attendance %"]].copy()
+        if top_chart.empty:
+            st.info("No data available to plot.")
+        else:
+            st.bar_chart(top_chart.set_index("Employee Name"), height=360)
+
+
 # ================= MAIN APP EXECUTION =================
 render_login_gate()
 
@@ -5316,6 +5848,8 @@ elif active_page == "__DASHBOARD__":
     if not df_sh_pending.empty and has_action("export"):
         _download_table_button("Export Pending SO Shortage Materials", df_sh_pending, "Pending_SO_Shortage", "Pending_SO_Shortage_Materials", "dl_pending_so_sh")
     st.dataframe(style_erp_dataframe(df_sh_pending), use_container_width=True, hide_index=True, height=280)
+elif active_page == "__PERFORMANCE_CARD__":
+    render_hr_performance_card_page(lookups)
 elif active_page == "__LIVE_PRODUCTION__":
     render_live_production_page(
         load_local_df("LIST OF MACHINERIES", auto_pull_if_missing=True),
