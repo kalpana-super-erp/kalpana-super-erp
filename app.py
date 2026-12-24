@@ -1511,6 +1511,8 @@ def _render_bom_tree_html(tree_rows: list) -> str:
         '<th style="padding:7px 8px;text-align:center;">UOM</th>'
         '<th style="padding:7px 8px;text-align:right;">Scrap</th>'
         '<th style="padding:7px 8px;text-align:right;">RP Qty</th>'
+        '<th style="padding:7px 8px;text-align:left;">Process Flow (Process_Master)</th>'
+        '<th style="padding:7px 8px;text-align:right;">Cycle (s)</th>'
         '</tr></thead><tbody>',
     ]
     for r in tree_rows:
@@ -1518,6 +1520,8 @@ def _render_bom_tree_html(tree_rows: list) -> str:
         indent = r["depth"] * 22
         connector = "&#9492;&#9472; " if r["depth"] > 0 else "&#9670; "
         cyc_note = ' <span style="color:#dc2626;font-weight:800;">[CYCLE]</span>' if r["cycle"] else ""
+        proc_flow = r.get("process_flow", "-") or "-"
+        cyc_sec = r.get("total_cycle_sec", 0)
         html.append(
             f'<tr style="background:{bg};border-bottom:1px solid #e2e8f0;">'
             f'<td style="padding:6px 8px;padding-left:{10 + indent}px;border-left:4px solid {border_c};font-weight:800;color:#0f172a;">'
@@ -1529,10 +1533,13 @@ def _render_bom_tree_html(tree_rows: list) -> str:
             f'<td style="padding:6px 8px;text-align:center;">{escape(r["req_uom"])}</td>'
             f'<td style="padding:6px 8px;text-align:right;color:#b45309;">{escape(r["scrap_qty"])}</td>'
             f'<td style="padding:6px 8px;text-align:right;color:#6d28d9;">{escape(r["rp_qty"])}</td>'
+            f'<td style="padding:6px 8px;color:#0f172a;">{escape(proc_flow)}</td>'
+            f'<td style="padding:6px 8px;text-align:right;font-weight:700;color:#1e3a8a;">{escape(str(cyc_sec))}</td>'
             f'</tr>'
         )
     html.append("</tbody></table></div>")
     return "".join(html)
+
 
 
 def render_bom_explorer_page(lookups: dict):
