@@ -2833,29 +2833,91 @@ def render_work_order_master_page(lookups: dict):
         if not wo_map:
             st.info("No Work Orders created yet.")
         else:
+            df_pp_all = load_local_df("Production_Plan", auto_pull_if_missing=True)
+            df_pa_all = load_local_df("Production_Actual", auto_pull_if_missing=True)
+            pp_qty_by_wo = {}
+            if not df_pp_all.empty:
+                pp_wo_c = _find_col(df_pp_all, ["work_order_no", "wo_id"])
+                pp_q_c = _find_col(df_pp_all, ["plan_qty"])
+                if pp_wo_c and pp_q_c:
+                    for _, pr in df_pp_all.iterrows():
+                        wk = _lp_norm_key(pr.get(pp_wo_c, ""))
+                        if wk:
+                            pp_qty_by_wo[wk] = pp_qty_by_wo.get(wk, 0.0) + _safe_float(pr.get(pp_q_c, 0.0), 0.0)
+            pa_rej_by_wo = {}
+            if not df_pa_all.empty:
+                pa_wo_c = _find_col(df_pa_all, ["work_order_no", "wo_id"])
+                pa_r_c = _find_col(df_pa_all, ["rejection_qty", "rej_qty"])
+                if pa_wo_c and pa_r_c:
+                    for _, ar in df_pa_all.iterrows():
+                        wk = _lp_norm_key(ar.get(pa_wo_c, ""))
+                        if wk:
+                            pa_rej_by_wo[wk] = pa_rej_by_wo.get(wk, 0.0) + _safe_float(ar.get(pa_r_c, 0.0), 0.0)
+
             tracker_rows = []
+            cnt_pending_iss = cnt_issued = cnt_planned_prod = cnt_completed = 0
             for i, (wo_id, info) in enumerate(wo_map.items(), 1):
+                wk = _lp_norm_key(wo_id)
                 actual_q = get_wo_actual_produced_qty(wo_id)
+                rej_q = pa_rej_by_wo.get(wk, 0.0)
+                planned_q = pp_qty_by_wo.get(wk, 0.0)
                 issued_total = sum(get_wo_issued_totals(wo_id).values())
                 bom_ok, missing = check_wo_material_issue_complete(wo_id, info["part_number"], info["target_qty"])
                 live_status = compute_wo_status(wo_id, info["target_qty"])
-                stage = "Completed & Locked" if live_status == "Completed" else ("Production Actual" if actual_q > 0 else ("Material Issued" if issued_total > 0 else "Master Planning"))
+                if live_status == "Completed" or (info["target_qty"] > 0 and (actual_q + rej_q) >= info["target_qty"]):
+                    stage = "5. Completed"
+                    cnt_completed += 1
+                elif actual_q > 0 or rej_q > 0:
+                    stage = "4. In Production"
+                    cnt_planned_prod += 1
+                elif planned_q > 0:
+                    stage = "3. Planned"
+                    cnt_planned_prod += 1
+                elif issued_total > 0 or bom_ok:
+                    stage = "2. Material Issued"
+                    cnt_issued += 1
+                else:
+                    stage = "1. Pending Issue"
+                    cnt_pending_iss += 1
+
                 tracker_rows.append({
                     "Sl.No": i,
                     "WO ID": wo_id,
                     "WO Type": info["wo_type"],
-                    "Motor Part Number": info["motor_part_number_raw"],
-                    "Process Items (BOM)": info["process_items"] or "All BOM Items",
+                    "Item Part Number": info["motor_part_number_raw"],
+                    "Process / BOM": info["process_items"] or "All BOM Items",
                     "Target Qty": info["target_qty"],
-                    "Issued Qty Sum": issued_total,
+                    "Issued Qty": issued_total,
+                    "Planned Qty": planned_q,
                     "Actual Qty": actual_q,
-                    "Balance Qty": max(0.0, info["target_qty"] - actual_q),
-                    "BOM Issue Ready": "READY" if bom_ok else f"PENDING ({len(missing)})",
+                    "Rejection Qty": rej_q,
+                    "Balance Qty": max(0.0, info["target_qty"] - actual_q - rej_q),
+                    "Material Issue": "ISSUED" if bom_ok else f"PENDING ({len(missing)})",
                     "Status": live_status,
-                    "Current Location": stage,
+                    "ERP Stage": stage,
                     "Due Date": info["due_date"],
                 })
-            st.dataframe(style_erp_dataframe(pd.DataFrame(tracker_rows)), use_container_width=True, hide_index=True, height=380)
+
+            st.markdown(
+                f'<div class="kpi-grid">'
+                f'<div class="kpi-card kpi-crimson"><div class="kpi-label">1. Pending Issue</div><div class="kpi-val">{cnt_pending_iss}</div><div class="kpi-detail">Waiting at Store</div></div>'
+                f'<div class="kpi-card kpi-blue"><div class="kpi-label">2. Material Issued</div><div class="kpi-val">{cnt_issued}</div><div class="kpi-detail">Ready for Plan</div></div>'
+                f'<div class="kpi-card kpi-amber"><div class="kpi-label">3-4. Planned / Running</div><div class="kpi-val">{cnt_planned_prod}</div><div class="kpi-detail">Active Shopfloor</div></div>'
+                f'<div class="kpi-card kpi-emerald"><div class="kpi-label">5. Completed</div><div class="kpi-val">{cnt_completed}</div><div class="kpi-detail">All Stages Done</div></div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+            df_tracker = pd.DataFrame(tracker_rows)
+            stage_filter = st.selectbox(
+                "Filter by ERP Stage (All Work Orders remain visible here)",
+                ["All Stages", "1. Pending Issue", "2. Material Issued", "3. Planned", "4. In Production", "5. Completed"],
+                key="wo_tracker_stage_filter",
+            )
+            if stage_filter != "All Stages":
+                df_tracker = df_tracker[df_tracker["ERP Stage"] == stage_filter].reset_index(drop=True)
+            if not df_tracker.empty and has_action("export"):
+                _download_table_button("Export WO Status Tracker", df_tracker, "WO_Status_Tracker", "WO_Status_Tracker", "dl_wo_trk_xlsx")
+            st.dataframe(style_erp_dataframe(df_tracker), use_container_width=True, hide_index=True, height=400)
 
     t_idx = 2
     if has_action("add"):
@@ -3001,7 +3063,27 @@ def render_wo_material_issue_page(lookups: dict):
             if not wo_map:
                 st.warning("Create a Work Order in Master Planning → Work Order Master first.")
                 return
-            sel_wo = st.selectbox("Select Work Order (WO_ID)", list(wo_map.keys()), key="wo_iss_wo_sel")
+
+            # Filter dropdown to show ONLY Work Orders that are NOT yet fully issued
+            pending_wo_ids = []
+            for wid, winfo in wo_map.items():
+                if str(winfo.get("status", "")).strip().lower() == "completed":
+                    continue
+                bom_ok, _missing = check_wo_material_issue_complete(wid, winfo["part_number"], winfo["target_qty"])
+                issued_sum = sum(get_wo_issued_totals(wid).values())
+                # Show only WOs that still have BOM items pending issue (or 0 issued if no BOM)
+                if not bom_ok or issued_sum <= 0:
+                    pending_wo_ids.append(wid)
+
+            if not pending_wo_ids:
+                st.success("All Work Orders have their materials issued! You can track every Work Order in **Master Planning → Work Order Master → Status Tracker**.")
+                return
+
+            sel_wo = st.selectbox(
+                f"Select Pending Work Order to Issue ({len(pending_wo_ids)} pending)",
+                pending_wo_ids,
+                key="wo_iss_wo_sel",
+            )
             wo_info = wo_map[sel_wo]
             st.markdown(
                 f"""
@@ -3013,31 +3095,49 @@ def render_wo_material_issue_page(lookups: dict):
                 unsafe_allow_html=True,
             )
 
+            emp_opts = _get_employee_code_name_options()
+            if not emp_opts:
+                emp_opts = [st.session_state["auth_user"]["name"]]
+            cur_user_name = str(st.session_state["auth_user"].get("name", "")).strip()
+            default_sk_idx = next((i for i, e in enumerate(emp_opts) if cur_user_name and cur_user_name.lower() in e.lower()), 0)
+
             bom_items = get_bom_items_for_part(wo_info["part_number"])
             issued_totals = get_wo_issued_totals(sel_wo)
             stock_map = get_store_stock_map()
 
             if bom_items:
                 editor_rows = []
+                low_stock_items = []
                 for b in bom_items:
                     req_qty = round(b["bom_qty"] * wo_info["target_qty"], 4)
                     prev_iss = round(issued_totals.get(normalize_text_key(b["item_code"]), 0.0), 4)
                     rem_allow = max(0.0, round(req_qty - prev_iss, 4))
-                    avail_stock = round(stock_map.get(normalize_text_key(b["item_code"]), 0.0), 4)
+                    avail_stock = max(0.0, round(stock_map.get(normalize_text_key(b["item_code"]), 0.0), 4))
+                    max_can_issue = round(min(rem_allow, avail_stock), 4)
+                    if rem_allow > avail_stock:
+                        low_stock_items.append(f"{b['item_code']} (Need {rem_allow:g}, Stock {avail_stock:g})")
+                        stock_status = "LOW STOCK"
+                    elif rem_allow <= 0:
+                        stock_status = "ISSUED"
+                    else:
+                        stock_status = "OK"
                     editor_rows.append({
-                        "Tick": bool(rem_allow > 0),
+                        "Tick": bool(max_can_issue > 0),
                         "Item Code": b["item_code"],
                         "Item Name": b["item_name"],
                         "UOM": b.get("uom", "Nos"),
-                        "BOM / Unit": b["bom_qty"],
                         "Required Qty": req_qty,
                         "Already Issued": prev_iss,
-                        "Max Allowed": rem_allow,
                         "Store Stock": avail_stock,
-                        "Issue Qty": rem_allow,
+                        "Max Allowed": max_can_issue,
+                        "Stock Status": stock_status,
+                        "Issue Qty": max_can_issue,
                     })
+                if low_stock_items:
+                    st.warning("Store Stock Shortfall (cannot issue more than available stock): " + " | ".join(low_stock_items))
+
                 df_bom_edit = pd.DataFrame(editor_rows)
-                st.caption("Tick the BOM items to issue, adjust **Issue Qty** if needed, then click **Save Selected Material Issues** below.")
+                st.caption("Tick the BOM items to issue. **Issue Qty** cannot exceed **Store Stock** or **Required Qty**.")
                 edited_bom = st.data_editor(
                     df_bom_edit,
                     use_container_width=True,
@@ -3048,38 +3148,53 @@ def render_wo_material_issue_page(lookups: dict):
                         "Item Code": st.column_config.TextColumn("Item Code", disabled=True),
                         "Item Name": st.column_config.TextColumn("Item Name", disabled=True),
                         "UOM": st.column_config.TextColumn("UOM", disabled=True),
-                        "BOM / Unit": st.column_config.NumberColumn("BOM / Unit", disabled=True),
                         "Required Qty": st.column_config.NumberColumn("Required Qty", disabled=True),
                         "Already Issued": st.column_config.NumberColumn("Already Issued", disabled=True),
-                        "Max Allowed": st.column_config.NumberColumn("Max Allowed", disabled=True),
                         "Store Stock": st.column_config.NumberColumn("Store Stock", disabled=True),
+                        "Max Allowed": st.column_config.NumberColumn("Max Allowed", disabled=True),
+                        "Stock Status": st.column_config.TextColumn("Stock Status", disabled=True),
                         "Issue Qty": st.column_config.NumberColumn("Issue Qty", min_value=0.0, step=1.0),
                     },
                 )
                 c1, c2, c3 = st.columns(3)
                 issued_date = c1.date_input("Issued_Date", value=date.today(), key="wo_iss_batch_date")
-                store_keeper = c2.text_input("Store_Keeper_Name", value=st.session_state["auth_user"]["name"], key="wo_iss_batch_keeper")
-                receiver_name = c3.text_input("Reciver Name", value="", key="wo_iss_batch_recv")
+                store_keeper = c2.selectbox(
+                    "Store_Keeper_Name (Employee Master)",
+                    emp_opts,
+                    index=default_sk_idx,
+                    key="wo_iss_batch_keeper",
+                )
+                receiver_name = c3.selectbox(
+                    "Receiver Name (Employee Master)",
+                    ["-- Select Receiver --"] + emp_opts,
+                    index=0,
+                    key="wo_iss_batch_recv",
+                )
 
                 if st.button("Save Selected Material Issues", type="primary", use_container_width=True, key="wo_iss_batch_save"):
                     ticked = edited_bom[edited_bom["Tick"] == True].copy()
                     if ticked.empty:
                         st.error("Please tick at least one BOM item to issue.")
+                    elif receiver_name == "-- Select Receiver --":
+                        st.error("Please select **Receiver Name** from the Employee Master dropdown.")
                     else:
                         errors = []
                         valid_rows = []
                         for _, r in ticked.iterrows():
                             ic = str(r["Item Code"]).strip()
                             iq = float(r["Issue Qty"] or 0.0)
+                            stk = float(r["Store Stock"] or 0.0)
                             mx = float(r["Max Allowed"] or 0.0)
                             if iq <= 0:
                                 errors.append(f"{ic}: Issue Qty must be > 0")
+                            elif iq > stk + 1e-6:
+                                errors.append(f"{ic}: Insufficient Store Stock! Available: {stk:g}, Trying to issue: {iq:g}")
                             elif iq > mx + 1e-6:
                                 errors.append(f"{ic}: {iq:g} exceeds Max Allowed {mx:g}")
                             else:
                                 valid_rows.append((ic, iq))
                         if errors:
-                            st.error("Validation Failed: " + " | ".join(errors))
+                            st.error("Blocked: " + " | ".join(errors))
                         else:
                             saved_cnt = 0
                             base_ts = int(time.time()) % 100000
@@ -3103,23 +3218,30 @@ def render_wo_material_issue_page(lookups: dict):
                                 st.success(f"Saved {saved_cnt} Material Issue item(s) against {sel_wo}.")
                                 st.rerun()
             else:
-                st.warning("No BOM items found for this Motor Part Number in BOM sheets. Enter Item_Code manually.")
+                st.warning("No BOM items found for this Part Number in BOM sheets. Enter Item_Code manually.")
                 item_code_val = st.text_input("Item_Code", key="wo_iss_manual_item").strip()
+                avail_manual_stock = max(0.0, stock_map.get(normalize_text_key(item_code_val), 0.0)) if item_code_val else 0.0
                 max_allowed = max(0.0, wo_info["target_qty"])
+                if item_code_val:
+                    st.caption(f"Available Store Stock for **{item_code_val}**: **{avail_manual_stock:g}**")
                 with st.form("wo_material_issue_manual_form"):
                     c1, c2 = st.columns(2)
                     issue_id = c1.text_input("Issue_ID", value=f"ISS-{int(time.time()) % 100000:05d}")
                     issued_qty = c2.number_input("Issued_Qty", min_value=0.0, step=1.0, value=min(1.0, max_allowed))
                     c3, c4 = st.columns(2)
                     issued_date = c3.date_input("Issued_Date", value=date.today())
-                    store_keeper = c4.text_input("Store_Keeper_Name", value=st.session_state["auth_user"]["name"])
-                    receiver_name = st.text_input("Reciver Name", value="")
+                    store_keeper = c4.selectbox("Store_Keeper_Name (Employee Master)", emp_opts, index=default_sk_idx)
+                    receiver_name = st.selectbox("Receiver Name (Employee Master)", ["-- Select Receiver --"] + emp_opts, index=0)
                     save_iss = st.form_submit_button("Save Entry", type="primary")
                 if save_iss:
                     if not item_code_val:
                         st.error("Item_Code is required.")
                     elif issued_qty <= 0:
                         st.error("Issued_Qty must be greater than 0.")
+                    elif receiver_name == "-- Select Receiver --":
+                        st.error("Please select Receiver Name from the Employee Master dropdown.")
+                    elif avail_manual_stock > 0 and issued_qty > avail_manual_stock + 1e-6:
+                        st.error(f"Insufficient Store Stock! Available: {avail_manual_stock:g}, Trying to issue: {issued_qty:g}")
                     else:
                         row_data = {
                             "Issue_ID": issue_id.strip(),
