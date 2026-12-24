@@ -153,6 +153,7 @@ PAGE_LABELS = {
     "BOM_Header": "BOM Builder & Tree",
 }
 
+
     "Masters": [
         "Customer_Master",
         "Items_Master",
