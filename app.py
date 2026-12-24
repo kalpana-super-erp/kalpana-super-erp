@@ -1237,9 +1237,11 @@ def cached_fetch_tabs():
 def cached_fetch_sheet_rows(tab_name: str, cache_bust: int = 0):
     r = requests.get(WEB_APP_URL, params={"key": SECRET_KEY, "sheet": tab_name}, timeout=25, verify=False).json()
     if not r.get("ok"):
-        raise RuntimeError(r.get("error", f"Failed to sync {tab_name}"))
+        err = str(r.get("error", ""))
+        if "not found" in err.lower():
+            return []
+        raise RuntimeError(err or f"Failed to sync {tab_name}")
     return r.get("rows", [])
-
 
 def pull_sheet_to_store(tab_name: str, force_refresh: bool = False):
     bust = int(st.session_state.get("cache_bust", 0)) + (1 if force_refresh else 0)
