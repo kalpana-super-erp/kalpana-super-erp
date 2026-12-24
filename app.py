@@ -1585,23 +1585,32 @@ def render_bom_explorer_page(lookups: dict):
             picked_lbl = c_sel.selectbox("Select Main / Parent Item Code", labels, key="bom_tree_pick")
             picked_parent = parent_codes[labels.index(picked_lbl)]
 
-            tree_rows = _flatten_bom_tree(picked_parent, boms_by_parent, details_by_bom, items_map)
-            st.markdown(_render_bom_tree_html(tree_rows), unsafe_allow_html=True)
+tree_rows = _flatten_bom_tree(
+    picked_parent,
+    boms_by_parent,
+    details_by_bom,
+    items_map,
+    process_map=process_map,
+)
+st.markdown(_render_bom_tree_html(tree_rows), unsafe_allow_html=True)
 
-            df_tree_exp = pd.DataFrame([
-                {
-                    "Level": r["depth"],
-                    "Type": r["node_type"],
-                    "BOM ID": r["bom_id"],
-                    "Item Code": r["part_code"],
-                    "Item Name": r["part_name"],
-                    "Req Qty": r["req_qty"],
-                    "UOM": r["req_uom"],
-                    "Scrap Qty": r["scrap_qty"],
-                    "RP Qty": r["rp_qty"],
-                }
-                for r in tree_rows
-            ])
+df_tree_exp = pd.DataFrame([
+    {
+        "Level": r["depth"],
+        "Type": r["node_type"],
+        "BOM ID": r["bom_id"],
+        "Item Code": r["part_code"],
+        "Item Name": r["part_name"],
+        "Req Qty": r["req_qty"],
+        "UOM": r["req_uom"],
+        "Scrap Qty": r["scrap_qty"],
+        "RP Qty": r["rp_qty"],
+        "Process Flow": r.get("process_flow", "-"),
+        "Cycle Time (sec)": r.get("total_cycle_sec", 0),
+    }
+    for r in tree_rows
+])
+
             if has_action("export"):
                 _download_table_button("Export BOM Tree Excel", df_tree_exp, "BOM_Tree", f"BOM_Tree_{picked_parent}", "dl_bom_tree_xlsx")
 
