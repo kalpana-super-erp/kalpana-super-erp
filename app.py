@@ -1572,7 +1572,7 @@ def render_bom_explorer_page(lookups: dict):
         else:
             parent_codes = sorted({r["parent_code"] for r in hdr_by_bom.values() if r["parent_code"]})
             labels = [
-                f"{p} — {items_map.get(normalize_text_key(p), {}).get('name', '')} ({', '.join(x['bom_id'] for x in boms_by_parent.get(normalize_text_key(p), []))})"
+                f"{p} - {items_map.get(normalize_text_key(p), {}).get('name', '')} ({', '.join(x['bom_id'] for x in boms_by_parent.get(normalize_text_key(p), []))})"
                 for p in parent_codes
             ]
             c_sel, c_flt = st.columns([4.2, 1.8])
@@ -1585,34 +1585,40 @@ def render_bom_explorer_page(lookups: dict):
             picked_lbl = c_sel.selectbox("Select Main / Parent Item Code", labels, key="bom_tree_pick")
             picked_parent = parent_codes[labels.index(picked_lbl)]
 
-tree_rows = _flatten_bom_tree(
-    picked_parent,
-    boms_by_parent,
-    details_by_bom,
-    items_map,
-    process_map=process_map,
-)
-st.markdown(_render_bom_tree_html(tree_rows), unsafe_allow_html=True)
+            tree_rows = _flatten_bom_tree(
+                picked_parent,
+                boms_by_parent,
+                details_by_bom,
+                items_map,
+                process_map=process_map,
+            )
+            st.markdown(_render_bom_tree_html(tree_rows), unsafe_allow_html=True)
 
-df_tree_exp = pd.DataFrame([
-    {
-        "Level": r["depth"],
-        "Type": r["node_type"],
-        "BOM ID": r["bom_id"],
-        "Item Code": r["part_code"],
-        "Item Name": r["part_name"],
-        "Req Qty": r["req_qty"],
-        "UOM": r["req_uom"],
-        "Scrap Qty": r["scrap_qty"],
-        "RP Qty": r["rp_qty"],
-        "Process Flow": r.get("process_flow", "-"),
-        "Cycle Time (sec)": r.get("total_cycle_sec", 0),
-    }
-    for r in tree_rows
-])
+            df_tree_exp = pd.DataFrame([
+                {
+                    "Level": r["depth"],
+                    "Type": r["node_type"],
+                    "BOM ID": r["bom_id"],
+                    "Item Code": r["part_code"],
+                    "Item Name": r["part_name"],
+                    "Req Qty": r["req_qty"],
+                    "UOM": r["req_uom"],
+                    "Scrap Qty": r["scrap_qty"],
+                    "RP Qty": r["rp_qty"],
+                    "Process Flow": r.get("process_flow", "-"),
+                    "Cycle Time (sec)": r.get("total_cycle_sec", 0),
+                }
+                for r in tree_rows
+            ])
+            if has_action("export"):
+                _download_table_button(
+                    "Export BOM Tree Excel",
+                    df_tree_exp,
+                    "BOM_Tree",
+                    f"BOM_Tree_{picked_parent}",
+                    "dl_bom_tree_xlsx",
+                )
 
-if has_action("export"):
-    _download_table_button("Export BOM Tree Excel", df_tree_exp, "BOM_Tree", f"BOM_Tree_{picked_parent}", "dl_bom_tree_xlsx")
 
     with tabs[1]:
         disp_hdr = prepare_display_dataframe(df_hdr, lookups, "BOM_Header")
