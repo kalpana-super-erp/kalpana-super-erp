@@ -621,58 +621,54 @@ def provision_employees_as_viewers(force: bool = False):
     if st.session_state.get("emp_users_provisioned") and not force:
         return
 
-    id_col = next((c for c in df_emp.columns if "employee" in c and "id" in c), None) or next((c for c in df_emp.columns if c == "id"), None)
-    name_col = next((c for c in df_emp.columns if "employee" in c and "name" in c), None) or next((c for c in df_emp.columns if "name" in c), None)
+    id_col = _find_col(df_emp, ["employee_id", "emp_id", "id"])
+    name_col = _find_col(df_emp, ["employee_name", "emp_name", "name"])
+    email_col = _find_col(df_emp, ["email", "e_mail"])
+    user_col = _find_col(df_emp, ["username", "user_name", "login_id"])
+    pass_col = _find_col(df_emp, ["password", "passcode"])
+    role_col = _find_col(df_emp, ["role"])
     if not name_col:
         return
 
-    viewer_preset = ROLE_PRESETS["Viewer"]
     existing_keys = set(users_db.keys())
-    emp_id_to_user = {str(v.get("emp_id", "")).strip(): k for k, v in users_db.items() if str(v.get("emp_id", "")).strip()}
-
     for _, row in df_emp.iterrows():
         emp_name = normalize_text_display(row.get(name_col, ""))
         if not emp_name:
             continue
         emp_id = normalize_text_display(row.get(id_col, "")) if id_col else ""
-        pw = _build_employee_password(emp_name)
-        salt = f"emp_salt_{re.sub(r'[^a-z0-9]', '', emp_name.lower())[:10]}"
+        email_val = normalize_text_key(row.get(email_col, "")) if email_col else ""
+        sheet_user = normalize_text_key(row.get(user_col, "")) if user_col else ""
+        sheet_pass = normalize_text_display(row.get(pass_col, "")) if pass_col else ""
+        role_val = normalize_text_display(row.get(role_col, "")) if role_col else ""
+        role = role_val if role_val in ROLE_PRESETS else "Viewer"
 
-        matched_u = emp_id_to_user.get(emp_id) if emp_id else None
-        if not matched_u:
-            for k, v in users_db.items():
-                if normalize_text_key(v.get("name", "")) == normalize_text_key(emp_name):
-                    matched_u = k
-                    break
+        uname = sheet_user or email_val or _build_employee_username(emp_name, emp_id, existing_keys)
+        existing_keys.add(uname)
 
-        if matched_u:
-            rec = users_db[matched_u]
-            rec["emp_id"] = emp_id or rec.get("emp_id", "")
-            rec["emp_name"] = emp_name
-            rec["name"] = emp_name
-            rec["active"] = True
-            if force or not rec.get("pw_hash"):
-                stable_salt = rec.get("salt") or salt
-                rec["role"] = "Viewer"
-                rec["departments"] = list(viewer_preset["departments"])
-                rec["pages"] = list(viewer_preset["pages"])
-                rec["actions"] = ["view", "export"]
-                rec["default_password"] = pw
-                rec["salt"] = stable_salt
-                rec["pw_hash"] = _hash_password(pw, stable_salt)
-        else:
-            uname = _build_employee_username(emp_name, emp_id, existing_keys)
-            existing_keys.add(uname)
-            users_db[uname] = {
-                "emp_id": emp_id, "emp_name": emp_name, "name": emp_name, "role": "Viewer", "active": True,
-                "default_password": pw, "salt": salt, "pw_hash": _hash_password(pw, salt),
-                "departments": list(viewer_preset["departments"]), "pages": list(viewer_preset["pages"]), "actions": ["view", "export"],
-            }
-            if emp_id:
-                emp_id_to_user[emp_id] = uname
+        pw = sheet_pass or _build_employee_password(emp_name)
+        salt = f"emp_salt_{re.sub(r'[^a-z0-9]', '', uname)[:12]}"
+        preset = ROLE_PRESETS[role]
+
+        rec = users_db.get(uname, {})
+        rec.update({
+            "emp_id": emp_id or rec.get("emp_id", ""),
+            "emp_name": emp_name,
+            "name": emp_name,
+            "email": email_val,
+            "role": role,
+            "active": True,
+            "default_password": pw,
+            "salt": salt,
+            "pw_hash": _hash_password(pw, salt),
+            "departments": list(preset["departments"]),
+            "pages": list(preset["pages"]),
+            "actions": list(preset["actions"]),
+        })
+        users_db[uname] = rec
 
     st.session_state["users_db"] = users_db
     st.session_state["emp_users_provisioned"] = True
+
 
 
 def _clear_auth_session(idle_expired: bool = False):
