@@ -1611,8 +1611,8 @@ df_tree_exp = pd.DataFrame([
     for r in tree_rows
 ])
 
-            if has_action("export"):
-                _download_table_button("Export BOM Tree Excel", df_tree_exp, "BOM_Tree", f"BOM_Tree_{picked_parent}", "dl_bom_tree_xlsx")
+if has_action("export"):
+    _download_table_button("Export BOM Tree Excel", df_tree_exp, "BOM_Tree", f"BOM_Tree_{picked_parent}", "dl_bom_tree_xlsx")
 
     with tabs[1]:
         disp_hdr = prepare_display_dataframe(df_hdr, lookups, "BOM_Header")
