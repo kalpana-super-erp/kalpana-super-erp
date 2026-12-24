@@ -125,34 +125,8 @@ ALL_ACTIONS = [
     "manage_app",
 ]
 # =================================================
-
 DEPARTMENTS = {
     "Live Center": ["__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__", "__LIVE_PRODUCTION__"],
-    # ... ɔl di ɔda dɛpatmɛnt dɛn te "Manage App": [...]
-}
-
-PAGE_LABELS = {
-    "__OVERALL_DASHBOARD__": "Overall Dashboard",
-    "__DASHBOARD__": "Live Sale Order",
-    "__SO_360__": "360 Order Tracker",
-    "__LIVE_PRODUCTION__": "Live Production",
-    "__PERFORMANCE_CARD__": "Performance Card",
-    "__MANAGE_APP__": "Manage App Console",
-    "__COMPANY_DETAILS__": "Company Details",
-    "__EMPLOYEE_PERMISSIONS__": "Employee Permissions",
-    "Work_Order_Master": "Work Order Master",
-    "WO_Material_Issue": "WO Material Issue",
-    "SO_Master": "Sale Order",
-    "Invoice_Master": "Invoice",
-    "GRN_Master": "GRN",
-    "Shortage_Master": "Shortage",
-    "Purchase_Master": "Purchase",
-    "Job_Work_DC": "Job Work DC",
-    "MoM_Master": "MoM",
-    "Customer NC Register": "Customer NC Register",
-    "BOM_Header": "BOM Builder & Tree",
-}
-
     "Masters": [
         "Customer_Master",
         "Items_Master",
@@ -265,6 +239,7 @@ PAGE_LABELS = {
     "__OVERALL_DASHBOARD__": "Overall Dashboard",
     "__DASHBOARD__": "Live Sale Order",
     "__SO_360__": "360 Order Tracker",
+    "__LIVE_PRODUCTION__": "Live Production",
     "__PERFORMANCE_CARD__": "Performance Card",
     "__MANAGE_APP__": "Manage App Console",
     "__COMPANY_DETAILS__": "Company Details",
