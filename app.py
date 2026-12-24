@@ -1443,7 +1443,23 @@ def build_live_machine_dataframe(
     if plan_df is not None and not plan_df.empty and p_mach_col:
         p = plan_df.copy()
         p["_plan_key"] = p[p_id_col].map(_lp_norm_key) if p_id_col else ""
-        p["_mach_key"] = p[p_mach_col].map(_lp_norm_key)
+        def _resolve_mkey(raw_val):
+            full_k = _lp_norm_key(raw_val)
+            if not full_k:
+                return ""
+            if full_k in seen_keys:
+                return full_k
+            raw_s = _lp_clean_str(raw_val)
+            if " - " in raw_s:
+                prefix_k = _lp_norm_key(raw_s.split(" - ", 1)[0])
+                if prefix_k in seen_keys:
+                    return prefix_k
+            for sk in sorted(seen_keys, key=len, reverse=True):
+                if sk and full_k.startswith(sk):
+                    return sk
+            return full_k
+
+        p["_mach_key"] = p[p_mach_col].map(_resolve_mkey)
         p["_plan_date"] = _lp_parse_sheet_date(p[p_date_col]) if p_date_col else None
         p["_plan_qty"] = _lp_to_num(p[p_qty_col]) if p_qty_col else 0.0
         p["_wo"] = p[p_wo_col].map(_lp_clean_str) if p_wo_col else ""
@@ -1702,6 +1718,21 @@ def _inject_live_prod_css() -> None:
             font-size: 0.71rem;
             opacity: 0.95;
             gap: 8px;
+        }
+        /* Mobile-friendly responsive polish */
+        @media (max-width: 768px) {
+            .lp-hero { padding: 14px 16px; border-radius: 12px; }
+            .lp-hero h2 { font-size: 1.15rem; }
+            .lp-hero p { font-size: 0.78rem; }
+            .lp-kpi-card { padding: 12px 14px; margin-bottom: 8px; }
+            .lp-kpi-value { font-size: 1.25rem; }
+            .lp-m-card { min-height: auto; padding: 12px 14px; }
+            .lp-m-grid { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+            .stButton > button, .stDownloadButton > button {
+                min-height: 44px;
+                font-weight: 700;
+                border-radius: 10px;
+            }
         }
         </style>
         """,
@@ -2498,6 +2529,9 @@ def _get_machine_code_name_options() -> list:
                 lbl = cd or nm
             if lbl and lbl not in opts:
                 opts.append(lbl)
+    for asm_lbl in ["Assembly Line A", "Assembly Line B", "Assembly Line C"]:
+        if asm_lbl not in opts:
+            opts.insert(0, asm_lbl)
     if not opts:
         opts = ["KMTC-01 - Standard Machine"]
     return opts
@@ -2845,7 +2879,7 @@ def render_wo_material_issue_page(lookups: dict):
     render_color_legend()
     wo_map = _get_wo_records_map()
 
-    tab_labels = ["List / View"] + (["Add Record"] if has_action("add") else [])
+    tab_labels = ["List / View"] + (["Add Record (BOM Tick & Issue)"] if has_action("add") else [])
     t_objs = st.tabs(tab_labels)
 
     with t_objs[0]:
@@ -2859,75 +2893,141 @@ def render_wo_material_issue_page(lookups: dict):
             if not wo_map:
                 st.warning("Create a Work Order in Master Planning → Work Order Master first.")
                 return
-            sel_wo = st.selectbox("Select WO_ID", list(wo_map.keys()), key="wo_iss_wo_sel")
+            sel_wo = st.selectbox("Select Work Order (WO_ID)", list(wo_map.keys()), key="wo_iss_wo_sel")
             wo_info = wo_map[sel_wo]
-            st.info(f"Motor: **{wo_info['motor_part_number_raw']}** | Target Qty: **{wo_info['target_qty']:g}** | Status: **{wo_info['status']}**")
+            st.markdown(
+                f"""
+                <div style="background:linear-gradient(120deg,#1e3a8a,#0f766e);color:#fff;padding:12px 16px;border-radius:12px;margin-bottom:12px;">
+                    <div style="font-size:1rem;font-weight:800;">WO: {html.escape(str(sel_wo))} • {html.escape(str(wo_info['motor_part_number_raw']))}</div>
+                    <div style="font-size:0.84rem;opacity:0.93;">Target Qty: <strong>{wo_info['target_qty']:g}</strong> • Status: <strong>{html.escape(str(wo_info['status']))}</strong> • Process: {html.escape(str(wo_info.get('process_items') or 'All BOM Items'))}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
             bom_items = get_bom_items_for_part(wo_info["part_number"])
             issued_totals = get_wo_issued_totals(sel_wo)
             stock_map = get_store_stock_map()
 
             if bom_items:
-                bom_rows = []
+                editor_rows = []
                 for b in bom_items:
-                    req_qty = b["bom_qty"] * wo_info["target_qty"]
-                    prev_iss = issued_totals.get(normalize_text_key(b["item_code"]), 0.0)
-                    rem_allow = max(0.0, req_qty - prev_iss)
-                    avail_stock = stock_map.get(normalize_text_key(b["item_code"]), 0.0)
-                    bom_rows.append({
+                    req_qty = round(b["bom_qty"] * wo_info["target_qty"], 4)
+                    prev_iss = round(issued_totals.get(normalize_text_key(b["item_code"]), 0.0), 4)
+                    rem_allow = max(0.0, round(req_qty - prev_iss, 4))
+                    avail_stock = round(stock_map.get(normalize_text_key(b["item_code"]), 0.0), 4)
+                    editor_rows.append({
+                        "Tick": bool(rem_allow > 0),
                         "Item Code": b["item_code"],
                         "Item Name": b["item_name"],
-                        "BOM Qty / Unit": b["bom_qty"],
+                        "UOM": b.get("uom", "Nos"),
+                        "BOM / Unit": b["bom_qty"],
                         "Required Qty": req_qty,
                         "Already Issued": prev_iss,
-                        "Max Allowed Now": rem_allow,
+                        "Max Allowed": rem_allow,
                         "Store Stock": avail_stock,
+                        "Issue Qty": rem_allow,
                     })
-                st.dataframe(style_erp_dataframe(pd.DataFrame(bom_rows)), use_container_width=True, hide_index=True, height=220)
-                item_choices = [f"{b['item_code']} - {b['item_name']}" for b in bom_items]
-                picked_item = st.selectbox("Select BOM Item_Code", item_choices, key="wo_iss_bom_item")
-                picked_bom = bom_items[item_choices.index(picked_item)]
-                item_code_val = picked_bom["item_code"]
-                max_allowed = max(0.0, picked_bom["bom_qty"] * wo_info["target_qty"] - issued_totals.get(normalize_text_key(item_code_val), 0.0))
+                df_bom_edit = pd.DataFrame(editor_rows)
+                st.caption("Tick the BOM items to issue, adjust **Issue Qty** if needed, then click **Save Selected Material Issues** below.")
+                edited_bom = st.data_editor(
+                    df_bom_edit,
+                    use_container_width=True,
+                    hide_index=True,
+                    key=f"wo_iss_editor_{sel_wo}",
+                    column_config={
+                        "Tick": st.column_config.CheckboxColumn("Tick", default=True, help="Select item to issue"),
+                        "Item Code": st.column_config.TextColumn("Item Code", disabled=True),
+                        "Item Name": st.column_config.TextColumn("Item Name", disabled=True),
+                        "UOM": st.column_config.TextColumn("UOM", disabled=True),
+                        "BOM / Unit": st.column_config.NumberColumn("BOM / Unit", disabled=True),
+                        "Required Qty": st.column_config.NumberColumn("Required Qty", disabled=True),
+                        "Already Issued": st.column_config.NumberColumn("Already Issued", disabled=True),
+                        "Max Allowed": st.column_config.NumberColumn("Max Allowed", disabled=True),
+                        "Store Stock": st.column_config.NumberColumn("Store Stock", disabled=True),
+                        "Issue Qty": st.column_config.NumberColumn("Issue Qty", min_value=0.0, step=1.0),
+                    },
+                )
+                c1, c2, c3 = st.columns(3)
+                issued_date = c1.date_input("Issued_Date", value=date.today(), key="wo_iss_batch_date")
+                store_keeper = c2.text_input("Store_Keeper_Name", value=st.session_state["auth_user"]["name"], key="wo_iss_batch_keeper")
+                receiver_name = c3.text_input("Reciver Name", value="", key="wo_iss_batch_recv")
+
+                if st.button("Save Selected Material Issues", type="primary", use_container_width=True, key="wo_iss_batch_save"):
+                    ticked = edited_bom[edited_bom["Tick"] == True].copy()
+                    if ticked.empty:
+                        st.error("Please tick at least one BOM item to issue.")
+                    else:
+                        errors = []
+                        valid_rows = []
+                        for _, r in ticked.iterrows():
+                            ic = str(r["Item Code"]).strip()
+                            iq = float(r["Issue Qty"] or 0.0)
+                            mx = float(r["Max Allowed"] or 0.0)
+                            if iq <= 0:
+                                errors.append(f"{ic}: Issue Qty must be > 0")
+                            elif iq > mx + 1e-6:
+                                errors.append(f"{ic}: {iq:g} exceeds Max Allowed {mx:g}")
+                            else:
+                                valid_rows.append((ic, iq))
+                        if errors:
+                            st.error("Validation Failed: " + " | ".join(errors))
+                        else:
+                            saved_cnt = 0
+                            base_ts = int(time.time()) % 100000
+                            for idx_r, (ic, iq) in enumerate(valid_rows, 1):
+                                issue_id = f"ISS-{base_ts:05d}-{idx_r}"
+                                row_data = {
+                                    "Issue_ID": issue_id,
+                                    "WO_ID": sel_wo,
+                                    "Item_Code": ic,
+                                    "Issued_Qty": str(iq),
+                                    "Issued_Date": issued_date.strftime("%d/%m/%Y"),
+                                    "Store_Keeper_Name": store_keeper.strip(),
+                                    "Reciver Name": receiver_name.strip(),
+                                }
+                                res = push_row_to_google(tab_name, "add", row_data)
+                                if res.get("ok"):
+                                    deduct_store_stock_local(ic, iq)
+                                    saved_cnt += 1
+                            pull_sheet_to_store(tab_name, force_refresh=True)
+                            if saved_cnt:
+                                st.success(f"Saved {saved_cnt} Material Issue item(s) against {sel_wo}.")
+                                st.rerun()
             else:
                 st.warning("No BOM items found for this Motor Part Number in BOM sheets. Enter Item_Code manually.")
                 item_code_val = st.text_input("Item_Code", key="wo_iss_manual_item").strip()
                 max_allowed = max(0.0, wo_info["target_qty"])
-
-            with st.form("wo_material_issue_form"):
-                c1, c2 = st.columns(2)
-                issue_id = c1.text_input("Issue_ID", value=f"ISS-{int(time.time()) % 100000:05d}")
-                issued_qty = c2.number_input("Issued_Qty", min_value=0.0, step=1.0, value=min(1.0, max_allowed))
-                c3, c4 = st.columns(2)
-                issued_date = c3.date_input("Issued_Date", value=date.today())
-                store_keeper = c4.text_input("Store_Keeper_Name", value=st.session_state["auth_user"]["name"])
-                receiver_name = st.text_input("Reciver Name", value="")
-                save_iss = st.form_submit_button("Save Entry", type="primary")
-
-            if save_iss:
-                if not item_code_val:
-                    st.error("Item_Code is required.")
-                elif issued_qty <= 0:
-                    st.error("Issued_Qty must be greater than 0.")
-                elif bom_items and issued_qty > max_allowed + 1e-6:
-                    st.error(f"Cannot issue {issued_qty:g}. Max allowed (BOM Qty × WO Qty minus already issued) is {max_allowed:g}.")
-                else:
-                    row_data = {
-                        "Issue_ID": issue_id.strip(),
-                        "WO_ID": sel_wo,
-                        "Item_Code": item_code_val,
-                        "Issued_Qty": str(issued_qty),
-                        "Issued_Date": issued_date.strftime("%d/%m/%Y"),
-                        "Store_Keeper_Name": store_keeper.strip(),
-                        "Reciver Name": receiver_name.strip(),
-                    }
-                    res = push_row_to_google(tab_name, "add", row_data)
-                    if res.get("ok"):
-                        deduct_store_stock_local(item_code_val, issued_qty)
-                        pull_sheet_to_store(tab_name, force_refresh=True)
-                        st.success(f"Issued {issued_qty:g} of {item_code_val} against {sel_wo}.")
-                        st.rerun()
-
+                with st.form("wo_material_issue_manual_form"):
+                    c1, c2 = st.columns(2)
+                    issue_id = c1.text_input("Issue_ID", value=f"ISS-{int(time.time()) % 100000:05d}")
+                    issued_qty = c2.number_input("Issued_Qty", min_value=0.0, step=1.0, value=min(1.0, max_allowed))
+                    c3, c4 = st.columns(2)
+                    issued_date = c3.date_input("Issued_Date", value=date.today())
+                    store_keeper = c4.text_input("Store_Keeper_Name", value=st.session_state["auth_user"]["name"])
+                    receiver_name = st.text_input("Reciver Name", value="")
+                    save_iss = st.form_submit_button("Save Entry", type="primary")
+                if save_iss:
+                    if not item_code_val:
+                        st.error("Item_Code is required.")
+                    elif issued_qty <= 0:
+                        st.error("Issued_Qty must be greater than 0.")
+                    else:
+                        row_data = {
+                            "Issue_ID": issue_id.strip(),
+                            "WO_ID": sel_wo,
+                            "Item_Code": item_code_val,
+                            "Issued_Qty": str(issued_qty),
+                            "Issued_Date": issued_date.strftime("%d/%m/%Y"),
+                            "Store_Keeper_Name": store_keeper.strip(),
+                            "Reciver Name": receiver_name.strip(),
+                        }
+                        res = push_row_to_google(tab_name, "add", row_data)
+                        if res.get("ok"):
+                            deduct_store_stock_local(item_code_val, issued_qty)
+                            pull_sheet_to_store(tab_name, force_refresh=True)
+                            st.success(f"Issued {issued_qty:g} of {item_code_val} against {sel_wo}.")
+                            st.rerun()
 
 def render_production_plan_page(lookups: dict):
     tab_name = "Production_Plan"
@@ -3152,51 +3252,122 @@ def render_production_actual_page(lookups: dict):
                 if not issue_ok:
                     st.error("Production Entry Blocked: Issue all BOM items in Store → WO Material Issue first. Pending: " + "; ".join(missing_issues))
                 else:
-                    plan_ids = []
+                    plan_records = {}
                     if not df_p.empty:
                         pid_c = _find_col(df_p, ["plan_id"])
                         wo_c = _find_col(df_p, ["work_order_no", "wo_id"])
+                        pq_c = _find_col(df_p, ["plan_qty"])
+                        mc_c = _find_col(df_p, ["machine_name"])
+                        pn_c = _find_col(df_p, ["part_number"])
+                        nm_c = _find_col(df_p, ["part_name"])
+                        pf_c = _find_col(df_p, ["process_name_from"])
+                        pt_c = _find_col(df_p, ["process_name_to"])
                         if pid_c:
                             for _, r in df_p.iterrows():
                                 if not wo_c or normalize_text_key(r.get(wo_c, "")) == normalize_text_key(sel_wo):
                                     pv = normalize_text_display(r.get(pid_c, ""))
                                     if pv:
-                                        plan_ids.append(pv)
-                    if not plan_ids:
-                        plan_ids = ["NO-PLAN"]
-                    with st.form("pa_add_form"):
-                        c1, c2 = st.columns(2)
-                        act_id = c1.text_input("Actual_ID", value=f"ACT-{int(time.time()) % 100000:05d}")
-                        act_date = c2.date_input("Date", value=date.today())
-                        c3, c4 = st.columns(2)
-                        plan_id_sel = c3.selectbox("Plan_ID", plan_ids)
-                        part_no = c4.text_input("Part_Number", value=wo_info["part_number"], disabled=True)
-                        c5, c6 = st.columns(2)
-                        part_name = c5.text_input("Part_Name", value=wo_info["part_name"], disabled=True)
-                        plan_qty = c6.number_input("Plan_Qty", min_value=0.0, value=wo_info["target_qty"], disabled=True)
-                        c7, c8 = st.columns(2)
-                        actual_qty = c7.number_input("Actual_Qty", min_value=0.0, step=1.0, value=1.0)
-                        rej_qty = c8.number_input("Rejection_Qty", min_value=0.0, step=1.0, value=0.0)
-                        logged_by = st.selectbox("Logged_By (Code - Employee Name)", _get_employee_code_name_options())
-                        save_pa = st.form_submit_button("Save Entry", type="primary")
-                    if save_pa:
-                        row_data = {
-                            "Actual_ID": act_id.strip(),
-                            "Date": act_date.strftime("%d/%m/%Y"),
-                            "Plan_ID": plan_id_sel,
-                            "Work_Order_No": sel_wo,
-                            "Part_Number": part_no,
-                            "Part_Name": part_name,
-                            "Plan_Qty": str(plan_qty),
-                            "Actual_Qty": str(actual_qty),
-                            "Rejection_Qty": str(rej_qty),
-                            "Logged_By": logged_by.strip(),
-                        }
-                        res = push_row_to_google(tab_name, "add", row_data)
-                        if res.get("ok"):
-                            pull_sheet_to_store(tab_name, force_refresh=True)
-                            sync_wo_status_to_sheet_and_mem(sel_wo)
-                            st.rerun()
+                                        plan_records[pv] = {
+                                            "plan_qty": _safe_float(r.get(pq_c, 0.0), 0.0) if pq_c else wo_info["target_qty"],
+                                            "machine": normalize_text_display(r.get(mc_c, "")) if mc_c else "-",
+                                            "part_no": normalize_text_display(r.get(pn_c, "")) if pn_c else wo_info["part_number"],
+                                            "part_name": normalize_text_display(r.get(nm_c, "")) if nm_c else wo_info["part_name"],
+                                            "process": _lp_format_process(
+                                                normalize_text_display(r.get(pf_c, "")) if pf_c else "",
+                                                normalize_text_display(r.get(pt_c, "")) if pt_c else "",
+                                            ) or "-",
+                                        }
+                    if not plan_records:
+                        st.warning("No Production_Plan found for this Work Order yet. Create a Production Plan first.")
+                    else:
+                        plan_id_sel = st.selectbox("Select Plan_ID", list(plan_records.keys()), key=f"pa_plan_sel_{sel_wo}")
+                        p_info = plan_records[plan_id_sel]
+                        # Compute already logged Actual + Rejection against this Plan_ID
+                        prev_act = 0.0
+                        prev_rej = 0.0
+                        if not df_a.empty:
+                            a_pid_c = _find_col(df_a, ["plan_id"])
+                            a_act_c = _find_col(df_a, ["actual_qty"])
+                            a_rej_c = _find_col(df_a, ["rejection_qty"])
+                            if a_pid_c:
+                                p_key = normalize_text_key(plan_id_sel)
+                                for _, ar in df_a.iterrows():
+                                    if normalize_text_key(ar.get(a_pid_c, "")) == p_key:
+                                        prev_act += _safe_float(ar.get(a_act_c, 0.0), 0.0) if a_act_c else 0.0
+                                        prev_rej += _safe_float(ar.get(a_rej_c, 0.0), 0.0) if a_rej_c else 0.0
+                        plan_qty_val = float(p_info["plan_qty"])
+                        remaining_qty = max(0.0, round(plan_qty_val - prev_act - prev_rej, 4))
+                        st.markdown(
+                            f"""
+                            <div style="background:linear-gradient(120deg,#0f172a,#1d4ed8,#059669);color:#fff;padding:12px 16px;border-radius:12px;margin-bottom:10px;">
+                                <div style="font-size:0.95rem;font-weight:800;">{html.escape(str(plan_id_sel))} • {html.escape(str(p_info['machine']))}</div>
+                                <div style="font-size:0.83rem;opacity:0.94;">Item: <strong>{html.escape(str(p_info['part_name']))}</strong> • Process: <strong>{html.escape(str(p_info['process']))}</strong></div>
+                                <div style="font-size:0.84rem;margin-top:4px;">Plan: <strong>{plan_qty_val:g}</strong> | Done Actual: <strong>{prev_act:g}</strong> | Reject: <strong>{prev_rej:g}</strong> | Remaining Allowed: <strong>{remaining_qty:g}</strong></div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                        if remaining_qty <= 0:
+                            st.success(f"Plan {plan_id_sel} is already 100% logged ({prev_act:g} Actual + {prev_rej:g} Reject = {plan_qty_val:g}). Extra entry blocked.")
+                        else:
+                            with st.form("pa_add_form"):
+                                c1, c2 = st.columns(2)
+                                act_id = c1.text_input("Actual_ID", value=f"ACT-{int(time.time()) % 100000:05d}")
+                                act_date = c2.date_input("Date", value=date.today())
+                                c3, c4 = st.columns(2)
+                                actual_qty = c3.number_input(
+                                    f"Actual_Qty (Good Qty • Max {remaining_qty:g})",
+                                    min_value=0.0,
+                                    max_value=remaining_qty,
+                                    step=1.0,
+                                    value=min(1.0, remaining_qty),
+                                )
+                                rej_qty = c4.number_input(
+                                    f"Rejection_Qty (Reject Qty • Max {remaining_qty:g})",
+                                    min_value=0.0,
+                                    max_value=remaining_qty,
+                                    step=1.0,
+                                    value=0.0,
+                                )
+                                c5, c6 = st.columns(2)
+                                gap_reason = c5.text_input("Rejection / Gap Reason", placeholder="Optional if no rejection")
+                                logged_by = c6.selectbox("Logged_By (Code - Employee Name)", _get_employee_code_name_options())
+                                save_pa = st.form_submit_button("Save Production Actual", type="primary")
+                            if save_pa:
+                                entered_total = float(actual_qty) + float(rej_qty)
+                                if entered_total <= 0:
+                                    st.error("Enter Actual_Qty or Rejection_Qty greater than 0.")
+                                elif entered_total > remaining_qty + 1e-6:
+                                    st.error(
+                                        f"Blocked! Total (Actual {actual_qty:g} + Reject {rej_qty:g} = {entered_total:g}) "
+                                        f"exceeds Remaining Plan Qty ({remaining_qty:g}). Extra quantity entry is not allowed."
+                                    )
+                                else:
+                                    shortage = max(0.0, round(remaining_qty - entered_total, 4))
+                                    gap_pct = round(((plan_qty_val - (prev_act + actual_qty)) / plan_qty_val) * 100.0, 1) if plan_qty_val > 0 else 0.0
+                                    perf_status = "Achieved" if (prev_act + actual_qty) >= plan_qty_val else ("Rejected" if actual_qty == 0 and rej_qty > 0 else "Partial")
+                                    row_data = {
+                                        "Actual_ID": act_id.strip(),
+                                        "Date": act_date.strftime("%d/%m/%Y"),
+                                        "Plan_ID": plan_id_sel,
+                                        "Work_Order_No": sel_wo,
+                                        "Part_Number": p_info["part_no"],
+                                        "Part_Name": p_info["part_name"],
+                                        "Plan_Qty": str(plan_qty_val),
+                                        "Actual_Qty": str(actual_qty),
+                                        "Rejection_Qty": str(rej_qty),
+                                        "Shortage_Qty": str(shortage),
+                                        "Gap_Percentage": f"{gap_pct}%",
+                                        "Performance_Status": perf_status,
+                                        "Gap_Reason": gap_reason.strip(),
+                                        "Logged_By": logged_by.strip(),
+                                    }
+                                    res = push_row_to_google(tab_name, "add", row_data)
+                                    if res.get("ok"):
+                                        pull_sheet_to_store(tab_name, force_refresh=True)
+                                        sync_wo_status_to_sheet_and_mem(sel_wo)
+                                        st.success(f"Saved {actual_qty:g} Actual + {rej_qty:g} Reject for {plan_id_sel}.")
+                                        st.rerun()
         t_idx += 1
 
     if has_action("edit") and headers and not df_a.empty:
