@@ -235,6 +235,218 @@ ROLE_PRESETS = {
         "actions": ["view", "export"],
     },
 }
+def _norm_key(val) -> str:
+    return re.sub(r"\s+", " ", str(val or "").strip().lower())
+
+
+def _norm_display(val) -> str:
+    return re.sub(r"\s+", " ", str(val or "").strip())
+
+
+def _find_col(df: pd.DataFrame, candidates: list[str]) -> str | None:
+    lower_map = {str(c).strip().lower(): c for c in df.columns}
+    for cand in candidates:
+        if cand.lower() in lower_map:
+            return lower_map[cand.lower()]
+    return None
+
+
+def _hash_password(password: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac(
+        "sha256",
+        (password or "").encode("utf-8"),
+        (salt or "").encode("utf-8"),
+        120_000,
+    ).hex()
+
+
+def _build_short_username(emp_name: str, emp_id: str, existing_keys: set[str]) -> str:
+    """Build a clean, short, collision-safe lowercase username from name or emp_id."""
+    existing_norm = {_norm_key(k) for k in (existing_keys or set())}
+
+    parts = [re.sub(r"[^a-z0-9]", "", p.lower()) for p in (emp_name or "").split()]
+    parts = [p for p in parts if p]
+
+    if parts:
+        # Prefer first name if short enough; otherwise combine first + initial
+        if len(parts) == 1:
+            base = parts[0][:14]
+        else:
+            first_and_init = f"{parts[0]}{parts[1][0]}"
+            base = first_and_init[:14] if len(parts[0]) <= 10 else parts[0][:14]
+    else:
+        base = re.sub(r"[^a-z0-9]", "", (emp_id or "emp").lower())[:14] or "emp"
+
+    if base not in existing_norm:
+        return base
+
+    # Try full compact name before falling back to emp_id suffix
+    compact_full = re.sub(r"[^a-z0-9]", "", (emp_name or "").lower())[:16]
+    if compact_full and compact_full not in existing_norm:
+        return compact_full
+
+    emp_suffix = re.sub(r"[^a-z0-9]", "", (emp_id or "").lower())[-4:]
+    if emp_suffix:
+        cand = f"{base[:10]}_{emp_suffix}"
+        if cand not in existing_norm:
+            return cand
+
+    idx = 2
+    while True:
+        cand = f"{base[: max(1, 15 - len(str(idx)))]}{idx}"
+        if cand not in existing_norm:
+            return cand
+        idx += 1
+
+
+def _build_employee_password(emp_name: str, emp_id: str = "") -> str:
+    clean = re.sub(r"[^a-z0-9]", "", (emp_name or "").lower())
+    if not clean:
+        clean = re.sub(r"[^a-z0-9]", "", (emp_id or "emp").lower()) or "emp"
+    prefix = clean[:4].ljust(4, "x")
+    return f"{prefix}@123"
+
+
+def provision_employees_as_viewers(
+    df_emp: pd.DataFrame | None = None,
+    force: bool = False,
+) -> dict:
+    """Provision Employee_Master rows into st.session_state['users_db'] using short usernames."""
+    if df_emp is None:
+        loader = globals().get("load_local_df")
+        df_emp = loader("Employee_Master", auto_pull_if_missing=False) if callable(loader) else pd.DataFrame()
+
+    users_db = st.session_state.setdefault("users_db", {})
+    if df_emp is None or df_emp.empty:
+        return users_db
+
+    if st.session_state.get("emp_users_provisioned") and not force:
+        return users_db
+
+    id_col = _find_col(df_emp, ["employee_id", "emp_id", "id"])
+    name_col = _find_col(df_emp, ["employee_name", "emp_name", "name"])
+    email_col = _find_col(df_emp, ["email", "e_mail"])
+    user_col = _find_col(df_emp, ["username", "user_name", "short_name", "login_id"])
+    pass_col = _find_col(df_emp, ["password", "passcode"])
+    role_col = _find_col(df_emp, ["role"])
+    active_col = _find_col(df_emp, ["active", "status", "is_active"])
+
+    if not name_col:
+        return users_db
+
+    existing_keys = {_norm_key(k) for k in users_db.keys()}
+
+    for _, row in df_emp.iterrows():
+        emp_name = _norm_display(row.get(name_col, ""))
+        if not emp_name:
+            continue
+
+        emp_id = _norm_display(row.get(id_col, "")) if id_col else ""
+        email_val = _norm_key(row.get(email_col, "")) if email_col else ""
+        sheet_user = _norm_key(row.get(user_col, "")) if user_col else ""
+        sheet_pass = _norm_display(row.get(pass_col, "")) if pass_col else ""
+        role_raw = _norm_display(row.get(role_col, "")) if role_col else ""
+        role = role_raw if role_raw in ROLE_PRESETS else "Viewer"
+
+        active = True
+        if active_col:
+            act_val = _norm_key(row.get(active_col, ""))
+            if act_val in {"false", "0", "no", "inactive", "disabled"}:
+                active = False
+
+        # Short username priority: explicit sheet Username -> generated short name -> fallback email
+        if sheet_user:
+            uname = sheet_user
+        else:
+            uname = _build_short_username(emp_name, emp_id, existing_keys)
+            if not uname and email_val:
+                uname = email_val
+
+        existing_keys.add(uname)
+
+        pw = sheet_pass or _build_employee_password(emp_name, emp_id)
+        salt = f"emp_{re.sub(r'[^a-z0-9]', '', uname)[:12] or 'salt'}"
+        preset = ROLE_PRESETS[role]
+
+        rec = dict(users_db.get(uname, {}))
+        rec.update({
+            "username": uname,
+            "emp_id": emp_id or rec.get("emp_id", ""),
+            "emp_name": emp_name,
+            "name": emp_name,
+            "email": email_val,
+            "role": role,
+            "active": active,
+            "default_password": pw,
+            "salt": salt,
+            "pw_hash": _hash_password(pw, salt),
+            "departments": rec.get("departments") or list(preset["departments"]),
+            "pages": rec.get("pages") or list(preset["pages"]),
+            "actions": rec.get("actions") or list(preset["actions"]),
+        })
+        users_db[uname] = rec
+
+    st.session_state["users_db"] = users_db
+    st.session_state["emp_users_provisioned"] = True
+    return users_db
+
+
+def _verify_user_credentials(identifier: str, password: str) -> tuple[str | None, dict | None]:
+    users_db = st.session_state.get("users_db", {})
+    key = _norm_key(identifier)
+    if not key or not password:
+        return None, None
+
+    # 1. Primary login: short username
+    rec = users_db.get(key)
+    matched_key = key if rec else None
+
+    # 2. Optional fallback: match email if someone types email
+    if not rec:
+        for uname, urec in users_db.items():
+            if _norm_key(urec.get("email")) == key:
+                rec = urec
+                matched_key = uname
+                break
+
+    if not rec or not rec.get("active", True):
+        return None, None
+
+    salt = rec.get("salt", "")
+    expected_hash = rec.get("pw_hash", "")
+    if expected_hash and _hash_password(password, salt) == expected_hash:
+        return matched_key, rec
+
+    # Fallback if a plain-text legacy record exists without hash
+    if not expected_hash and rec.get("default_password") == password:
+        return matched_key, rec
+
+    return None, None
+
+
+def render_login_gate() -> bool:
+    if st.session_state.get("auth_user"):
+        return True
+
+    provision_employees_as_viewers()
+
+    st.subheader("Login")
+    with st.form("login_form", clear_on_submit=False):
+        username_input = st.text_input("Username (Short Name)", placeholder="e.g. kalpana")
+        password_input = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Sign In")
+
+    if submitted:
+        uname, rec = _verify_user_credentials(username_input, password_input)
+        if uname and rec:
+            st.session_state["auth_user"] = uname
+            st.session_state["auth_role"] = rec.get("role", "Viewer")
+            st.session_state["auth_profile"] = rec
+            st.rerun()
+        else:
+            st.error("Invalid username or password.")
+
+    return False
 
 PAGE_LABELS = {
     "__OVERALL_DASHBOARD__": "Overall Dashboard",
