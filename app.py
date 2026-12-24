@@ -4110,3 +4110,32 @@ if l_col.button("Logout", use_container_width=True, key="top_logout_btn"):
 # ================= PAGE ROUTING =================
 if active_page == "__OVERALL_DASHBOARD__":
     df_live = load_local_df("Live_Tracking", auto_pull_if_missing=True)
+    if df_live.empty:
+        df_live = load_local_df("SO_Master", auto_pull_if_missing=True)
+    render_overall_dashboard_calendar_view(df_live, lookups)
+elif active_page == "__DASHBOARD__":
+    render_live_dashboard(lookups)
+elif active_page == "__SO_360__":
+    render_so_360_tracker(lookups)
+elif active_page == "__LIVE_PRODUCTION__":
+    render_live_production_page(lookups)
+elif active_page == "__PERFORMANCE_CARD__":
+    render_performance_card(lookups)
+elif active_page == "__COMPANY_DETAILS__":
+    render_company_details_page()
+elif active_page == "__EMPLOYEE_PERMISSIONS__":
+    render_employee_permissions_page()
+elif active_page == "__MANAGE_APP__":
+    render_manage_app_console()
+elif active_page == "BOM_Header":
+    render_bom_explorer_page(lookups)
+elif active_page == "Work_Order_Master":
+    render_work_order_master_page(lookups)
+elif active_page == "WO_Material_Issue":
+    render_wo_material_issue_page(lookups)
+elif active_page == "Production_Plan":
+    render_production_plan_page(lookups)
+elif active_page == "Production_Actual":
+    render_production_actual_page(lookups)
+else:
+    render_generic_sheet_page(active_page, lookups)
