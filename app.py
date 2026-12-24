@@ -1362,6 +1362,53 @@ def _load_bom_indexes() -> tuple:
             })
 
     return df_hdr, df_det, hdr_by_bom, boms_by_parent, details_by_bom
+def _build_process_map(process_df) -> dict:
+    """Builds a dict mapping normalized Part Number -> sorted list of processes & formatted flow string."""
+    proc_map = {}
+    if process_df is None or process_df.empty:
+        return proc_map
+
+    # Column names matching your Process_Master sheet
+    col_part = "Part Number"
+    col_seq = "Sequence NO"
+    col_name = "Process Name"
+    col_time = "Cycle Time Sec"
+
+    temp = {}
+    for _, r in process_df.iterrows():
+        p_raw = str(r.get(col_part, "")).strip()
+        if not p_raw:
+            continue
+        p_key = normalize_text_key(p_raw)
+        try:
+            seq_val = float(r.get(col_seq, 0) or 0)
+        except Exception:
+            seq_val = 0.0
+        proc_name = str(r.get(col_name, "")).strip()
+        try:
+            cyc_val = float(r.get(col_time, 0) or 0)
+        except Exception:
+            cyc_val = 0.0
+
+        temp.setdefault(p_key, []).append({
+            "seq": int(seq_val) if seq_val.is_integer() else seq_val,
+            "name": proc_name,
+            "cycle_sec": cyc_val,
+        })
+
+    for p_key, steps in temp.items():
+        steps_sorted = sorted(steps, key=lambda x: x["seq"])
+        flow_str = " → ".join(
+            f"{s['seq']}. {s['name']} ({int(s['cycle_sec'])}s)" if s["cycle_sec"] > 0 else f"{s['seq']}. {s['name']}"
+            for s in steps_sorted
+        )
+        total_sec = sum(s["cycle_sec"] for s in steps_sorted)
+        proc_map[p_key] = {
+            "steps": steps_sorted,
+            "flow": flow_str,
+            "total_sec": int(total_sec) if total_sec.is_integer() else round(total_sec, 1),
+        }
+    return proc_map
 
 
 def _flatten_bom_tree(
@@ -1369,6 +1416,7 @@ def _flatten_bom_tree(
     boms_by_parent: dict,
     details_by_bom: dict,
     items_map: dict,
+    process_map: dict = None,
     depth: int = 0,
     visited: set = None,
     bom_ref: str = "",
@@ -1379,11 +1427,18 @@ def _flatten_bom_tree(
 ) -> list:
     if visited is None:
         visited = set()
+    if process_map is None:
+        process_map = {}
+
     p_key = normalize_text_key(part_code)
     meta = items_map.get(p_key, {})
     part_name = meta.get("name") or part_code
     linked_boms = boms_by_parent.get(p_key, [])
     has_sub_bom = len(linked_boms) > 0
+
+    proc_info = process_map.get(p_key, {})
+    process_flow = proc_info.get("flow", "-")
+    total_cycle = proc_info.get("total_sec", 0)
 
     node_type = "MAIN" if depth == 0 else ("SUB_PARENT" if has_sub_bom else "CHILD")
     row = {
@@ -1396,6 +1451,8 @@ def _flatten_bom_tree(
         "req_uom": uom_label or meta.get("uom", "Nos"),
         "scrap_qty": scrap_label,
         "rp_qty": rp_label,
+        "process_flow": process_flow,
+        "total_cycle_sec": total_cycle,
         "rev_no": linked_boms[0]["rev_no"] if linked_boms else "",
         "cycle": p_key in visited,
     }
@@ -1417,7 +1474,6 @@ def _flatten_bom_tree(
             else:
                 direct_children.append((b_rec["bom_id"], ch))
 
-    # First list all direct CHILD items for this parent, then SUB-ASSEMBLY items
     for b_id, ch in direct_children + sub_assemblies:
         rows.extend(
             _flatten_bom_tree(
@@ -1425,6 +1481,7 @@ def _flatten_bom_tree(
                 boms_by_parent=boms_by_parent,
                 details_by_bom=details_by_bom,
                 items_map=items_map,
+                process_map=process_map,
                 depth=depth + 1,
                 visited=next_visited,
                 bom_ref=b_id,
