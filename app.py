@@ -2512,6 +2512,90 @@ def _get_process_list_options() -> list:
     return opts
 
 
+def _get_items_master_part_options() -> list:
+    """Return 'Item Part Number - Part Name' options from Items_Master (all 6,000+ items)."""
+    df_i = load_local_df("Items_Master", auto_pull_if_missing=True)
+    opts = []
+    seen = set()
+    if not df_i.empty:
+        pn_col = _find_col(df_i, ["item_part_number", "part_number", "part_no", "item_code"])
+        nm_col = _find_col(df_i, ["part_name", "item_name", "description"])
+        for _, r in df_i.iterrows():
+            pn = normalize_text_display(r.get(pn_col, "")) if pn_col else ""
+            if not pn or pn == "-":
+                continue
+            key = _lp_norm_key(pn)
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            nm = normalize_text_display(r.get(nm_col, "")) if nm_col else ""
+            lbl = f"{pn} - {nm}" if (nm and nm != "-") else pn
+            opts.append(lbl)
+    if not opts:
+        # Fallback to Process_Master / Motor_Master only if Items_Master is empty
+        return _get_motor_options()
+    return opts
+
+
+def _get_processes_for_part(part_val: str) -> list:
+    """Return ONLY the ordered Process_Master rows matching the given Part Number."""
+    target_pn = _extract_part_number(part_val)
+    target_key = _lp_norm_key(target_pn)
+    if not target_key:
+        return []
+    df_p = load_local_df("Process_Master", auto_pull_if_missing=True)
+    if df_p.empty:
+        return []
+    pn_col = _find_col(df_p, ["part_number", "part_no", "item_part_number", "item_code"])
+    seq_col = _find_col(df_p, ["sequence_no", "seq_no", "sequence", "sl_no"])
+    proc_col = _find_col(df_p, ["process_name", "process", "operation_name", "name"])
+    ct_col = _find_col(df_p, ["cycle_time_sec", "cycle_time", "cycle_sec"])
+    pnm_col = _find_col(df_p, ["part_name", "item_name", "description"])
+    if not pn_col or not proc_col:
+        return []
+
+    rows = []
+    for idx_r, r in df_p.iterrows():
+        row_pn = normalize_text_display(r.get(pn_col, ""))
+        if _lp_norm_key(row_pn) != target_key:
+            continue
+        proc_name = normalize_text_display(r.get(proc_col, ""))
+        if not proc_name or proc_name == "-":
+            continue
+        seq_raw = normalize_text_display(r.get(seq_col, "")) if seq_col else ""
+        seq_num = _safe_float(seq_raw, float(idx_r + 1)) if seq_raw else float(idx_r + 1)
+        ct_val = _safe_float(r.get(ct_col, 0.0), 0.0) if ct_col else 0.0
+        p_name = normalize_text_display(r.get(pnm_col, "")) if pnm_col else ""
+        seq_lbl = f"{int(seq_num)}" if seq_num == int(seq_num) else f"{seq_num:g}"
+        ct_part = f" ({ct_val:g}s)" if ct_val > 0 else ""
+        label = f"Seq {seq_lbl}: {proc_name}{ct_part}"
+        rows.append({
+            "seq": seq_num,
+            "seq_label": seq_lbl,
+            "process_name": proc_name,
+            "cycle_time_sec": ct_val,
+            "part_name": p_name,
+            "label": label,
+        })
+    rows.sort(key=lambda x: (x["seq"], x["process_name"].lower()))
+    return rows
+
+
+def _build_wo_item_process_bom_choices(part_val: str) -> tuple:
+    """Return (choices_list, proc_rows, bom_items) strictly scoped to the selected Part Number."""
+    proc_rows = _get_processes_for_part(part_val)
+    bom_items = get_bom_items_for_part(_extract_part_number(part_val))
+    choices = []
+    for pr in proc_rows:
+        if pr["label"] not in choices:
+            choices.append(pr["label"])
+    for b in bom_items:
+        lbl = f"BOM: {b['item_code']} - {b['item_name']} (Qty: {b['bom_qty']:g} {b['uom']})"
+        if lbl not in choices:
+            choices.append(lbl)
+    return choices, proc_rows, bom_items
+
+
 def _get_machine_code_name_options() -> list:
     df_m = load_local_df("LIST OF MACHINERIES", auto_pull_if_missing=True)
     if df_m.empty:
@@ -2777,24 +2861,36 @@ def render_work_order_master_page(lookups: dict):
     if has_action("add"):
         with t_objs[t_idx]:
             auto_wo_id = generate_next_wo_id()
-            motor_opts = _get_motor_options()
+            item_opts = _get_items_master_part_options()
             c1, c2 = st.columns(2)
             wo_date_val = c2.date_input("WO_Date", value=date.today(), key="wo_add_date")
             c1.text_input("WO_ID (Auto)", value=auto_wo_id, disabled=True, key="wo_add_id")
             c3, c4 = st.columns(2)
             wo_type_val = c3.selectbox("WO_Type", ["Inventory WO Order", "SO WO Order", "Labour Work Order"], key="wo_add_type")
-            motor_val = c4.selectbox("Motor_Part_Number", motor_opts if motor_opts else ["No Motor_Master items found"], key="wo_add_motor")
+            motor_val = c4.selectbox(
+                "Item Part Number (Items Master)",
+                item_opts if item_opts else ["No Items_Master items found"],
+                key="wo_add_motor",
+            )
 
-            bom_items = get_bom_items_for_part(motor_val)
-            bom_choices = [f"{b['item_code']} - {b['item_name']} (BOM: {b['bom_qty']:g} {b['uom']})" for b in bom_items]
-            if not bom_choices:
-                bom_choices = [f"{p} (Process Master)" for p in _get_process_list_options()]
-            select_all_bom = st.checkbox("Select All BOM / Process Items for this Part Number", value=True, key="wo_add_sel_all_bom")
+            sel_pn_clean = _extract_part_number(motor_val)
+            wo_choices, proc_rows, bom_items = _build_wo_item_process_bom_choices(motor_val)
+            if proc_rows or bom_items:
+                st.caption(
+                    f"Matched for **{sel_pn_clean}**: **{len(proc_rows)}** Process_Master step(s) • **{len(bom_items)}** BOM item(s)"
+                )
+            else:
+                st.info(f"No Process_Master steps or BOM items found for **{sel_pn_clean}**. Add rows in Process_Master / BOM sheets to auto-list them here.")
+            select_all_bom = st.checkbox(
+                "Select All Process / BOM Items for this Part Number",
+                value=True,
+                key=f"wo_add_sel_all_{_lp_norm_key(sel_pn_clean)}",
+            )
             selected_process_items = st.multiselect(
-                "Process / BOM Items to Include in Work Order (Select any or all)",
-                bom_choices,
-                default=bom_choices if select_all_bom else [],
-                key="wo_add_proc_items",
+                "Process / BOM Items to Include in Work Order (Only Selected Item's Process Master & BOM)",
+                wo_choices,
+                default=wo_choices if select_all_bom else [],
+                key=f"wo_add_proc_items_{_lp_norm_key(sel_pn_clean)}_{int(select_all_bom)}",
             )
 
             with st.form("wo_master_add_form"):
@@ -2832,14 +2928,26 @@ def render_work_order_master_page(lookups: dict):
             if info["status"].strip().lower() == "completed":
                 st.error(f"Work Order {sel_wo} is COMPLETED. Status is locked and cannot be edited.")
             else:
-                motor_opts = _get_motor_options()
-                def_m_idx = motor_opts.index(info["motor_part_number_raw"]) if info["motor_part_number_raw"] in motor_opts else 0
-                ed_motor = st.selectbox("Motor_Part_Number", motor_opts if motor_opts else [info["motor_part_number_raw"]], index=def_m_idx if motor_opts else 0, key="wo_ed_motor")
-                bom_items = get_bom_items_for_part(ed_motor)
-                bom_choices = [f"{b['item_code']} - {b['item_name']} (BOM: {b['bom_qty']:g} {b['uom']})" for b in bom_items] or [f"{p} (Process Master)" for p in _get_process_list_options()]
+                item_opts = _get_items_master_part_options()
+                if info["motor_part_number_raw"] and info["motor_part_number_raw"] not in item_opts:
+                    item_opts = [info["motor_part_number_raw"]] + item_opts
+                def_m_idx = item_opts.index(info["motor_part_number_raw"]) if info["motor_part_number_raw"] in item_opts else 0
+                ed_motor = st.selectbox(
+                    "Item Part Number (Items Master)",
+                    item_opts if item_opts else [info["motor_part_number_raw"]],
+                    index=def_m_idx if item_opts else 0,
+                    key=f"wo_ed_motor_{sel_wo}",
+                )
+                ed_pn_clean = _extract_part_number(ed_motor)
+                wo_ed_choices, ed_proc_rows, ed_bom_items = _build_wo_item_process_bom_choices(ed_motor)
                 existing_proc = [x.strip() for x in str(info.get("process_items", "")).split(" | ") if x.strip()]
-                valid_defaults = [x for x in existing_proc if x in bom_choices] or bom_choices
-                ed_proc_items = st.multiselect("Process / BOM Items", bom_choices, default=valid_defaults, key="wo_ed_proc_items")
+                valid_defaults = [x for x in existing_proc if x in wo_ed_choices] or wo_ed_choices
+                ed_proc_items = st.multiselect(
+                    f"Process / BOM Items for {ed_pn_clean} ({len(ed_proc_rows)} Process, {len(ed_bom_items)} BOM)",
+                    wo_ed_choices,
+                    default=valid_defaults,
+                    key=f"wo_ed_proc_items_{sel_wo}_{_lp_norm_key(ed_pn_clean)}",
+                )
 
                 with st.form("wo_master_edit_form"):
                     c1, c2 = st.columns(2)
@@ -3066,7 +3174,9 @@ def render_production_plan_page(lookups: dict):
                     st.error("BOM Item Shortage / Missing Detected: " + "; ".join(missing_bom_items))
                     accept_missing = st.checkbox("OK / Accept missing BOM items and proceed with Production Plan", key="pp_accept_missing")
 
-                proc_opts = _get_process_list_options()
+                wo_part_procs = [pr["process_name"] for pr in _get_processes_for_part(wo_info["part_number"])]
+                all_proc_opts = _get_process_list_options()
+                proc_opts = wo_part_procs + [p for p in all_proc_opts if p not in wo_part_procs] if wo_part_procs else all_proc_opts
                 machine_opts = _get_machine_code_name_options()
                 emp_opts = _get_employee_code_name_options()
 
