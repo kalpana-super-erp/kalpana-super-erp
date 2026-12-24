@@ -3777,6 +3777,9 @@ def render_add_edit_tabs(tab_name: str, df: pd.DataFrame, lookups: dict):
 
 
 def render_generic_sheet_page(tab_name: str, lookups: dict):
+    if tab_name in ("__LIVE_PRODUCTION__", "Live_Production"):
+        render_live_production_page(lookups)
+        return
     if tab_name == "BOM_Header":
         render_bom_explorer_page(lookups)
         return
@@ -3795,15 +3798,24 @@ def render_generic_sheet_page(tab_name: str, lookups: dict):
     if tab_name == "Customer NC Register":
         render_customer_nc_register_page(lookups)
         return
+
     df = load_local_df(tab_name)
     render_colorful_screen_dashboard(df, tab_name, lookups)
     render_color_legend()
     tabs, headers = render_add_edit_tabs(tab_name, df, lookups)
+
     with tabs[0]:
         disp = prepare_display_dataframe(df, lookups, tab_name)
         if not disp.empty and has_action("export"):
-            _download_table_button(f"Export {PAGE_LABELS.get(tab_name, tab_name)}", disp, tab_name, tab_name, f"dl_{tab_name}")
+            _download_table_button(
+                f"Export {PAGE_LABELS.get(tab_name, tab_name)}",
+                disp,
+                tab_name,
+                tab_name,
+                f"dl_{tab_name}",
+            )
         st.dataframe(style_erp_dataframe(disp), use_container_width=True, hide_index=True, height=400)
+
     if has_action("add") and headers:
         with tabs[1]:
             with st.form(f"add_form_{tab_name}"):
@@ -3817,6 +3829,9 @@ def render_generic_sheet_page(tab_name: str, lookups: dict):
                     if r.get("ok"):
                         pull_sheet_to_store(tab_name, force_refresh=True)
                         st.rerun()
+                    else:
+                        st.error(r.get("error", f"Failed to save record in {tab_name}."))
+
     if has_action("edit") and headers and not df.empty:
         with tabs[2]:
             chosen_id = st.selectbox("Select Sl.No", df["id"].tolist(), key=f"edit_id_{tab_name}")
@@ -3826,12 +3841,19 @@ def render_generic_sheet_page(tab_name: str, lookups: dict):
             for hi, hn in enumerate(headers):
                 if str(hn).strip():
                     cdb = to_col_name(hn, hi)
-                    upd_row[hn] = cols_ui[hi % 2].text_input(hn, value=str(df.loc[row_idx, cdb]) if cdb in df.columns else "", key=f"ed_{tab_name}_{chosen_id}_{hn}")
+                    upd_row[hn] = cols_ui[hi % 2].text_input(
+                        hn,
+                        value=str(df.loc[row_idx, cdb]) if cdb in df.columns else "",
+                        key=f"ed_{tab_name}_{chosen_id}_{hn}",
+                    )
             if st.button("Update Entry", type="primary", key=f"upd_{tab_name}"):
                 r = push_row_to_google(tab_name, "update", upd_row, row_number=int(row_idx) + 2)
                 if r.get("ok"):
                     pull_sheet_to_store(tab_name, force_refresh=True)
                     st.rerun()
+                else:
+                    st.error(r.get("error", f"Failed to update record in {tab_name}."))
+
 
 
 # ================= MAIN APP EXECUTION =================
