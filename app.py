@@ -128,7 +128,7 @@ ALL_ACTIONS = [
 
 DEPARTMENTS = {
     "Live Center": ["__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__", "__LIVE_PRODUCTION__"],
-    ...
+    # ... ɔl di ɔda dɛpatmɛnt dɛn te "Manage App": [...]
 }
 
 PAGE_LABELS = {
@@ -152,7 +152,6 @@ PAGE_LABELS = {
     "Customer NC Register": "Customer NC Register",
     "BOM_Header": "BOM Builder & Tree",
 }
-
 
     "Masters": [
         "Customer_Master",
