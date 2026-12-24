@@ -822,6 +822,77 @@ def _get_clean_motor_cards() -> list:
     return out
 
 
+ALLOWED_EMAILS = {
+    "productionkalpana@gmail.com",
+    "sales@kalpanamotors.com",
+    "accounts@kalpanamotors.com",
+    "quality@kalpanamotors.com",
+    "kalpanamotors81@gmail.com",
+    "kalpanamotor2@gmail.com",
+    "purchase@kalpanamotors.com",
+    "storekalpanamotors@gmail.com",
+}
+
+
+def _get_or_create_device_id() -> str:
+    dev = str(st.query_params.get("dev", "") or "").strip()
+    if not dev:
+        dev = str(st.session_state.get("_device_id", "") or "").strip()
+    if not dev:
+        import uuid
+        dev = "DEV-" + uuid.uuid4().hex[:12].upper()
+    st.session_state["_device_id"] = dev
+    try:
+        if st.query_params.get("dev") != dev:
+            st.query_params["dev"] = dev
+    except Exception:
+        pass
+    return dev
+
+
+def _is_device_approved(login_id: str, dev_id: str) -> tuple[bool, str]:
+    u = (login_id or "").strip().lower()
+    if u not in ALLOWED_EMAILS:
+        return False, "Indha email/account-kku permission illa. Approved company email mattum use pannunga."
+
+    # Pull Allowed_Devices once per short window to keep login fast
+    now_ts = float(time.time())
+    last_pull = float(st.session_state.get("_allowed_dev_pull_ts", 0.0) or 0.0)
+    if now_ts - last_pull > 120:
+        try:
+            pull_sheet_to_store("Allowed_Devices")
+            st.session_state["_allowed_dev_pull_ts"] = now_ts
+        except Exception:
+            pass
+
+    rows = st.session_state.get("allowed_devices_rows") or []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        r_email = str(
+            r.get("Username (or Email)")
+            or r.get("Email")
+            or r.get("Username")
+            or r.get("email")
+            or ""
+        ).strip().lower()
+        r_dev = str(r.get("Device_ID") or r.get("device_id") or "").strip()
+        r_status = str(
+            r.get("Status (APPROVED, PENDING, BLOCKED)")
+            or r.get("Status")
+            or r.get("status")
+            or ""
+        ).strip().upper()
+        if r_email == u and r_dev == dev_id:
+            if r_status == "APPROVED":
+                return True, ""
+            if r_status == "BLOCKED":
+                return False, f"Indha device ({dev_id}) block pannapattadhu."
+            return False, f"Device approval pending. Admin-kku Device ID anuppunga: {dev_id}"
+
+    return False, f"Indha device approve aagala. Allowed_Devices sheet-la '{u}' + '{dev_id}' + 'APPROVED' add pannunga."
+
+
 def render_login_gate():
     init_auth_and_audit()
     users_db = st.session_state["users_db"]
@@ -853,8 +924,12 @@ def render_login_gate():
                     pass
             verified = _verify_session_token(tok_candidate, users_db)
             if verified:
-                _sync_user_session(verified)
-                return
+                dev_id = _get_or_create_device_id()
+                allowed_ok, _ = _is_device_approved(verified, dev_id)
+                if allowed_ok:
+                    _sync_user_session(verified)
+                    return
+                _clear_auth_session(idle_expired=False)
             st.session_state["_idle_logged_out_msg"] = True
 
     prof = get_company_profile()
@@ -862,8 +937,8 @@ def render_login_gate():
     st.markdown(
         f'<div class="login-top-bar">'
         f'<div class="login-brand-row"><img class="login-logo-box" src="{logo_uri}" alt="Company Logo"/>'
-        f'<div><div class="login-company-h1">{escape(prof["name"])}</div><div class="login-company-sub">{escape(prof["erp_title"])} &bull; {escape(prof["tagline"])}</div></div></div>'
-        f'<div class="login-since-pill">SINCE {prof["since_year"]} <span class="login-years-chip">{prof["years"]}+ YEARS</span></div></div>',
+        f'<div><div class="login-company-h1">{escape(prof["name"])}</div><div class="login-company-sub">{escape(prof["erp_title"])} &bull; {escape(prof["tagline"])}</div></div>'
+        f'<div class="login-since-pill">SINCE {prof["since_year"]} <span class="login-years-chip">{prof["years"]}+ YEARS</span></div>',
         unsafe_allow_html=True,
     )
     if st.session_state.get("_idle_logged_out_msg"):
@@ -874,9 +949,9 @@ def render_login_gate():
         st.markdown(
             '<div class="login-side-card">'
             '<div style="font-weight:900;color:#091e3a;margin-bottom:4px;">ERP Advantages</div>'
-            '&bull; Live Sale Order &amp; Shortage Tracking<br/>'
-            '&bull; Department-Wise Quality Objectives<br/>'
-            '&bull; Role-Based Access &amp; Audit Trail<br/>'
+            '&bull; Live Sale Order &amp; Shortage Tracking<br>'
+            '&bull; Department-Wise Quality Objectives<br>'
+            '&bull; Role-Based Access &amp; Audit Trail<br>'
             '&bull; Instant Excel Export &amp; Sheet Sync'
             '</div>',
             unsafe_allow_html=True,
@@ -887,25 +962,31 @@ def render_login_gate():
             u = st.text_input("Username").strip().lower()
             p = st.text_input("Password", type="password")
             ok = st.form_submit_button("Login", type="primary", use_container_width=True)
-        if ok:
-            rec = users_db.get(u)
-            if rec and rec.get("active", True) and rec.get("pw_hash") and _hash_password(p, rec.get("salt", "")) == rec.get("pw_hash"):
-                _sync_user_session(u)
-                depts = st.session_state["auth_user"]["departments"]
-                st.session_state["active_dept"] = "Live Center" if "Live Center" in depts else (depts[0] if depts else "Manage App")
-                log_audit("LOGIN_SUCCESS", f"Signed in as {rec.get('role')}")
-                st.rerun()
-            else:
-                log_audit("LOGIN_FAILED", f"Failed login for '{u}'")
-                st.error("Invalid credentials or inactive account.")
+            if ok:
+                dev_id = _get_or_create_device_id()
+                allowed_ok, block_msg = _is_device_approved(u, dev_id)
+                if not allowed_ok:
+                    log_audit("LOGIN_BLOCKED_DEVICE_OR_EMAIL", f"{u} | {dev_id} | {block_msg}")
+                    st.error(block_msg)
+                else:
+                    rec = users_db.get(u)
+                    if rec and rec.get("active", True) and rec.get("pw_hash") and _hash_password(p, rec.get("salt", "")) == rec.get("pw_hash"):
+                        _sync_user_session(u)
+                        depts = st.session_state["auth_user"]["departments"]
+                        st.session_state["active_dept"] = "Live Center" if "Live Center" in depts else (depts[0] if depts else "Manage App")
+                        log_audit("LOGIN_SUCCESS", f"Signed in as {rec.get('role')} on {dev_id}")
+                        st.rerun()
+                    else:
+                        log_audit("LOGIN_FAILED", f"Failed login for '{u}' on {dev_id}")
+                        st.error("Invalid credentials or inactive account.")
         st.markdown("</div>", unsafe_allow_html=True)
     with col_r:
         st.markdown(
             '<div class="login-side-card" style="border-left-color:#d97706;">'
             '<div style="font-weight:900;color:#091e3a;margin-bottom:4px;">Motor Range</div>'
-            '&bull; Standard Motors: 0.25 HP - 20 HP<br/>'
-            '&bull; Double Side Shaft Vibrator Motors<br/>'
-            '&bull; Long Shaft Motors<br/>'
+            '&bull; Standard Motors: 0.25 HP - 20 HP<br>'
+            '&bull; Double Side Shaft Vibrator Motors<br>'
+            '&bull; Long Shaft Motors<br>'
             '&bull; Brake Motors &amp; Custom OEM'
             '</div>',
             unsafe_allow_html=True,
@@ -927,6 +1008,7 @@ def render_login_gate():
         unsafe_allow_html=True,
     )
     st.stop()
+
 
 
 # ================= CORE HELPERS =================
