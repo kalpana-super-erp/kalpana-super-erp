@@ -127,7 +127,18 @@ ALL_ACTIONS = [
 # =================================================
 
 DEPARTMENTS = {
-    "Live Center": ["__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__"],
+    "Live Center": ["__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__", "__LIVE_PRODUCTION__"],
+    ...
+}
+
+PAGE_LABELS = {
+    "__OVERALL_DASHBOARD__": "Overall Dashboard",
+    "__DASHBOARD__": "Live Sale Order",
+    "__SO_360__": "360 Order Tracker",
+    "__LIVE_PRODUCTION__": "Live Production",
+    ...
+}
+
     "Masters": [
         "Customer_Master",
         "Items_Master",
