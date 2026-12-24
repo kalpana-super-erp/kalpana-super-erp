@@ -3945,8 +3945,11 @@ elif active_page == "__DASHBOARD__":
                 if sel_rows:
                     st.session_state["so_detail_idx"] = int(sel_rows[0])
                     st.session_state["live_so_drawer_df"] = sub
-                if st.session_state.get("so_detail_idx") is not None and st.session_state.get("live_so_drawer_df") is not None:
-                    render_sale_order_detail_drawer(st.session_state["live_so_drawer_df"], lookups, "so_detail_idx")
+
+    # Moved outside the tab loop to prevent StreamlitDuplicateElementKey
+    if st.session_state.get("so_detail_idx") is not None and st.session_state.get("live_so_drawer_df") is not None:
+        render_sale_order_detail_drawer(st.session_state["live_so_drawer_df"], lookups, "so_detail_idx")
+
     df_sh_pending = _build_pending_so_shortage_materials_df(df_cust_view, lookups)
     st.markdown(f'<div class="screen-heading">Pending SO Shortage Materials ({len(df_sh_pending)})</div>', unsafe_allow_html=True)
     if not df_sh_pending.empty and has_action("export"):
