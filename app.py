@@ -1489,15 +1489,10 @@ def _flatten_bom_tree(
                 uom_label=ch["req_uom"],
                 scrap_label=ch["scrap_qty"],
                 rp_label=ch["rp_qty"],
-                tree_rows = _flatten_bom_tree(
-                picked_parent,
-                boms_by_parent,
-                details_by_bom,
-                items_map,
-                process_map=process_map,
             )
         )
     return rows
+
 
 def _render_bom_tree_html(tree_rows: list) -> str:
     palette = {
