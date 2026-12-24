@@ -1537,6 +1537,8 @@ def _render_bom_tree_html(tree_rows: list) -> str:
 def render_bom_explorer_page(lookups: dict):
     df_hdr, df_det, hdr_by_bom, boms_by_parent, details_by_bom = _load_bom_indexes()
     items_map = _build_items_master_map()
+    df_proc = load_local_df("Process_Master", auto_pull_if_missing=True)
+    process_map = _build_process_map(df_proc)
 
     total_boms = len(hdr_by_bom)
     total_lines = len(df_det) if not df_det.empty else 0
