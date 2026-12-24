@@ -2465,34 +2465,123 @@ def _extract_part_number(motor_selection: str) -> str:
 
 
 def get_bom_items_for_part(part_number: str) -> list:
+    """Return ONLY direct child parts & sub-assemblies from BOM_Header -> BOM_Details (never parent itself)."""
     pn_key = normalize_text_key(_extract_part_number(part_number))
     if not pn_key:
         return []
+
+    items_map = {}
+    try:
+        items_map = _build_items_master_map()
+    except Exception:
+        items_map = {}
+
     items = []
-    for tab in ("BOM_Items", "BOM_Details", "BOM_Header"):
-        df_b = load_local_df(tab, auto_pull_if_missing=False)
-        if df_b.empty:
-            continue
-        p_col = _find_col(df_b, ["parent_item_code", "motor_part_number", "part_number", "bom_id"])
-        ic_col = _find_col(df_b, ["item_code", "child_item_code", "component_code", "material_code"])
-        in_col = _find_col(df_b, ["item_name", "component_name", "material_name", "description"])
-        q_col = _find_col(df_b, ["bom_qty", "qty_per_unit", "req_qty", "qty", "quantity"])
-        u_col = _find_col(df_b, ["uom", "unit"])
-        if p_col and ic_col:
-            for _, r in df_b.iterrows():
-                if normalize_text_key(r.get(p_col, "")) == pn_key:
-                    ic = normalize_text_display(r.get(ic_col, ""))
-                    if ic:
+    seen_child_keys = set()
+
+    # Primary: join BOM_Header (parent_item_code -> bom_id) with BOM_Details (bom_id -> child_item_code)
+    try:
+        _df_hdr, _df_det, _hdr_by_bom, boms_by_parent, details_by_bom = _load_bom_indexes()
+        parent_boms = boms_by_parent.get(pn_key, [])
+        if parent_boms:
+            # Use latest BOM revision for this parent (last entry)
+            sel_bom = parent_boms[-1]
+            bid_key = normalize_text_key(sel_bom.get("bom_id", ""))
+            det_rows = details_by_bom.get(bid_key, [])
+            for dr in det_rows:
+                cc = normalize_text_display(dr.get("child_code", ""))
+                cc_key = normalize_text_key(cc)
+                if not cc or not cc_key or cc_key == pn_key or cc_key in seen_child_keys:
+                    continue
+                seen_child_keys.add(cc_key)
+                meta = items_map.get(cc_key, {}) if isinstance(items_map, dict) else {}
+                item_name = meta.get("name") or meta.get("part_name") or cc
+                uom = normalize_text_display(dr.get("req_uom", "")) or meta.get("uom") or "NOS"
+                is_sub_assy = cc_key in boms_by_parent
+                items.append({
+                    "item_code": cc,
+                    "item_name": item_name,
+                    "bom_qty": max(0.0, _safe_float(dr.get("req_qty", 1.0), 1.0)),
+                    "uom": uom,
+                    "part_type": "Sub-Assembly" if is_sub_assy else "Child Part",
+                    "bom_id": sel_bom.get("bom_id", ""),
+                })
+    except Exception:
+        pass
+
+    # Fallback ONLY to BOM_Items if it has explicit child_item_code != parent_item_code (never BOM_Header!)
+    if not items:
+        df_bi = load_local_df("BOM_Items", auto_pull_if_missing=False)
+        if not df_bi.empty:
+            p_col = _find_col(df_bi, ["parent_item_code", "motor_part_number", "part_number"])
+            ic_col = _find_col(df_bi, ["child_item_code", "item_code", "component_code", "material_code"])
+            in_col = _find_col(df_bi, ["item_name", "component_name", "material_name", "description"])
+            q_col = _find_col(df_bi, ["bom_qty", "qty_per_unit", "req_qty", "qty", "quantity"])
+            u_col = _find_col(df_bi, ["uom", "unit"])
+            if p_col and ic_col:
+                for _, r in df_bi.iterrows():
+                    if normalize_text_key(r.get(p_col, "")) == pn_key:
+                        ic = normalize_text_display(r.get(ic_col, ""))
+                        ic_key = normalize_text_key(ic)
+                        if not ic or not ic_key or ic_key == pn_key or ic_key in seen_child_keys:
+                            continue
+                        seen_child_keys.add(ic_key)
+                        meta = items_map.get(ic_key, {}) if isinstance(items_map, dict) else {}
+                        nm = (normalize_text_display(r.get(in_col, "")) if in_col else "") or meta.get("name") or meta.get("part_name") or ic
                         items.append({
                             "item_code": ic,
-                            "item_name": normalize_text_display(r.get(in_col, ic)) if in_col else ic,
+                            "item_name": nm,
                             "bom_qty": max(0.0, _safe_float(r.get(q_col, 1.0), 1.0)) if q_col else 1.0,
-                            "uom": normalize_text_display(r.get(u_col, "NOS")) if u_col else "NOS",
+                            "uom": (normalize_text_display(r.get(u_col, "NOS")) if u_col else "NOS") or "NOS",
+                            "part_type": "Child Part",
+                            "bom_id": "",
                         })
-        if items:
-            break
     return items
 
+
+def compute_wo_max_buildable_qty(wo_id: str, part_number: str, target_qty: float) -> tuple:
+    """
+    Returns (max_buildable_from_issued, bottleneck_desc, readiness_rows).
+    If a motor needs multiple BOM child parts/sub-assemblies, max buildable units
+    is the MINIMUM floor(issued_qty / bom_qty) across ALL direct BOM items.
+    """
+    import math
+    bom_items = get_bom_items_for_part(part_number)
+    if not bom_items:
+        return float(target_qty), "No BOM defined", []
+
+    issued_totals = get_wo_issued_totals(wo_id)
+    stock_map = get_store_stock_map()
+    rows = []
+    min_buildable = None
+    bottleneck = ""
+
+    for b in bom_items:
+        per_unit = float(b["bom_qty"] or 0.0)
+        if per_unit <= 0:
+            continue
+        ckey = normalize_text_key(b["item_code"])
+        req_total = round(per_unit * float(target_qty), 4)
+        issued_q = round(issued_totals.get(ckey, 0.0), 4)
+        store_q = max(0.0, round(stock_map.get(ckey, 0.0), 4))
+        buildable = float(math.floor((issued_q + 1e-9) / per_unit))
+        if min_buildable is None or buildable < min_buildable:
+            min_buildable = buildable
+            bottleneck = f"{b['item_code']} ({b['item_name']}) — Issued {issued_q:g} / Need {per_unit:g} per unit → Max {int(buildable)}"
+        rows.append({
+            "Type": b.get("part_type", "Child Part"),
+            "Item Code": b["item_code"],
+            "Item Name": b["item_name"],
+            "BOM / Unit": per_unit,
+            "WO Required": req_total,
+            "Issued Qty": issued_q,
+            "Store Stock": store_q,
+            "Buildable Units": int(buildable),
+        })
+
+    if min_buildable is None:
+        return float(target_qty), "No positive BOM qty", rows
+    return float(min_buildable), bottleneck, rows
 
 def _get_process_list_options() -> list:
     df_p = load_local_df("Process_Master", auto_pull_if_missing=True)
@@ -3123,9 +3212,11 @@ def render_wo_material_issue_page(lookups: dict):
                         stock_status = "OK"
                     editor_rows.append({
                         "Tick": bool(max_can_issue > 0),
+                        "Type": b.get("part_type", "Child Part"),
                         "Item Code": b["item_code"],
                         "Item Name": b["item_name"],
                         "UOM": b.get("uom", "Nos"),
+                        "BOM / Unit": b["bom_qty"],
                         "Required Qty": req_qty,
                         "Already Issued": prev_iss,
                         "Store Stock": avail_stock,
@@ -3145,9 +3236,11 @@ def render_wo_material_issue_page(lookups: dict):
                     key=f"wo_iss_editor_{sel_wo}",
                     column_config={
                         "Tick": st.column_config.CheckboxColumn("Tick", default=True, help="Select item to issue"),
+                        "Type": st.column_config.TextColumn("Type", disabled=True),
                         "Item Code": st.column_config.TextColumn("Item Code", disabled=True),
                         "Item Name": st.column_config.TextColumn("Item Name", disabled=True),
                         "UOM": st.column_config.TextColumn("UOM", disabled=True),
+                        "BOM / Unit": st.column_config.NumberColumn("BOM / Unit", disabled=True),
                         "Required Qty": st.column_config.NumberColumn("Required Qty", disabled=True),
                         "Already Issued": st.column_config.NumberColumn("Already Issued", disabled=True),
                         "Store Stock": st.column_config.NumberColumn("Store Stock", disabled=True),
@@ -3218,7 +3311,10 @@ def render_wo_material_issue_page(lookups: dict):
                                 st.success(f"Saved {saved_cnt} Material Issue item(s) against {sel_wo}.")
                                 st.rerun()
             else:
-                st.warning("No BOM items found for this Part Number in BOM sheets. Enter Item_Code manually.")
+                st.warning(
+                    f"No Sub-Assembly / Child Part BOM rows found for **{wo_info['part_number']}** in **BOM_Header + BOM_Details**. "
+                    "Do NOT issue the finished parent part itself — either add its child BOM in **Design → BOM Explorer** or enter the exact **Child Item Code** manually below."
+                )
                 item_code_val = st.text_input("Item_Code", key="wo_iss_manual_item").strip()
                 avail_manual_stock = max(0.0, stock_map.get(normalize_text_key(item_code_val), 0.0)) if item_code_val else 0.0
                 max_allowed = max(0.0, wo_info["target_qty"])
@@ -3284,17 +3380,37 @@ def render_production_plan_page(lookups: dict):
                     st.info(f"WO Process Items: **{wo_info['process_items']}**")
 
                 bom_items = get_bom_items_for_part(wo_info["part_number"])
-                stock_map = get_store_stock_map()
-                missing_bom_items = []
-                for b in bom_items:
-                    req = b["bom_qty"] * wo_info["target_qty"]
-                    avail = stock_map.get(normalize_text_key(b["item_code"]), 0.0)
-                    if avail + 1e-6 < req:
-                        missing_bom_items.append(f"{b['item_code']} ({b['item_name']}) — Req: {req:g}, Stock: {avail:g}")
-                accept_missing = False
-                if missing_bom_items:
-                    st.error("BOM Item Shortage / Missing Detected: " + "; ".join(missing_bom_items))
-                    accept_missing = st.checkbox("OK / Accept missing BOM items and proceed with Production Plan", key="pp_accept_missing")
+                max_buildable, bottleneck_desc, readiness_rows = compute_wo_max_buildable_qty(
+                    sel_wo, wo_info["part_number"], wo_info["target_qty"]
+                )
+                # Compute already planned qty for this WO so total plan <= max buildable & WO target
+                already_planned = 0.0
+                if not df_p.empty:
+                    pp_wo_c = _find_col(df_p, ["work_order_no", "wo_id"])
+                    pp_q_c = _find_col(df_p, ["plan_qty"])
+                    if pp_wo_c and pp_q_c:
+                        sel_wk = _lp_norm_key(sel_wo)
+                        for _, pr in df_p.iterrows():
+                            if _lp_norm_key(pr.get(pp_wo_c, "")) == sel_wk:
+                                already_planned += _safe_float(pr.get(pp_q_c, 0.0), 0.0)
+                rem_wo_qty = max(0.0, round(wo_info["target_qty"] - already_planned, 4))
+                max_plan_allowed = max(0.0, round(min(rem_wo_qty, max_buildable - already_planned), 4)) if bom_items else rem_wo_qty
+
+                if bom_items:
+                    st.markdown(
+                        f"""
+                        <div style="background:linear-gradient(120deg,#1e293b,#1d4ed8,#059669);color:#fff;padding:12px 16px;border-radius:12px;margin-bottom:8px;">
+                            <div style="font-size:0.95rem;font-weight:800;">Material Readiness for {html.escape(str(sel_wo))} ({html.escape(str(wo_info['part_number']))})</div>
+                            <div style="font-size:0.84rem;margin-top:4px;">WO Target: <strong>{wo_info['target_qty']:g}</strong> | Max Buildable (Issued BOM): <strong>{max_buildable:g}</strong> | Already Planned: <strong>{already_planned:g}</strong> | Can Plan Now: <strong>{max_plan_allowed:g}</strong></div>
+                            <div style="font-size:0.78rem;opacity:0.92;margin-top:2px;">Bottleneck Child Part: {html.escape(bottleneck_desc)}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                    if readiness_rows:
+                        st.dataframe(pd.DataFrame(readiness_rows), use_container_width=True, hide_index=True, height=190)
+                    if max_plan_allowed <= 0:
+                        st.error("Blocked: No issued material available to plan more units. Issue the bottleneck child part(s) in **Store → WO Material Issue** first.")
 
                 wo_part_procs = [pr["process_name"] for pr in _get_processes_for_part(wo_info["part_number"])]
                 all_proc_opts = _get_process_list_options()
@@ -3315,12 +3431,14 @@ def render_production_plan_page(lookups: dict):
                     proc_to = c6.selectbox("Process_Name_To (Process Master)", proc_opts, index=def_to)
                     c7, c8 = st.columns(2)
                     machine = c7.selectbox("Machine_Name (Code - Machine Name)", machine_opts)
-                    plan_qty = c8.number_input("Plan_Qty", min_value=1.0, max_value=max(1.0, wo_info["target_qty"]), value=min(10.0, max(1.0, wo_info["target_qty"])))
+                    plan_qty = c8.number_input(f"Plan_Qty (Max {max_plan_allowed:g} based on Issued Materials)", min_value=0.0, max_value=max(0.0, max_plan_allowed), step=1.0, value=min(10.0, max_plan_allowed) if max_plan_allowed > 0 else 0.0)
                     emp = st.selectbox("Planned_Employee (Code - Employee Name)", emp_opts)
                     save_pp = st.form_submit_button("Save Entry", type="primary")
                 if save_pp:
-                    if missing_bom_items and not accept_missing:
-                        st.error("Blocked: Accept missing BOM items override above before saving.")
+                    if plan_qty <= 0:
+                        st.error("Plan_Qty must be greater than 0. Issue required child parts in Store → WO Material Issue first.")
+                    elif bom_items and plan_qty > max_plan_allowed + 1e-6:
+                        st.error(f"Blocked! Cannot plan {plan_qty:g} units. Issued child materials only support **{max_plan_allowed:g}** more unit(s). Bottleneck: {bottleneck_desc}")
                     else:
                         row_data = {
                             "Plan_ID": plan_id.strip(),
@@ -3333,8 +3451,8 @@ def render_production_plan_page(lookups: dict):
                             "Machine_Name": machine,
                             "Planned_Employee": emp,
                             "Plan_Qty": str(plan_qty),
-                            "Plan_Status (Normal/Contingency)": "Contingency" if missing_bom_items else "Normal",
-                            "Contingency_Reason": "; ".join(missing_bom_items) if missing_bom_items else "",
+                            "Plan_Status (Normal/Contingency)": "Partial" if (bom_items and max_buildable < wo_info["target_qty"]) else "Normal",
+                            "Contingency_Reason": bottleneck_desc if (bom_items and max_buildable < wo_info["target_qty"]) else "",
                         }
                         res = push_row_to_google(tab_name, "add", row_data)
                         if res.get("ok"):
