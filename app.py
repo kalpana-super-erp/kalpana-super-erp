@@ -4097,6 +4097,7 @@ def _build_live_production_snapshot(
     line_overrides: dict,
 ) -> tuple[list[dict], pd.DataFrame]:
     machine_meta: dict[str, dict] = {}
+    machine_by_code: dict[str, dict] = {}
 
     if df_mach is not None and not df_mach.empty:
         code_c = _find_col(df_mach, ["machine_code", "code", "machine_id", "asset_code", "sl_no"])
@@ -4111,35 +4112,50 @@ def _build_live_production_snapshot(
             key = normalize_text_key(label)
             line_raw = normalize_text_display(r.get(line_c, "")) if line_c else ""
             inferred = _infer_assembly_line(f"{label} {line_raw}")
-            machine_meta[key] = {
+            entry = {
                 "machine_key": key,
                 "machine_code": cd or label.split(" - ")[0].strip(),
                 "machine_name": nm or label,
                 "machine_label": label,
                 "line": line_overrides.get(key) or (inferred if inferred != "Unassigned" else "Line A"),
             }
+            machine_meta[key] = entry
+            if cd:
+                machine_by_code[normalize_text_key(cd)] = entry
 
     plan_by_id: dict[str, dict] = {}
+    plan_by_part: dict[str, dict] = {}
     cards: dict[str, dict] = {}
     detail_rows: list[dict] = []
 
+    def _resolve_machine_meta(m_label: str) -> dict:
+        m_key = normalize_text_key(m_label)
+        if m_key in machine_meta:
+            return machine_meta[m_key]
+        code_part = normalize_text_key(m_label.split(" - ", 1)[0].strip())
+        if code_part in machine_by_code:
+            return machine_by_code[code_part]
+        return {}
+
     def _ensure_card(m_label: str, line_hint: str = "Line A") -> dict:
-        m_key = normalize_text_key(m_label) or "unassigned-machine"
+        meta = _resolve_machine_meta(m_label)
+        m_key = meta.get("machine_key") or normalize_text_key(m_label) or "unassigned-machine"
         if m_key not in cards:
-            meta = machine_meta.get(m_key, {})
             parts = m_label.split(" - ", 1)
             m_code = meta.get("machine_code") or parts[0].strip()
             m_name = meta.get("machine_name") or (parts[1].strip() if len(parts) > 1 else m_label)
-            line_val = line_overrides.get(m_key) or meta.get("line") or (
-                _infer_assembly_line(f"{m_label} {line_hint}")
-                if _infer_assembly_line(f"{m_label} {line_hint}") != "Unassigned"
-                else "Line A"
+            final_label = meta.get("machine_label") or m_label
+            inferred_line = _infer_assembly_line(f"{final_label} {line_hint}")
+            line_val = (
+                line_overrides.get(m_key)
+                or meta.get("line")
+                or (inferred_line if inferred_line != "Unassigned" else "Line A")
             )
             cards[m_key] = {
                 "machine_key": m_key,
                 "machine_code": m_code,
                 "machine_name": m_name,
-                "machine_label": m_label,
+                "machine_label": final_label,
                 "line": line_val,
                 "plans": [],
                 "models": set(),
@@ -4147,6 +4163,9 @@ def _build_live_production_snapshot(
                 "plan_qty": 0.0,
                 "actual_qty": 0.0,
                 "rejection_qty": 0.0,
+                "rework_qty": 0.0,
+                "shortage_qty": 0.0,
+                "logged_by": "-",
                 "last_update": "-",
                 "_last_ts_sort": "",
             }
@@ -4174,7 +4193,7 @@ def _build_live_production_snapshot(
             model = f"{pn} - {pnm}" if (pn != "-" and pnm) else (pnm or pn)
             pf = normalize_text_display(r.get(pf_c, "")) if pf_c else "-"
             pt = normalize_text_display(r.get(pt_c, "")) if pt_c else ""
-            proc = f"{pf} → {pt}" if (pt and pt != "-") else pf
+            proc = f"{pf} -> {pt}" if (pt and pt != "-") else pf
             m_lbl = normalize_text_display(r.get(mc_c, "")) if mc_c else "UNASSIGNED"
             p_qty = _safe_float(r.get(pq_c, 0.0), 0.0) if pq_c else 0.0
             line_hint = normalize_text_display(r.get(ln_c, "")) if ln_c else ""
@@ -4192,19 +4211,27 @@ def _build_live_production_snapshot(
                 card["last_update"] = upd_str
 
             rec_key = normalize_text_key(pid)
-            plan_by_id[rec_key] = {
+            rec = {
                 "Date": selected_date.strftime("%d/%m/%Y"),
                 "Line": card["line"],
-                "Machine": m_lbl,
+                "Machine": card["machine_label"],
                 "Plan ID": pid,
                 "WO No": wo,
+                "Part Number": pn,
                 "Model": model,
                 "Process": proc,
                 "Plan Qty": p_qty,
                 "Actual Qty": 0.0,
                 "Rejection Qty": 0.0,
+                "Rework Qty": 0.0,
+                "Shortage Qty": 0.0,
+                "Performance Status": "Planned",
+                "Logged By": "-",
                 "Last Update": upd_str,
             }
+            plan_by_id[rec_key] = rec
+            if pn and pn != "-":
+                plan_by_part[normalize_text_key(pn)] = rec
 
     if df_act is not None and not df_act.empty:
         pid_c = _find_col(df_act, ["plan_id"])
@@ -4214,19 +4241,33 @@ def _build_live_production_snapshot(
         mc_c = _find_col(df_act, ["machine_name", "machine_code", "machine"])
         aq_c = _find_col(df_act, ["actual_qty", "qty"])
         rq_c = _find_col(df_act, ["rejection_qty", "rej_qty"])
+        rw_c = _find_col(df_act, ["rework_qty"])
+        sh_c = _find_col(df_act, ["shortage_qty"])
+        st_c = _find_col(df_act, ["performance_status"])
+        lb_c = _find_col(df_act, ["logged_by"])
         pr_c = _find_col(df_act, ["process_name", "process"])
 
         for _, r in df_act.iterrows():
             r_date = _parse_row_date(r)
             if r_date != selected_date:
                 continue
+
             pid = normalize_text_display(r.get(pid_c, "")) if pid_c else ""
             wo = normalize_text_display(r.get(wo_c, "")) if wo_c else "-"
+            pn = normalize_text_display(r.get(pn_c, "")) if pn_c else ""
+            pnm = normalize_text_display(r.get(nm_c, "")) if nm_c else ""
             a_qty = _safe_float(r.get(aq_c, 0.0), 0.0) if aq_c else 0.0
             r_qty = _safe_float(r.get(rq_c, 0.0), 0.0) if rq_c else 0.0
+            rw_qty = _safe_float(r.get(rw_c, 0.0), 0.0) if rw_c else 0.0
+            sh_qty = _safe_float(r.get(sh_c, 0.0), 0.0) if sh_c else 0.0
+            perf_status = normalize_text_display(r.get(st_c, "")) if st_c else ""
+            logged_by = normalize_text_display(r.get(lb_c, "")) if lb_c else ""
             upd_str = _parse_row_timestamp_str(r)
 
-            matched_plan = plan_by_id.get(normalize_text_key(pid))
+            matched_plan = plan_by_id.get(normalize_text_key(pid)) if pid else None
+            if not matched_plan and pn:
+                matched_plan = plan_by_part.get(normalize_text_key(pn))
+
             m_lbl = normalize_text_display(r.get(mc_c, "")) if mc_c else ""
             if not m_lbl and matched_plan:
                 m_lbl = matched_plan["Machine"]
@@ -4236,14 +4277,23 @@ def _build_live_production_snapshot(
             card = _ensure_card(m_lbl)
             card["actual_qty"] += a_qty
             card["rejection_qty"] += r_qty
+            card["rework_qty"] += rw_qty
+            card["shortage_qty"] += sh_qty
+            if logged_by:
+                card["logged_by"] = logged_by
             if upd_str != "-":
                 card["last_update"] = upd_str
+            if pid and pid not in card["plans"]:
+                card["plans"].append(pid)
 
-            pn = normalize_text_display(r.get(pn_c, "")) if pn_c else ""
-            pnm = normalize_text_display(r.get(nm_c, "")) if nm_c else ""
-            model = f"{pn} - {pnm}" if (pn and pnm) else (pnm or pn or (matched_plan["Model"] if matched_plan else "-"))
+            model = (
+                f"{pn} - {pnm}"
+                if (pn and pnm)
+                else (pnm or pn or (matched_plan["Model"] if matched_plan else "-"))
+            )
             if model and model != "-":
                 card["models"].add(model)
+
             proc = normalize_text_display(r.get(pr_c, "")) if pr_c else (matched_plan["Process"] if matched_plan else "-")
             if proc and proc != "-":
                 card["processes"].add(proc)
@@ -4251,20 +4301,31 @@ def _build_live_production_snapshot(
             if matched_plan:
                 matched_plan["Actual Qty"] += a_qty
                 matched_plan["Rejection Qty"] += r_qty
+                matched_plan["Rework Qty"] += rw_qty
+                matched_plan["Shortage Qty"] += sh_qty
+                if perf_status:
+                    matched_plan["Performance Status"] = perf_status
+                if logged_by:
+                    matched_plan["Logged By"] = logged_by
                 if upd_str != "-":
                     matched_plan["Last Update"] = upd_str
             else:
                 plan_by_id[f"ACT-{len(plan_by_id)+1}"] = {
                     "Date": selected_date.strftime("%d/%m/%Y"),
                     "Line": card["line"],
-                    "Machine": m_lbl,
+                    "Machine": card["machine_label"],
                     "Plan ID": pid or "UNPLANNED",
                     "WO No": wo,
+                    "Part Number": pn or "-",
                     "Model": model,
                     "Process": proc,
                     "Plan Qty": 0.0,
                     "Actual Qty": a_qty,
                     "Rejection Qty": r_qty,
+                    "Rework Qty": rw_qty,
+                    "Shortage Qty": sh_qty,
+                    "Performance Status": perf_status or "Actual Only",
+                    "Logged By": logged_by or "-",
                     "Last Update": upd_str,
                 }
 
@@ -4302,17 +4363,18 @@ def _build_live_production_snapshot(
     for i, rec in enumerate(plan_by_id.values(), 1):
         p_q = rec["Plan Qty"]
         a_q = rec["Actual Qty"]
-        r_q = rec["Rejection Qty"]
         ach = round((a_q / p_q) * 100, 1) if p_q > 0 else (100.0 if a_q > 0 else 0.0)
         detail_rows.append({
             "Sl.No": i,
             **rec,
             "Balance Qty": max(0.0, p_q - a_q),
             "Achievement %": f"{ach}%",
-            "Status": "Achieved" if (p_q > 0 and a_q >= p_q) else ("Partial" if a_q > 0 else "Pending"),
+            "Status": rec.get("Performance Status")
+            or ("Achieved" if (p_q > 0 and a_q >= p_q) else ("Partial" if a_q > 0 else "Pending")),
         })
 
     return card_list, pd.DataFrame(detail_rows)
+
 
 
 def render_live_production_page(lookups: dict):
