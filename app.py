@@ -1308,6 +1308,23 @@ def _lp_parse_sheet_date(series: pd.Series) -> pd.Series:
     return series.map(lambda v: try_parse_date(str(v)) if pd.notna(v) else None)
 
 
+def _lp_clean_str(val) -> str:
+    if val is None or (isinstance(val, float) and pd.isna(val)):
+        return ""
+    s = str(val).strip()
+    return "" if s.lower() in ("nan", "none", "null") else s
+
+
+def _lp_format_process(proc_from: str, proc_to: str) -> str:
+    f_val = _lp_clean_str(proc_from)
+    t_val = _lp_clean_str(proc_to)
+    if f_val and t_val:
+        if f_val.lower() == t_val.lower():
+            return f_val
+        return f"{f_val} → {t_val}"
+    return f_val or t_val
+
+
 def _lp_detect_machine_category(code: str, description: str) -> str:
     text = f"{code} {description}".upper()
     if "ASSEMBLY LINE" in text:
@@ -1352,15 +1369,21 @@ _LP_STATUS_STYLES = {
     },
 }
 
+_LP_ASSEMBLY_LINES = [
+    ("ASSEMBLYLINEA", "Assembly Line A", "ASSEMBLY LINE A (Final Motor Assembly)"),
+    ("ASSEMBLYLINEB", "Assembly Line B", "ASSEMBLY LINE B (Final Motor Assembly)"),
+    ("ASSEMBLYLINEC", "Assembly Line C", "ASSEMBLY LINE C (Final Motor Assembly)"),
+]
+
 
 def build_live_machine_dataframe(
     machinery_df: pd.DataFrame,
     plan_df: pd.DataFrame,
     actual_df: pd.DataFrame,
     target_date: date,
-    include_assembly_line_3: bool = True,
+    include_assembly_lines: bool = True,
 ):
-    """Join LIST OF MACHINERIES + Production_Plan + Production_Actual (via Plan_ID) for target_date."""
+    """Join LIST OF MACHINERIES (+ Assembly Line A, B, C) + Production_Plan + Production_Actual (via Plan_ID)."""
     m_code_col = _lp_find_col(machinery_df, ["MACHINE CODE", "machine_code", "Code"])
     m_desc_col = _lp_find_col(machinery_df, ["MACHINE DESCRIPTION", "machine_description", "Machine_Name", "Description"])
     m_make_col = _lp_find_col(machinery_df, ["MAKE", "make", "Brand"])
@@ -1370,36 +1393,38 @@ def build_live_machine_dataframe(
 
     if machinery_df is not None and not machinery_df.empty and m_code_col:
         for _, row in machinery_df.iterrows():
-            raw_code = str(row.get(m_code_col, "")).strip()
-            if not raw_code or raw_code.lower() in ("nan", "none"):
+            raw_code = _lp_clean_str(row.get(m_code_col, ""))
+            if not raw_code:
                 continue
             key = _lp_norm_key(raw_code)
             if not key or key in seen_keys:
                 continue
             seen_keys.add(key)
-            desc = str(row.get(m_desc_col, "")).strip() if m_desc_col else raw_code
-            make = str(row.get(m_make_col, "")).strip() if m_make_col else ""
+            desc = _lp_clean_str(row.get(m_desc_col, "")) if m_desc_col else raw_code
+            make = _lp_clean_str(row.get(m_make_col, "")) if m_make_col else ""
             machines.append(
                 {
                     "Key": key,
                     "Machine Code": raw_code,
-                    "Description": desc if desc and desc.lower() not in ("nan", "none") else raw_code,
-                    "Make": make if make and make.lower() not in ("nan", "none") else "-",
+                    "Description": desc or raw_code,
+                    "Make": make or "-",
                     "Category": _lp_detect_machine_category(raw_code, desc),
                 }
             )
 
-    if include_assembly_line_3 and "ASSEMBLYLINE3" not in seen_keys:
-        machines.append(
-            {
-                "Key": "ASSEMBLYLINE3",
-                "Machine Code": "Assembly Line 3",
-                "Description": "ASSEMBLY LINE 3 (Final Motor Assembly)",
-                "Make": "IN-HOUSE",
-                "Category": "Assembly Line",
-            }
-        )
-        seen_keys.add("ASSEMBLYLINE3")
+    if include_assembly_lines:
+        for a_key, a_code, a_desc in _LP_ASSEMBLY_LINES:
+            if a_key not in seen_keys:
+                machines.append(
+                    {
+                        "Key": a_key,
+                        "Machine Code": a_code,
+                        "Description": a_desc,
+                        "Make": "IN-HOUSE",
+                        "Category": "Assembly Line",
+                    }
+                )
+                seen_keys.add(a_key)
 
     master_df = pd.DataFrame(machines, columns=["Key", "Machine Code", "Description", "Make", "Category"])
 
@@ -1408,7 +1433,10 @@ def build_live_machine_dataframe(
     p_mach_col = _lp_find_col(plan_df, ["Machine_Name", "machine_name", "Machine", "Machine_Code"])
     p_qty_col = _lp_find_col(plan_df, ["Plan_Qty", "plan_qty", "Planned_Qty", "Qty"])
     p_wo_col = _lp_find_col(plan_df, ["Work_Order_No", "work_order_no", "WO_No", "Work Order"])
-    p_part_col = _lp_find_col(plan_df, ["Part_Name", "part_name", "Part_Number", "part_number", "Part"])
+    p_part_name_col = _lp_find_col(plan_df, ["Part_Name", "part_name", "Item_Name", "item_name", "Part"])
+    p_part_no_col = _lp_find_col(plan_df, ["Part_Number", "part_number", "Item_Code", "item_code"])
+    p_proc_from_col = _lp_find_col(plan_df, ["Process_Name_From", "process_name_from", "From_Process", "Process_From"])
+    p_proc_to_col = _lp_find_col(plan_df, ["Process_Name_TO", "process_name_to", "Process_Name_To", "To_Process", "Process_To", "Process"])
     p_emp_col = _lp_find_col(plan_df, ["Planned_Employee", "planned_employee", "Operator", "Employee"])
     p_sup_col = _lp_find_col(plan_df, ["Planned_Supervisor", "planned_supervisor", "Supervisor"])
 
@@ -1418,14 +1446,23 @@ def build_live_machine_dataframe(
         p["_mach_key"] = p[p_mach_col].map(_lp_norm_key)
         p["_plan_date"] = _lp_parse_sheet_date(p[p_date_col]) if p_date_col else None
         p["_plan_qty"] = _lp_to_num(p[p_qty_col]) if p_qty_col else 0.0
-        p["_wo"] = p[p_wo_col].fillna("").astype(str).str.strip() if p_wo_col else ""
-        p["_part"] = p[p_part_col].fillna("").astype(str).str.strip() if p_part_col else ""
-        p["_emp"] = p[p_emp_col].fillna("").astype(str).str.strip() if p_emp_col else ""
-        p["_sup"] = p[p_sup_col].fillna("").astype(str).str.strip() if p_sup_col else ""
+        p["_wo"] = p[p_wo_col].map(_lp_clean_str) if p_wo_col else ""
+        part_names = p[p_part_name_col].map(_lp_clean_str) if p_part_name_col else pd.Series([""] * len(p), index=p.index)
+        part_nos = p[p_part_no_col].map(_lp_clean_str) if p_part_no_col else pd.Series([""] * len(p), index=p.index)
+        p["_part_no"] = part_nos
+        p["_item_name"] = [nm if nm else no for nm, no in zip(part_names, part_nos)]
+        proc_from_s = p[p_proc_from_col].map(_lp_clean_str) if p_proc_from_col else pd.Series([""] * len(p), index=p.index)
+        proc_to_s = p[p_proc_to_col].map(_lp_clean_str) if p_proc_to_col else pd.Series([""] * len(p), index=p.index)
+        p["_process"] = [_lp_format_process(f, t) for f, t in zip(proc_from_s, proc_to_s)]
+        p["_emp"] = p[p_emp_col].map(_lp_clean_str) if p_emp_col else ""
+        p["_sup"] = p[p_sup_col].map(_lp_clean_str) if p_sup_col else ""
         p_today = p[p["_plan_date"] == target_date].copy() if p_date_col else p.copy()
     else:
         p_today = pd.DataFrame(
-            columns=["_plan_key", "_mach_key", "_plan_date", "_plan_qty", "_wo", "_part", "_emp", "_sup"]
+            columns=[
+                "_plan_key", "_mach_key", "_plan_date", "_plan_qty", "_wo",
+                "_part_no", "_item_name", "_process", "_emp", "_sup",
+            ]
         )
 
     a_pid_col = _lp_find_col(actual_df, ["Plan_ID", "plan_id", "Plan ID"])
@@ -1445,8 +1482,8 @@ def build_live_machine_dataframe(
         a["_reject_qty"] = _lp_to_num(a[a_rej_col]) if a_rej_col else 0.0
         a["_rework_qty"] = _lp_to_num(a[a_rew_col]) if a_rew_col else 0.0
         a["_shortage_qty"] = _lp_to_num(a[a_shr_col]) if a_shr_col else 0.0
-        a["_reason"] = a[a_rsn_col].fillna("").astype(str).str.strip() if a_rsn_col else ""
-        a["_logged_by"] = a[a_usr_col].fillna("").astype(str).str.strip() if a_usr_col else ""
+        a["_reason"] = a[a_rsn_col].map(_lp_clean_str) if a_rsn_col else ""
+        a["_logged_by"] = a[a_usr_col].map(_lp_clean_str) if a_usr_col else ""
 
         a_grouped = (
             a.groupby("_plan_key", as_index=False)
@@ -1478,9 +1515,9 @@ def build_live_machine_dataframe(
     else:
         detail_df = pd.DataFrame(
             columns=[
-                "_plan_key", "_mach_key", "_plan_qty", "_wo", "_part", "_emp", "_sup",
-                "Actual_Qty", "Rejection_Qty", "Rework_Qty", "Shortage_Qty", "Gap_Reason",
-                "Logged_By", "Balance_Qty", "Achievement %",
+                "_plan_key", "_mach_key", "_plan_qty", "_wo", "_part_no", "_item_name", "_process",
+                "_emp", "_sup", "Actual_Qty", "Rejection_Qty", "Rework_Qty", "Shortage_Qty",
+                "Gap_Reason", "Logged_By", "Balance_Qty", "Achievement %",
             ]
         )
 
@@ -1494,7 +1531,8 @@ def build_live_machine_dataframe(
                 Rework_Qty=("Rework_Qty", "sum"),
                 Shortage_Qty=("Shortage_Qty", "sum"),
                 Work_Orders=("_wo", lambda s: ", ".join(sorted({x for x in s if x}))),
-                Parts=("_part", lambda s: ", ".join(sorted({x for x in s if x}))),
+                Parts=("_item_name", lambda s: ", ".join(sorted({x for x in s if x}))),
+                Processes=("_process", lambda s: ", ".join(sorted({x for x in s if x}))),
                 Operators=("_emp", lambda s: ", ".join(sorted({x for x in s if x}))),
                 Supervisors=("_sup", lambda s: ", ".join(sorted({x for x in s if x}))),
             )
@@ -1504,14 +1542,14 @@ def build_live_machine_dataframe(
         agg_df = pd.DataFrame(
             columns=[
                 "Key", "Plan_Qty", "Actual_Qty", "Rejection_Qty", "Rework_Qty",
-                "Shortage_Qty", "Work_Orders", "Parts", "Operators", "Supervisors",
+                "Shortage_Qty", "Work_Orders", "Parts", "Processes", "Operators", "Supervisors",
             ]
         )
 
     summary_df = master_df.merge(agg_df, on="Key", how="left")
     for col in ["Plan_Qty", "Actual_Qty", "Rejection_Qty", "Rework_Qty", "Shortage_Qty"]:
         summary_df[col] = summary_df[col].fillna(0.0)
-    for col in ["Work_Orders", "Parts", "Operators", "Supervisors"]:
+    for col in ["Work_Orders", "Parts", "Processes", "Operators", "Supervisors"]:
         summary_df[col] = summary_df[col].fillna("-").replace("", "-")
 
     summary_df["Balance_Qty"] = (summary_df["Plan_Qty"] - summary_df["Actual_Qty"]).clip(lower=0.0)
@@ -1540,7 +1578,9 @@ def build_live_machine_dataframe(
                 "_plan_key": "Plan ID",
                 "_mach_key": "Machine Code",
                 "_wo": "Work Order",
-                "_part": "Part",
+                "_part_no": "Part Number",
+                "_item_name": "Item Name",
+                "_process": "Process",
                 "_emp": "Operator",
                 "_sup": "Supervisor",
                 "_plan_qty": "Plan Qty",
@@ -1554,9 +1594,9 @@ def build_live_machine_dataframe(
             }
         )[
             [
-                "Plan ID", "Machine Code", "Work Order", "Part", "Operator",
-                "Plan Qty", "Actual Qty", "Balance Qty", "Reject Qty", "Rework Qty",
-                "Achievement %", "Gap Reason", "Logged By",
+                "Plan ID", "Machine Code", "Work Order", "Part Number", "Item Name",
+                "Process", "Operator", "Plan Qty", "Actual Qty", "Balance Qty",
+                "Reject Qty", "Rework Qty", "Achievement %", "Gap Reason", "Logged By",
             ]
         ].reset_index(drop=True)
     else:
@@ -1574,7 +1614,7 @@ def _inject_live_prod_css() -> None:
             color: #ffffff;
             padding: 18px 24px;
             border-radius: 16px;
-            margin-bottom: 16px;
+            margin-bottom: 14px;
             box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
         }
         .lp-hero h2 { margin: 0; font-size: 1.4rem; font-weight: 800; letter-spacing: 0.3px; color: #ffffff; }
@@ -1597,7 +1637,7 @@ def _inject_live_prod_css() -> None:
             color: #ffffff;
             margin-bottom: 14px;
             box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
-            min-height: 192px;
+            min-height: 222px;
         }
         .lp-m-top {
             display: flex;
@@ -1606,7 +1646,7 @@ def _inject_live_prod_css() -> None:
             gap: 8px;
         }
         .lp-m-code { font-size: 1.02rem; font-weight: 800; margin: 0; color: #ffffff; }
-        .lp-m-desc { font-size: 0.73rem; opacity: 0.92; margin: 2px 0 8px 0; min-height: 28px; color: #f8fafc; }
+        .lp-m-desc { font-size: 0.73rem; opacity: 0.92; margin: 2px 0 6px 0; min-height: 24px; color: #f8fafc; }
         .lp-m-badge {
             padding: 3px 9px;
             border-radius: 999px;
@@ -1615,11 +1655,25 @@ def _inject_live_prod_css() -> None:
             letter-spacing: 0.5px;
             white-space: nowrap;
         }
+        .lp-m-meta {
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 9px;
+            padding: 5px 8px;
+            margin: 4px 0 8px 0;
+            font-size: 0.70rem;
+            line-height: 1.35;
+        }
+        .lp-m-meta div {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
         .lp-m-grid {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
             gap: 6px;
-            margin: 8px 0 10px 0;
+            margin: 6px 0 9px 0;
         }
         .lp-m-cell {
             background: rgba(255, 255, 255, 0.16);
@@ -1635,7 +1689,7 @@ def _inject_live_prod_css() -> None:
             border-radius: 999px;
             height: 7px;
             overflow: hidden;
-            margin-bottom: 8px;
+            margin-bottom: 7px;
         }
         .lp-m-bar-fill {
             background: #ffffff;
@@ -1667,7 +1721,7 @@ def render_live_production_page(
         f"""
         <div class="lp-hero">
             <h2>Live Production Command Center — All Machines</h2>
-            <p>LIST OF MACHINERIES + Assembly Line 3 • Live Plan vs Actual (joined by Plan_ID) • {today_ist.strftime('%d %b %Y')} (IST)</p>
+            <p>LIST OF MACHINERIES + Assembly Line A, B, C • Live Plan vs Actual (joined by Plan_ID) • {today_ist.strftime('%d %b %Y')} (IST)</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1695,21 +1749,36 @@ def render_live_production_page(
             key="lp_status",
         )
     with c_search:
-        search_txt = st.text_input("Search Machine / Part / WO", placeholder="e.g. KMTC-01, KALT-55, CNC...", key="lp_search")
+        search_txt = st.text_input(
+            "Search Machine / Item / Process / WO",
+            placeholder="e.g. KMTC-01, Assembly Line A, Winding...",
+            key="lp_search",
+        )
 
     summary_df, detail_df = build_live_machine_dataframe(
         machinery_df=machinery_df,
         plan_df=plan_df,
         actual_df=actual_df,
         target_date=target_date,
-        include_assembly_line_3=True,
+        include_assembly_lines=True,
     )
 
     all_codes = summary_df["Machine Code"].tolist()
+    assembly_codes = [c for c in ["Assembly Line A", "Assembly Line B", "Assembly Line C"] if c in all_codes]
+
     if "lp_selected_machines" not in st.session_state:
         st.session_state["lp_selected_machines"] = all_codes
+    else:
+        # Cleanly migrate old session state that still referenced "Assembly Line 3"
+        prev_sel = st.session_state["lp_selected_machines"]
+        if "Assembly Line 3" in prev_sel:
+            migrated = [c for c in prev_sel if c != "Assembly Line 3" and c in all_codes]
+            for ac in assembly_codes:
+                if ac not in migrated:
+                    migrated.append(ac)
+            st.session_state["lp_selected_machines"] = migrated or all_codes
 
-    b1, b2, b3, b4 = st.columns([1, 1.2, 1, 1.3])
+    b1, b2, b3, b4 = st.columns([1, 1.2, 1.2, 1.1])
     if b1.button("Show All Machines", use_container_width=True, key="lp_btn_all"):
         st.session_state["lp_selected_machines"] = all_codes
         st.session_state["lp_multiselect"] = all_codes
@@ -1720,23 +1789,29 @@ def render_live_production_page(
         st.session_state["lp_selected_machines"] = chosen
         st.session_state["lp_multiselect"] = chosen
         st.rerun()
-    if b3.button("Assembly Line 3", use_container_width=True, key="lp_btn_asm3"):
-        st.session_state["lp_selected_machines"] = ["Assembly Line 3"]
-        st.session_state["lp_multiselect"] = ["Assembly Line 3"]
+    if b3.button("Assembly Lines A / B / C", use_container_width=True, key="lp_btn_asm_abc"):
+        chosen = assembly_codes or all_codes
+        st.session_state["lp_selected_machines"] = chosen
+        st.session_state["lp_multiselect"] = chosen
         st.rerun()
     if b4.button("Clear Selection", use_container_width=True, key="lp_btn_clear"):
         st.session_state["lp_selected_machines"] = []
         st.session_state["lp_multiselect"] = []
         st.rerun()
 
-    valid_default = [c for c in st.session_state.get("lp_selected_machines", all_codes) if c in all_codes]
-    selected_codes = st.multiselect(
-        "Select Machines / Lines (All List of Machineries included by default)",
-        options=all_codes,
-        default=valid_default,
-        key="lp_multiselect",
-    )
-    st.session_state["lp_selected_machines"] = selected_codes
+    # Hidden by default inside an expander so the 60+ red tags don't clutter the dashboard
+    sel_count = len([c for c in st.session_state.get("lp_selected_machines", all_codes) if c in all_codes])
+    with st.expander(f"Choose Specific Machines / Lines ({sel_count} / {len(all_codes)} selected) — Click to Show / Hide", expanded=False):
+        valid_default = [c for c in st.session_state.get("lp_selected_machines", all_codes) if c in all_codes]
+        selected_codes = st.multiselect(
+            "Select Machines / Lines (All List of Machineries + Assembly Line A, B, C included by default)",
+            options=all_codes,
+            default=valid_default,
+            key="lp_multiselect",
+        )
+        st.session_state["lp_selected_machines"] = selected_codes
+
+    selected_codes = [c for c in st.session_state.get("lp_selected_machines", all_codes) if c in all_codes]
 
     view_df = summary_df.copy()
     if selected_codes:
@@ -1754,6 +1829,7 @@ def render_live_production_page(
             view_df["Machine Code"].str.lower().str.contains(q, na=False)
             | view_df["Description"].str.lower().str.contains(q, na=False)
             | view_df["Parts"].str.lower().str.contains(q, na=False)
+            | view_df["Processes"].str.lower().str.contains(q, na=False)
             | view_df["Work_Orders"].str.lower().str.contains(q, na=False)
         )
         view_df = view_df[mask]
@@ -1802,6 +1878,9 @@ def render_live_production_page(
                 for col, (_, r) in zip(cols, chunk.iterrows()):
                     style = _LP_STATUS_STYLES.get(r["Status"], _LP_STATUS_STYLES["STANDBY"])
                     pct_bar = min(max(float(r["Achievement %"]), 0.0), 100.0)
+                    item_txt = html.escape(str(r["Parts"]))
+                    proc_txt = html.escape(str(r["Processes"]))
+                    op_txt = html.escape(str(r["Operators"])[:18])
                     col.markdown(
                         f"""
                         <div class="lp-m-card" style="background:{style['bg']};">
@@ -1814,6 +1893,10 @@ def render_live_production_page(
                                     {style['label']}
                                 </span>
                             </div>
+                            <div class="lp-m-meta">
+                                <div title="{item_txt}"><strong>Item:</strong> {item_txt}</div>
+                                <div title="{proc_txt}"><strong>Process:</strong> {proc_txt}</div>
+                            </div>
                             <div class="lp-m-grid">
                                 <div class="lp-m-cell"><div class="lp-m-cell-lbl">Plan</div><div class="lp-m-cell-val">{r['Plan_Qty']:,.0f}</div></div>
                                 <div class="lp-m-cell"><div class="lp-m-cell-lbl">Actual</div><div class="lp-m-cell-val">{r['Actual_Qty']:,.0f}</div></div>
@@ -1822,8 +1905,8 @@ def render_live_production_page(
                             </div>
                             <div class="lp-m-bar-wrap"><div class="lp-m-bar-fill" style="width:{pct_bar:.1f}%;"></div></div>
                             <div class="lp-m-foot">
-                                <span>{html.escape(str(r['Parts'])[:22])}</span>
-                                <span><strong>{r['Achievement %']:.1f}%</strong> • {html.escape(str(r['Operators'])[:16])}</span>
+                                <span>{html.escape(str(r['Work_Orders'])[:20])}</span>
+                                <span><strong>{r['Achievement %']:.1f}%</strong> • {op_txt}</span>
                             </div>
                         </div>
                         """,
@@ -1842,10 +1925,12 @@ def render_live_production_page(
     with tab_table:
         export_cols = [
             "Machine Code", "Description", "Category", "Status",
-            "Plan_Qty", "Actual_Qty", "Balance_Qty", "Rejection_Qty",
-            "Rework_Qty", "Achievement %", "Work_Orders", "Parts", "Operators",
+            "Parts", "Processes", "Plan_Qty", "Actual_Qty", "Balance_Qty",
+            "Rejection_Qty", "Rework_Qty", "Achievement %", "Work_Orders", "Operators",
         ]
-        export_df = view_df[export_cols].copy()
+        export_df = view_df[export_cols].rename(
+            columns={"Parts": "Item Name", "Processes": "Process"}
+        ).copy()
         st.dataframe(export_df, use_container_width=True, hide_index=True)
         d1, d2 = st.columns([1, 1])
         csv_bytes = export_df.to_csv(index=False).encode("utf-8")
@@ -1857,13 +1942,23 @@ def render_live_production_page(
             key="lp_dl_csv",
         )
         if not export_df.empty and "dataframe_to_xlsx_bytes" in globals():
-            d2.download_button(
-                "Download Live Production Excel",
-                data=dataframe_to_xlsx_bytes(export_df, "Live_Production"),
-                file_name=f"kalpana_live_production_{target_date.isoformat()}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                key="lp_dl_xlsx",
-            )
+            try:
+                xlsx_res = dataframe_to_xlsx_bytes(export_df, "Live_Production")
+                if isinstance(xlsx_res, tuple) and len(xlsx_res) == 3:
+                    xlsx_bytes, xlsx_ext, xlsx_mime = xlsx_res
+                else:
+                    xlsx_bytes = xlsx_res
+                    xlsx_ext = "xlsx"
+                    xlsx_mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                d2.download_button(
+                    "Download Live Production Excel",
+                    data=xlsx_bytes,
+                    file_name=f"kalpana_live_production_{target_date.isoformat()}.{xlsx_ext}",
+                    mime=xlsx_mime,
+                    key="lp_dl_xlsx",
+                )
+            except Exception as _xlsx_err:
+                d2.caption(f"Excel export unavailable: {_xlsx_err}")
 
     with tab_detail:
         if detail_df.empty:
