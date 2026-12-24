@@ -1405,26 +1405,36 @@ def _flatten_bom_tree(
         return rows
 
     next_visited = set(visited) | {p_key}
+    direct_children = []
+    sub_assemblies = []
+
     for b_rec in linked_boms:
         bid_key = normalize_text_key(b_rec["bom_id"])
         for ch in details_by_bom.get(bid_key, []):
-            rows.extend(
-                _flatten_bom_tree(
-                    part_code=ch["child_code"],
-                    boms_by_parent=boms_by_parent,
-                    details_by_bom=details_by_bom,
-                    items_map=items_map,
-                    depth=depth + 1,
-                    visited=next_visited,
-                    bom_ref=b_rec["bom_id"],
-                    qty_label=ch["req_qty"],
-                    uom_label=ch["req_uom"],
-                    scrap_label=ch["scrap_qty"],
-                    rp_label=ch["rp_qty"],
-                )
-            )
-    return rows
+            ch_key = normalize_text_key(ch["child_code"])
+            if len(boms_by_parent.get(ch_key, [])) > 0:
+                sub_assemblies.append((b_rec["bom_id"], ch))
+            else:
+                direct_children.append((b_rec["bom_id"], ch))
 
+    # First list all direct CHILD items for this parent, then SUB-ASSEMBLY items
+    for b_id, ch in direct_children + sub_assemblies:
+        rows.extend(
+            _flatten_bom_tree(
+                part_code=ch["child_code"],
+                boms_by_parent=boms_by_parent,
+                details_by_bom=details_by_bom,
+                items_map=items_map,
+                depth=depth + 1,
+                visited=next_visited,
+                bom_ref=b_id,
+                qty_label=ch["req_qty"],
+                uom_label=ch["req_uom"],
+                scrap_label=ch["scrap_qty"],
+                rp_label=ch["rp_qty"],
+            )
+        )
+    return rows
 
 def _render_bom_tree_html(tree_rows: list) -> str:
     palette = {
