@@ -3,6 +3,7 @@ import calendar as py_cal
 import hashlib
 import hmac
 import html
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import io
 import re
 import time
@@ -1202,29 +1203,36 @@ def to_col_name(header: str, idx: int) -> str:
     return f"c_{clean}" if clean[0].isdigit() else clean[:60]
 
 
-@st.cache_data(ttl=180, show_spinner=False)
-def cached_fetch_tabs():
-    r = requests.get(WEB_APP_URL, params={"key": SECRET_KEY}, timeout=15, verify=False).json()
+@st.cache_resource
+def _get_http_session():
+    s = requests.Session()
+    adapter = requests.adapters.HTTPAdapter(pool_connections=12, pool_maxsize=12)
+    s.mount("https://", adapter)
+    s.mount("http://", adapter)
+    return s
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def cached_fetch_tabs(bust: int = 0):
+    sess = _get_http_session()
+    r = sess.get(WEB_APP_URL, params={"key": SECRET_KEY}, timeout=15, verify=False).json()
     return r.get("sheets", []) if r.get("ok") else []
 
 
-@st.cache_data(ttl=180, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False)
 def cached_fetch_sheet_rows(tab_name: str, cache_bust: int = 0):
-    r = requests.get(WEB_APP_URL, params={"key": SECRET_KEY, "sheet": tab_name}, timeout=25, verify=False).json()
+    sess = _get_http_session()
+    r = sess.get(WEB_APP_URL, params={"key": SECRET_KEY, "sheet": tab_name}, timeout=25, verify=False).json()
     if not r.get("ok"):
         raise RuntimeError(r.get("error", f"Failed to sync {tab_name}"))
     return r.get("rows", [])
 
 
-def pull_sheet_to_store(tab_name: str, force_refresh: bool = False):
-    bust = int(st.session_state.get("cache_bust", 0)) + (1 if force_refresh else 0)
-    if force_refresh:
-        st.session_state["cache_bust"] = bust
-    rows = cached_fetch_sheet_rows(tab_name, bust)
+@st.cache_data(ttl=600, show_spinner=False)
+def cached_parse_sheet_df(tab_name: str, cache_bust: int = 0):
+    rows = cached_fetch_sheet_rows(tab_name, cache_bust)
     if not rows:
-        st.session_state[f"headers_{tab_name}"] = []
-        st.session_state[f"mem_df_{tab_name}"] = pd.DataFrame(columns=["id"])
-        return 0, []
+        return pd.DataFrame(columns=["id"]), []
     raw_headers, data_rows = rows[0], rows[1:]
     seen, col_names = {}, []
     for i, h in enumerate(raw_headers):
@@ -1232,24 +1240,46 @@ def pull_sheet_to_store(tab_name: str, force_refresh: bool = False):
         cnt = seen.get(base, 0) + 1
         seen[base] = cnt
         col_names.append(base if cnt == 1 else f"{base}_{cnt}")
+    date_flags = [("date" in c and "updated" not in c) for c in col_names]
+    ncols = len(col_names)
     recs, rn = [], 1
     for r in data_rows:
+        rlen = len(r)
         vals = [
-            normalize_display_date(str(r[i]).strip()) if (i < len(r) and ("date" in col_names[i] or col_names[i] == "date") and "updated" not in col_names[i])
-            else (str(r[i]).strip() if i < len(r) else "")
-            for i in range(len(col_names))
+            normalize_display_date(str(r[i]).strip()) if (i < rlen and date_flags[i])
+            else (str(r[i]).strip() if i < rlen else "")
+            for i in range(ncols)
         ]
         if any(vals):
             rec = {"id": str(rn)}
-            rec.update({col_names[i]: vals[i] for i in range(len(col_names))})
+            rec.update(zip(col_names, vals))
             recs.append(rec)
             rn += 1
-    st.session_state[f"mem_df_{tab_name}"] = pd.DataFrame(recs) if recs else pd.DataFrame(columns=["id"] + col_names)
+    df = pd.DataFrame(recs) if recs else pd.DataFrame(columns=["id"] + col_names)
+    return df, raw_headers
+
+
+def _get_sheet_bust(tab_name: str) -> int:
+    return int(st.session_state.get(f"cache_bust_{tab_name}", st.session_state.get("cache_bust", 0)))
+
+
+def pull_sheet_to_store(tab_name: str, force_refresh: bool = False):
+    bust = _get_sheet_bust(tab_name)
+    if force_refresh:
+        bust += 1
+        st.session_state[f"cache_bust_{tab_name}"] = bust
+    df, raw_headers = cached_parse_sheet_df(tab_name, bust)
+    st.session_state[f"mem_df_{tab_name}"] = df
     st.session_state[f"headers_{tab_name}"] = raw_headers
     st.session_state[f"last_sync_{tab_name}"] = time.time()
+    # Invalidate derived lookup caches for ONLY this tab
+    if tab_name == "Items_Master":
+        st.session_state.pop("_memo_items_opts", None)
+    elif tab_name == "Process_Master":
+        st.session_state.pop("_memo_proc_index", None)
     if tab_name == "Employee_Master":
         provision_employees_as_viewers(force=False)
-    return len(recs), raw_headers
+    return len(df), raw_headers
 
 
 def push_row_to_google(tab_name: str, action: str, data: dict, row_number: int = None):
@@ -2602,36 +2632,48 @@ def _get_process_list_options() -> list:
 
 
 def _get_items_master_part_options() -> list:
-    """Return 'Item Part Number - Part Name' options from Items_Master (all 6,000+ items)."""
+    """Fast memoized 'Item Part Number - Part Name' options from Items_Master (6,000+ rows)."""
+    sync_ts = st.session_state.get("last_sync_Items_Master", 0)
+    memo = st.session_state.get("_memo_items_opts")
+    if memo and memo[0] == sync_ts:
+        return memo[1]
     df_i = load_local_df("Items_Master", auto_pull_if_missing=True)
     opts = []
     seen = set()
     if not df_i.empty:
         pn_col = _find_col(df_i, ["item_part_number", "part_number", "part_no", "item_code"])
         nm_col = _find_col(df_i, ["part_name", "item_name", "description"])
-        for _, r in df_i.iterrows():
-            pn = normalize_text_display(r.get(pn_col, "")) if pn_col else ""
-            if not pn or pn == "-":
-                continue
-            key = _lp_norm_key(pn)
-            if not key or key in seen:
-                continue
-            seen.add(key)
-            nm = normalize_text_display(r.get(nm_col, "")) if nm_col else ""
-            lbl = f"{pn} - {nm}" if (nm and nm != "-") else pn
-            opts.append(lbl)
+        if pn_col:
+            pns = df_i[pn_col].astype(str).tolist()
+            nms = df_i[nm_col].astype(str).tolist() if nm_col else [""] * len(pns)
+            for raw_pn, raw_nm in zip(pns, nms):
+                pn = raw_pn.strip()
+                if not pn or pn == "-" or pn.lower() == "nan":
+                    continue
+                key = _lp_norm_key(pn)
+                if not key or key in seen:
+                    continue
+                seen.add(key)
+                nm = raw_nm.strip()
+                lbl = f"{pn} - {nm}" if (nm and nm != "-" and nm.lower() != "nan") else pn
+                opts.append(lbl)
     if not opts:
-        # Fallback to Process_Master / Motor_Master only if Items_Master is empty
         return _get_motor_options()
+    st.session_state["_memo_items_opts"] = (sync_ts, opts)
     return opts
 
 
 def _get_processes_for_part(part_val: str) -> list:
-    """Return ONLY the ordered Process_Master rows matching the given Part Number."""
+    """Fast O(1) indexed lookup returning ONLY the ordered Process_Master rows for the given Part Number."""
     target_pn = _extract_part_number(part_val)
     target_key = _lp_norm_key(target_pn)
     if not target_key:
         return []
+    sync_ts = st.session_state.get("last_sync_Process_Master", 0)
+    memo = st.session_state.get("_memo_proc_index")
+    if memo and memo[0] == sync_ts:
+        return memo[1].get(target_key, [])
+
     df_p = load_local_df("Process_Master", auto_pull_if_missing=True)
     if df_p.empty:
         return []
@@ -2643,31 +2685,34 @@ def _get_processes_for_part(part_val: str) -> list:
     if not pn_col or not proc_col:
         return []
 
-    rows = []
-    for idx_r, r in df_p.iterrows():
-        row_pn = normalize_text_display(r.get(pn_col, ""))
-        if _lp_norm_key(row_pn) != target_key:
+    idx_map = {}
+    pns = df_p[pn_col].astype(str).tolist()
+    procs = df_p[proc_col].astype(str).tolist()
+    seqs = df_p[seq_col].astype(str).tolist() if seq_col else [""] * len(pns)
+    cts = df_p[ct_col].astype(str).tolist() if ct_col else ["0"] * len(pns)
+    pnms = df_p[pnm_col].astype(str).tolist() if pnm_col else [""] * len(pns)
+
+    for i, (r_pn, r_proc, r_seq, r_ct, r_pnm) in enumerate(zip(pns, procs, seqs, cts, pnms)):
+        pk = _lp_norm_key(r_pn)
+        proc_name = r_proc.strip()
+        if not pk or not proc_name or proc_name == "-" or proc_name.lower() == "nan":
             continue
-        proc_name = normalize_text_display(r.get(proc_col, ""))
-        if not proc_name or proc_name == "-":
-            continue
-        seq_raw = normalize_text_display(r.get(seq_col, "")) if seq_col else ""
-        seq_num = _safe_float(seq_raw, float(idx_r + 1)) if seq_raw else float(idx_r + 1)
-        ct_val = _safe_float(r.get(ct_col, 0.0), 0.0) if ct_col else 0.0
-        p_name = normalize_text_display(r.get(pnm_col, "")) if pnm_col else ""
+        seq_num = _safe_float(r_seq, float(i + 1)) if r_seq.strip() else float(i + 1)
+        ct_val = _safe_float(r_ct, 0.0)
         seq_lbl = f"{int(seq_num)}" if seq_num == int(seq_num) else f"{seq_num:g}"
         ct_part = f" ({ct_val:g}s)" if ct_val > 0 else ""
-        label = f"Seq {seq_lbl}: {proc_name}{ct_part}"
-        rows.append({
+        idx_map.setdefault(pk, []).append({
             "seq": seq_num,
             "seq_label": seq_lbl,
             "process_name": proc_name,
             "cycle_time_sec": ct_val,
-            "part_name": p_name,
-            "label": label,
+            "part_name": r_pnm.strip(),
+            "label": f"Seq {seq_lbl}: {proc_name}{ct_part}",
         })
-    rows.sort(key=lambda x: (x["seq"], x["process_name"].lower()))
-    return rows
+    for pk in idx_map:
+        idx_map[pk].sort(key=lambda x: (x["seq"], x["process_name"].lower()))
+    st.session_state["_memo_proc_index"] = (sync_ts, idx_map)
+    return idx_map.get(target_key, [])
 
 
 def _build_wo_item_process_bom_choices(part_val: str) -> tuple:
@@ -4959,6 +5004,10 @@ def render_manage_app_console():
             st.cache_data.clear()
             st.session_state["masters_initialized"] = False
             st.session_state["cache_bust"] = int(st.session_state.get("cache_bust", 0)) + 1
+            st.session_state.pop("_memo_items_opts", None)
+            st.session_state.pop("_memo_proc_index", None)
+            for _k in [k for k in list(st.session_state.keys()) if k.startswith("cache_bust_") or k.startswith("mem_df_")]:
+                st.session_state.pop(_k, None)
             st.rerun()
     with t4:
         logs = st.session_state.get("audit_logs", [])
@@ -5054,22 +5103,35 @@ if qp_dept in DEPARTMENTS and qp_page in DEPARTMENTS[qp_dept] and can_access_pag
     st.session_state["active_page"] = qp_page
 
 if not st.session_state["masters_initialized"]:
-    try:
-        st.session_state["tabs"] = cached_fetch_tabs()
-    except Exception:
-        st.session_state["tabs"] = []
-    for t in [
-        "Customer_Master", "Items_Master", "Motor_Master", "Employee_Master",
-        "LIST OF MACHINERIES", "Process_Master", "BOM_Header", "BOM_Details",
-        "Work_Order_Master", "WO_Material_Issue", "Production_Plan", "Production_Actual",
-        "Live_Tracking", "SO_Master", "Invoice_Master", "Shortage_Master",
-        "Customer NC Register", "Breakdown Register", "Manpower Requirments",
-        "Leave_Requests", "Kaizen_Master", "Quality_Objectives_History",
-    ]:
+    _init_bust = int(st.session_state.get("cache_bust", 0))
+    # Load ONLY core tabs in parallel at startup; other tabs lazy-load on first visit!
+    _core_tabs = [
+        "Employee_Master", "LIST OF MACHINERIES",
+        "Work_Order_Master", "WO_Material_Issue",
+        "Production_Plan", "Production_Actual",
+        "Live_Tracking", "SO_Master",
+        "BOM_Header", "BOM_Details",
+    ]
+    with st.spinner("Fast-loading ERP data in parallel..."):
         try:
-            pull_sheet_to_store(t)
+            st.session_state["tabs"] = cached_fetch_tabs(_init_bust)
         except Exception:
-            pass
+            st.session_state["tabs"] = []
+
+        def _fetch_one(tab_n):
+            return tab_n, cached_parse_sheet_df(tab_n, _init_bust)
+
+        with ThreadPoolExecutor(max_workers=8) as _ex:
+            _futs = {_ex.submit(_fetch_one, t): t for t in _core_tabs}
+            for _fut in as_completed(_futs):
+                _tn = _futs[_fut]
+                try:
+                    _tn, (_df, _hdrs) = _fut.result()
+                    st.session_state[f"mem_df_{_tn}"] = _df
+                    st.session_state[f"headers_{_tn}"] = _hdrs
+                    st.session_state[f"last_sync_{_tn}"] = time.time()
+                except Exception:
+                    pass
     provision_employees_as_viewers(force=False)
     st.session_state["masters_initialized"] = True
 
@@ -5120,6 +5182,10 @@ if tb3.button("Reload All", use_container_width=True, disabled=not has_action("a
     st.cache_data.clear()
     st.session_state["masters_initialized"] = False
     st.session_state["cache_bust"] = int(st.session_state.get("cache_bust", 0)) + 1
+    st.session_state.pop("_memo_items_opts", None)
+    st.session_state.pop("_memo_proc_index", None)
+    for _k in [k for k in list(st.session_state.keys()) if k.startswith("cache_bust_") or k.startswith("mem_df_")]:
+        st.session_state.pop(_k, None)
     st.rerun()
 if tb4.button("Logout", type="secondary", use_container_width=True):
     log_audit("LOGOUT", "Signed out")
