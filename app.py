@@ -1519,6 +1519,7 @@ def build_live_machine_dataframe(
     a_shr_col = _lp_find_col(actual_df, ["Shortage_Qty", "shortage_qty", "Shortage Qty"])
     a_rsn_col = _lp_find_col(actual_df, ["Gap_Reason", "gap_reason", "Reason"])
     a_usr_col = _lp_find_col(actual_df, ["Logged_By", "logged_by", "Updated_By"])
+    a_time_col = _lp_find_col(actual_df, ["Entry_Time", "entry_time", "Update_Time", "Last_Updated", "Timestamp", "Time"])
 
     if actual_df is not None and not actual_df.empty and a_pid_col:
         a = actual_df.copy()
@@ -1530,6 +1531,15 @@ def build_live_machine_dataframe(
         a["_shortage_qty"] = _lp_to_num(a[a_shr_col]) if a_shr_col else 0.0
         a["_reason"] = a[a_rsn_col].map(_lp_clean_str) if a_rsn_col else ""
         a["_logged_by"] = a[a_usr_col].map(_lp_clean_str) if a_usr_col else ""
+        a["_entry_time"] = a[a_time_col].map(_lp_clean_str) if a_time_col else ""
+
+        def _last_nonempty(s):
+            vals = [x for x in s if x]
+            return vals[-1] if vals else ""
+
+        def _last_qty(s):
+            vals = list(s)
+            return float(vals[-1]) if vals else 0.0
 
         a_grouped = (
             a.groupby("_plan_key", as_index=False)
@@ -1540,18 +1550,21 @@ def build_live_machine_dataframe(
                 Shortage_Qty=("_shortage_qty", "sum"),
                 Gap_Reason=("_reason", lambda s: " | ".join(sorted({x for x in s if x}))),
                 Logged_By=("_logged_by", lambda s: ", ".join(sorted({x for x in s if x}))),
+                Last_Update=("_entry_time", _last_nonempty),
+                Last_Qty=("_actual_qty", _last_qty),
+                Entry_Count=("_actual_qty", "count"),
             )
         )
     else:
         a_grouped = pd.DataFrame(
-            columns=["_plan_key", "Actual_Qty", "Rejection_Qty", "Rework_Qty", "Shortage_Qty", "Gap_Reason", "Logged_By"]
+            columns=["_plan_key", "Actual_Qty", "Rejection_Qty", "Rework_Qty", "Shortage_Qty", "Gap_Reason", "Logged_By", "Last_Update", "Last_Qty", "Entry_Count"]
         )
 
     if not p_today.empty:
         detail_df = p_today.merge(a_grouped, on="_plan_key", how="left")
-        for col in ["Actual_Qty", "Rejection_Qty", "Rework_Qty", "Shortage_Qty"]:
+        for col in ["Actual_Qty", "Rejection_Qty", "Rework_Qty", "Shortage_Qty", "Last_Qty", "Entry_Count"]:
             detail_df[col] = detail_df[col].fillna(0.0)
-        for col in ["Gap_Reason", "Logged_By"]:
+        for col in ["Gap_Reason", "Logged_By", "Last_Update"]:
             detail_df[col] = detail_df[col].fillna("")
         detail_df["Balance_Qty"] = (detail_df["_plan_qty"] - detail_df["Actual_Qty"]).clip(lower=0.0)
         detail_df["Achievement %"] = detail_df.apply(
@@ -1563,7 +1576,7 @@ def build_live_machine_dataframe(
             columns=[
                 "_plan_key", "_mach_key", "_plan_qty", "_wo", "_part_no", "_item_name", "_process",
                 "_emp", "_sup", "Actual_Qty", "Rejection_Qty", "Rework_Qty", "Shortage_Qty",
-                "Gap_Reason", "Logged_By", "Balance_Qty", "Achievement %",
+                "Gap_Reason", "Logged_By", "Last_Update", "Last_Qty", "Entry_Count", "Balance_Qty", "Achievement %",
             ]
         )
 
@@ -1581,6 +1594,9 @@ def build_live_machine_dataframe(
                 Processes=("_process", lambda s: ", ".join(sorted({x for x in s if x}))),
                 Operators=("_emp", lambda s: ", ".join(sorted({x for x in s if x}))),
                 Supervisors=("_sup", lambda s: ", ".join(sorted({x for x in s if x}))),
+                Last_Update=("Last_Update", lambda s: ([x for x in s if x][-1] if [x for x in s if x] else "")),
+                Last_Qty=("Last_Qty", "sum"),
+                Entry_Count=("Entry_Count", "sum"),
             )
             .rename(columns={"_mach_key": "Key"})
         )
@@ -1589,14 +1605,16 @@ def build_live_machine_dataframe(
             columns=[
                 "Key", "Plan_Qty", "Actual_Qty", "Rejection_Qty", "Rework_Qty",
                 "Shortage_Qty", "Work_Orders", "Parts", "Processes", "Operators", "Supervisors",
+                "Last_Update", "Last_Qty", "Entry_Count",
             ]
         )
 
     summary_df = master_df.merge(agg_df, on="Key", how="left")
-    for col in ["Plan_Qty", "Actual_Qty", "Rejection_Qty", "Rework_Qty", "Shortage_Qty"]:
+    for col in ["Plan_Qty", "Actual_Qty", "Rejection_Qty", "Rework_Qty", "Shortage_Qty", "Last_Qty", "Entry_Count"]:
         summary_df[col] = summary_df[col].fillna(0.0)
     for col in ["Work_Orders", "Parts", "Processes", "Operators", "Supervisors"]:
         summary_df[col] = summary_df[col].fillna("-").replace("", "-")
+    summary_df["Last_Update"] = summary_df["Last_Update"].fillna("")
 
     summary_df["Balance_Qty"] = (summary_df["Plan_Qty"] - summary_df["Actual_Qty"]).clip(lower=0.0)
     summary_df["Achievement %"] = summary_df.apply(
@@ -1642,7 +1660,7 @@ def build_live_machine_dataframe(
             [
                 "Plan ID", "Machine Code", "Work Order", "Part Number", "Item Name",
                 "Process", "Operator", "Plan Qty", "Actual Qty", "Balance Qty",
-                "Reject Qty", "Rework Qty", "Achievement %", "Gap Reason", "Logged By",
+                "Reject Qty", "Rework Qty", "Achievement %", "Last_Update", "Last_Qty", "Gap Reason", "Logged By",
             ]
         ].reset_index(drop=True)
     else:
@@ -1964,6 +1982,10 @@ def render_live_production_page(
                                 <div class="lp-m-cell"><div class="lp-m-cell-lbl">Bal</div><div class="lp-m-cell-val">{r['Balance_Qty']:,.0f}</div></div>
                                 <div class="lp-m-cell"><div class="lp-m-cell-lbl">Rej</div><div class="lp-m-cell-val">{r['Rejection_Qty']:,.0f}</div></div>
                             </div>
+                            <div style="font-size:0.72rem;background:rgba(15,23,42,0.22);padding:4px 8px;border-radius:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
+                                <span>🕒 {('Last: <strong>' + html.escape(str(r['Last_Update'])) + '</strong>') if str(r.get('Last_Update', '')).strip() else ('No hourly time yet' if int(r.get('Entry_Count', 0)) == 0 else f"<strong>{int(r.get('Entry_Count', 0))}</strong> update(s) logged")}</span>
+                                <span>{f"<strong>+{float(r.get('Last_Qty', 0)):,.0f}</strong> Nos" if float(r.get('Last_Qty', 0)) > 0 else ""}</span>
+                            </div>
                             <div class="lp-m-bar-wrap"><div class="lp-m-bar-fill" style="width:{pct_bar:.1f}%;"></div></div>
                             <div class="lp-m-foot">
                                 <span>{html.escape(str(r['Work_Orders'])[:20])}</span>
@@ -1987,7 +2009,7 @@ def render_live_production_page(
         export_cols = [
             "Machine Code", "Description", "Category", "Status",
             "Parts", "Processes", "Plan_Qty", "Actual_Qty", "Balance_Qty",
-            "Rejection_Qty", "Rework_Qty", "Achievement %", "Work_Orders", "Operators",
+            "Rejection_Qty", "Rework_Qty", "Achievement %", "Last_Update", "Last_Qty", "Work_Orders", "Operators",
         ]
         export_df = view_df[export_cols].rename(
             columns={"Parts": "Item Name", "Processes": "Process"}
@@ -3841,6 +3863,7 @@ def render_production_actual_page(lookups: dict):
                                         "Performance_Status": perf_status,
                                         "Gap_Reason": gap_reason.strip(),
                                         "Logged_By": logged_by.strip(),
+                                        "Entry_Time": datetime.now(IST_TZ).strftime("%I:%M %p"),
                                     }
                                     res = push_row_to_google(tab_name, "add", row_data)
                                     if res.get("ok"):
