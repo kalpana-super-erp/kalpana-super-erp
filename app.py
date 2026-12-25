@@ -3248,13 +3248,15 @@ def render_wo_material_issue_page(lookups: dict):
                     rem_allow = max(0.0, round(req_qty - prev_iss, 4))
                     avail_stock = max(0.0, round(stock_map.get(normalize_text_key(b["item_code"]), 0.0), 4))
                     max_can_issue = round(min(rem_allow, avail_stock), 4)
-                    if rem_allow > avail_stock:
+                    if rem_allow <= 0:
+                        stock_status = "ISSUED FULL"
+                    elif rem_allow > avail_stock:
                         low_stock_items.append(f"{b['item_code']} (Need {rem_allow:g}, Stock {avail_stock:g})")
-                        stock_status = "LOW STOCK"
-                    elif rem_allow <= 0:
-                        stock_status = "ISSUED"
+                        stock_status = "LOW STOCK / PARTIAL" if prev_iss > 0 else "LOW STOCK"
+                    elif prev_iss > 0:
+                        stock_status = "PARTIAL ISSUED"
                     else:
-                        stock_status = "OK"
+                        stock_status = "PENDING"
                     editor_rows.append({
                         "Tick": bool(max_can_issue > 0),
                         "Type": b.get("part_type", "Child Part"),
@@ -3264,6 +3266,7 @@ def render_wo_material_issue_page(lookups: dict):
                         "BOM / Unit": b["bom_qty"],
                         "Required Qty": req_qty,
                         "Already Issued": prev_iss,
+                        "Balance Qty": rem_allow,
                         "Store Stock": avail_stock,
                         "Max Allowed": max_can_issue,
                         "Stock Status": stock_status,
@@ -3288,6 +3291,7 @@ def render_wo_material_issue_page(lookups: dict):
                         "BOM / Unit": st.column_config.NumberColumn("BOM / Unit", disabled=True),
                         "Required Qty": st.column_config.NumberColumn("Required Qty", disabled=True),
                         "Already Issued": st.column_config.NumberColumn("Already Issued", disabled=True),
+                        "Balance Qty": st.column_config.NumberColumn("Balance Qty", disabled=True),
                         "Store Stock": st.column_config.NumberColumn("Store Stock", disabled=True),
                         "Max Allowed": st.column_config.NumberColumn("Max Allowed", disabled=True),
                         "Stock Status": st.column_config.TextColumn("Stock Status", disabled=True),
@@ -3362,13 +3366,26 @@ def render_wo_material_issue_page(lookups: dict):
                 )
                 item_code_val = st.text_input("Item_Code", key="wo_iss_manual_item").strip()
                 avail_manual_stock = max(0.0, stock_map.get(normalize_text_key(item_code_val), 0.0)) if item_code_val else 0.0
-                max_allowed = max(0.0, wo_info["target_qty"])
+                prev_manual_issued = round(issued_totals.get(normalize_text_key(item_code_val), 0.0), 4) if item_code_val else 0.0
+                rem_wo_balance = max(0.0, round(wo_info["target_qty"] - prev_manual_issued, 4))
+                max_allowed = min(rem_wo_balance, avail_manual_stock) if avail_manual_stock > 0 else rem_wo_balance
                 if item_code_val:
-                    st.caption(f"Available Store Stock for **{item_code_val}**: **{avail_manual_stock:g}**")
+                    st.caption(
+                        f"WO Target: **{wo_info['target_qty']:g}** | Already Issued: **{prev_manual_issued:g}** | "
+                        f"Balance Allowed: **{rem_wo_balance:g}** | Store Stock: **{avail_manual_stock:g}**"
+                    )
+                if item_code_val and rem_wo_balance <= 0:
+                    st.success(f"{item_code_val} is already 100% issued ({prev_manual_issued:g} / {wo_info['target_qty']:g}) for {sel_wo}.")
                 with st.form("wo_material_issue_manual_form"):
                     c1, c2 = st.columns(2)
                     issue_id = c1.text_input("Issue_ID", value=f"ISS-{int(time.time()) % 100000:05d}")
-                    issued_qty = c2.number_input("Issued_Qty", min_value=0.0, step=1.0, value=min(1.0, max_allowed))
+                    issued_qty = c2.number_input(
+                        f"Issued_Qty (Max Balance: {max_allowed:g})",
+                        min_value=0.0,
+                        max_value=max(0.0, max_allowed),
+                        step=1.0,
+                        value=min(1.0, max_allowed) if max_allowed > 0 else 0.0,
+                    )
                     c3, c4 = st.columns(2)
                     issued_date = c3.date_input("Issued_Date", value=date.today())
                     store_keeper = c4.selectbox("Store_Keeper_Name (Employee Master)", emp_opts, index=default_sk_idx)
@@ -3377,8 +3394,12 @@ def render_wo_material_issue_page(lookups: dict):
                 if save_iss:
                     if not item_code_val:
                         st.error("Item_Code is required.")
+                    elif rem_wo_balance <= 0:
+                        st.error(f"Blocked! {item_code_val} already fully issued ({prev_manual_issued:g} / {wo_info['target_qty']:g}).")
                     elif issued_qty <= 0:
                         st.error("Issued_Qty must be greater than 0.")
+                    elif issued_qty > rem_wo_balance + 1e-6:
+                        st.error(f"Blocked! Cannot issue {issued_qty:g}. WO Target Balance is only **{rem_wo_balance:g}** (Target {wo_info['target_qty']:g} - Already Issued {prev_manual_issued:g}).")
                     elif receiver_name == "-- Select Receiver --":
                         st.error("Please select Receiver Name from the Employee Master dropdown.")
                     elif avail_manual_stock > 0 and issued_qty > avail_manual_stock + 1e-6:
