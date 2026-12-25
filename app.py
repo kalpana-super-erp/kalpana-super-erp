@@ -3419,90 +3419,121 @@ def render_production_plan_page(lookups: dict):
             if not wo_map:
                 st.warning("Create a Work Order in Master Planning → Work Order Master first.")
             else:
-                sel_wo = st.selectbox("Work_Order_No", list(wo_map.keys()), key="pp_wo_sel")
-                wo_info = wo_map[sel_wo]
-                if wo_info.get("process_items"):
-                    st.info(f"WO Process Items: **{wo_info['process_items']}**")
-
-                bom_items = get_bom_items_for_part(wo_info["part_number"])
-                max_buildable, bottleneck_desc, readiness_rows = compute_wo_max_buildable_qty(
-                    sel_wo, wo_info["part_number"], wo_info["target_qty"]
-                )
-                # Compute already planned qty for this WO so total plan <= max buildable & WO target
-                already_planned = 0.0
+                # Precompute already-planned totals per WO
+                planned_by_wo = {}
                 if not df_p.empty:
                     pp_wo_c = _find_col(df_p, ["work_order_no", "wo_id"])
                     pp_q_c = _find_col(df_p, ["plan_qty"])
                     if pp_wo_c and pp_q_c:
-                        sel_wk = _lp_norm_key(sel_wo)
                         for _, pr in df_p.iterrows():
-                            if _lp_norm_key(pr.get(pp_wo_c, "")) == sel_wk:
-                                already_planned += _safe_float(pr.get(pp_q_c, 0.0), 0.0)
-                rem_wo_qty = max(0.0, round(wo_info["target_qty"] - already_planned, 4))
-                max_plan_allowed = max(0.0, round(min(rem_wo_qty, max_buildable - already_planned), 4)) if bom_items else rem_wo_qty
+                            wk = _lp_norm_key(pr.get(pp_wo_c, ""))
+                            if wk:
+                                planned_by_wo[wk] = planned_by_wo.get(wk, 0.0) + _safe_float(pr.get(pp_q_c, 0.0), 0.0)
 
-                if bom_items:
-                    st.markdown(
-                        f"""
-                        <div style="background:linear-gradient(120deg,#1e293b,#1d4ed8,#059669);color:#fff;padding:12px 16px;border-radius:12px;margin-bottom:8px;">
-                            <div style="font-size:0.95rem;font-weight:800;">Material Readiness for {html.escape(str(sel_wo))} ({html.escape(str(wo_info['part_number']))})</div>
-                            <div style="font-size:0.84rem;margin-top:4px;">WO Target: <strong>{wo_info['target_qty']:g}</strong> | Max Buildable (Issued BOM): <strong>{max_buildable:g}</strong> | Already Planned: <strong>{already_planned:g}</strong> | Can Plan Now: <strong>{max_plan_allowed:g}</strong></div>
-                            <div style="font-size:0.78rem;opacity:0.92;margin-top:2px;">Bottleneck Child Part: {html.escape(bottleneck_desc)}</div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
+                # Filter Work Orders: ONLY show WOs WITH a Material Issue Slip AND Remaining Plan Qty > 0
+                eligible_wos = []
+                blocked_no_issue = []
+                blocked_fully_planned = []
+                wo_eval_cache = {}
+                for w_id, w_info in wo_map.items():
+                    issued_totals = get_wo_issued_totals(w_id)
+                    total_issued = sum(float(v or 0.0) for v in issued_totals.values())
+                    if total_issued <= 0:
+                        blocked_no_issue.append(w_id)
+                        continue
+                    b_items = get_bom_items_for_part(w_info["part_number"])
+                    mb, b_desc, r_rows = compute_wo_max_buildable_qty(
+                        w_id, w_info["part_number"], w_info["target_qty"]
                     )
-                    if readiness_rows:
-                        st.dataframe(pd.DataFrame(readiness_rows), use_container_width=True, hide_index=True, height=190)
-                    if max_plan_allowed <= 0:
-                        st.error("Blocked: No issued material available to plan more units. Issue the bottleneck child part(s) in **Store → WO Material Issue** first.")
+                    ap = planned_by_wo.get(_lp_norm_key(w_id), 0.0)
+                    rem_tgt = max(0.0, round(w_info["target_qty"] - ap, 4))
+                    cap_now = max(0.0, round(min(rem_tgt, mb - ap), 4)) if b_items else rem_tgt
+                    if cap_now <= 0:
+                        blocked_fully_planned.append(w_id)
+                        continue
+                    eligible_wos.append(w_id)
+                    wo_eval_cache[w_id] = (b_items, mb, b_desc, r_rows, ap, rem_tgt, cap_now)
 
-                wo_part_procs = [pr["process_name"] for pr in _get_processes_for_part(wo_info["part_number"])]
-                all_proc_opts = _get_process_list_options()
-                proc_opts = wo_part_procs + [p for p in all_proc_opts if p not in wo_part_procs] if wo_part_procs else all_proc_opts
-                machine_opts = _get_machine_code_name_options()
-                emp_opts = _get_employee_code_name_options()
+                if blocked_no_issue or blocked_fully_planned:
+                    msg_parts = []
+                    if blocked_no_issue:
+                        msg_parts.append(f"🔒 **{len(blocked_no_issue)} WO(s) hidden (Issue Slip podala):** " + ", ".join(blocked_no_issue[:8]) + ("..." if len(blocked_no_issue) > 8 else ""))
+                    if blocked_fully_planned:
+                        msg_parts.append(f"✅ **{len(blocked_fully_planned)} WO(s) hidden (Already Planned):** " + ", ".join(blocked_fully_planned[:8]) + ("..." if len(blocked_fully_planned) > 8 else ""))
+                    st.info(" | ".join(msg_parts))
 
-                with st.form("pp_add_form"):
-                    c1, c2 = st.columns(2)
-                    plan_id = c1.text_input("Plan_ID", value=f"PP-{int(time.time()) % 1000:03d}/{_get_fy_suffix()}")
-                    plan_date = c2.date_input("Date", value=date.today())
-                    c3, c4 = st.columns(2)
-                    part_no = c3.text_input("Part_Number", value=wo_info["part_number"], disabled=True)
-                    part_name = c4.text_input("Part_Name", value=wo_info["part_name"], disabled=True)
-                    c5, c6 = st.columns(2)
-                    proc_from = c5.selectbox("Process_Name_From (Process Master)", proc_opts, index=0)
-                    def_to = proc_opts.index("Store Inward") if "Store Inward" in proc_opts else min(1, len(proc_opts) - 1)
-                    proc_to = c6.selectbox("Process_Name_To (Process Master)", proc_opts, index=def_to)
-                    c7, c8 = st.columns(2)
-                    machine = c7.selectbox("Machine_Name (Code - Machine Name)", machine_opts)
-                    plan_qty = c8.number_input(f"Plan_Qty (Max {max_plan_allowed:g} based on Issued Materials)", min_value=0.0, max_value=max(0.0, max_plan_allowed), step=1.0, value=min(10.0, max_plan_allowed) if max_plan_allowed > 0 else 0.0)
-                    emp = st.selectbox("Planned_Employee (Code - Employee Name)", emp_opts)
-                    save_pp = st.form_submit_button("Save Entry", type="primary")
-                if save_pp:
-                    if plan_qty <= 0:
-                        st.error("Plan_Qty must be greater than 0. Issue required child parts in Store → WO Material Issue first.")
-                    elif bom_items and plan_qty > max_plan_allowed + 1e-6:
-                        st.error(f"Blocked! Cannot plan {plan_qty:g} units. Issued child materials only support **{max_plan_allowed:g}** more unit(s). Bottleneck: {bottleneck_desc}")
-                    else:
-                        row_data = {
-                            "Plan_ID": plan_id.strip(),
-                            "Date": plan_date.strftime("%d/%m/%Y"),
-                            "Work_Order_No": sel_wo,
-                            "Part_Number": part_no,
-                            "Part_Name": part_name,
-                            "Process_Name_From": proc_from,
-                            "Process_Name_To": proc_to,
-                            "Machine_Name": machine,
-                            "Planned_Employee": emp,
-                            "Plan_Qty": str(plan_qty),
-                            "Plan_Status (Normal/Contingency)": "Partial" if (bom_items and max_buildable < wo_info["target_qty"]) else "Normal",
-                            "Contingency_Reason": bottleneck_desc if (bom_items and max_buildable < wo_info["target_qty"]) else "",
-                        }
-                        res = push_row_to_google(tab_name, "add", row_data)
-                        if res.get("ok"):
-                            pull_sheet_to_store(tab_name, force_refresh=True)
-                            st.rerun()
+                if not eligible_wos:
+                    st.error("Production Plan Blocked: Material Issue Slip podama plan panna mudiyathu! Modhalla **Store → WO Material Issue** la issue slip podunga. (All issued WOs are already planned.)")
+                else:
+                    sel_wo = st.selectbox("Work_Order_No (Issued & Pending Plan Only)", eligible_wos, key="pp_wo_sel")
+                    wo_info = wo_map[sel_wo]
+                    if wo_info.get("process_items"):
+                        st.info(f"WO Process Items: **{wo_info['process_items']}**")
+
+                    bom_items, max_buildable, bottleneck_desc, readiness_rows, already_planned, rem_wo_qty, max_plan_allowed = wo_eval_cache[sel_wo]
+
+                    if bom_items:
+                        st.markdown(
+                            f"""
+                            <div style="background:linear-gradient(120deg,#1e293b,#1d4ed8,#059669);color:#fff;padding:12px 16px;border-radius:12px;margin-bottom:8px;">
+                                <div style="font-size:0.95rem;font-weight:800;">Material Readiness for {html.escape(str(sel_wo))} ({html.escape(str(wo_info['part_number']))})</div>
+                                <div style="font-size:0.84rem;margin-top:4px;">WO Target: <strong>{wo_info['target_qty']:g}</strong> | Max Buildable (Issued BOM): <strong>{max_buildable:g}</strong> | Already Planned: <strong>{already_planned:g}</strong> | Can Plan Now: <strong>{max_plan_allowed:g}</strong></div>
+                                <div style="font-size:0.78rem;opacity:0.92;margin-top:2px;">Bottleneck Child Part: {html.escape(bottleneck_desc)}</div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                        if readiness_rows:
+                            st.dataframe(pd.DataFrame(readiness_rows), use_container_width=True, hide_index=True, height=190)
+                        if max_plan_allowed <= 0:
+                            st.error("Blocked: No issued material available to plan more units. Issue the bottleneck child part(s) in **Store → WO Material Issue** first.")
+
+                    wo_part_procs = [pr["process_name"] for pr in _get_processes_for_part(wo_info["part_number"])]
+                    all_proc_opts = _get_process_list_options()
+                    proc_opts = wo_part_procs + [p for p in all_proc_opts if p not in wo_part_procs] if wo_part_procs else all_proc_opts
+                    machine_opts = _get_machine_code_name_options()
+                    emp_opts = _get_employee_code_name_options()
+
+                    with st.form("pp_add_form"):
+                        c1, c2 = st.columns(2)
+                        plan_id = c1.text_input("Plan_ID", value=f"PP-{int(time.time()) % 1000:03d}/{_get_fy_suffix()}")
+                        plan_date = c2.date_input("Date", value=date.today())
+                        c3, c4 = st.columns(2)
+                        part_no = c3.text_input("Part_Number", value=wo_info["part_number"], disabled=True)
+                        part_name = c4.text_input("Part_Name", value=wo_info["part_name"], disabled=True)
+                        c5, c6 = st.columns(2)
+                        proc_from = c5.selectbox("Process_Name_From (Process Master)", proc_opts, index=0)
+                        def_to = proc_opts.index("Store Inward") if "Store Inward" in proc_opts else min(1, len(proc_opts) - 1)
+                        proc_to = c6.selectbox("Process_Name_To (Process Master)", proc_opts, index=def_to)
+                        c7, c8 = st.columns(2)
+                        machine = c7.selectbox("Machine_Name (Code - Machine Name)", machine_opts)
+                        plan_qty = c8.number_input(f"Plan_Qty (Max {max_plan_allowed:g} based on Issued Materials)", min_value=0.0, max_value=max(0.0, max_plan_allowed), step=1.0, value=min(10.0, max_plan_allowed) if max_plan_allowed > 0 else 0.0)
+                        emp = st.selectbox("Planned_Employee (Code - Employee Name)", emp_opts)
+                        save_pp = st.form_submit_button("Save Entry", type="primary")
+                    if save_pp:
+                        if plan_qty <= 0:
+                            st.error("Plan_Qty must be greater than 0. Issue required child parts in Store → WO Material Issue first.")
+                        elif bom_items and plan_qty > max_plan_allowed + 1e-6:
+                            st.error(f"Blocked! Cannot plan {plan_qty:g} units. Issued child materials only support **{max_plan_allowed:g}** more unit(s). Bottleneck: {bottleneck_desc}")
+                        else:
+                            row_data = {
+                                "Plan_ID": plan_id.strip(),
+                                "Date": plan_date.strftime("%d/%m/%Y"),
+                                "Work_Order_No": sel_wo,
+                                "Part_Number": part_no,
+                                "Part_Name": part_name,
+                                "Process_Name_From": proc_from,
+                                "Process_Name_To": proc_to,
+                                "Machine_Name": machine,
+                                "Planned_Employee": emp,
+                                "Plan_Qty": str(plan_qty),
+                                "Plan_Status (Normal/Contingency)": "Partial" if (bom_items and max_buildable < wo_info["target_qty"]) else "Normal",
+                                "Contingency_Reason": bottleneck_desc if (bom_items and max_buildable < wo_info["target_qty"]) else "",
+                            }
+                            res = push_row_to_google(tab_name, "add", row_data)
+                            if res.get("ok"):
+                                pull_sheet_to_store(tab_name, force_refresh=True)
+                                st.rerun()
 
 
 def _build_plan_vs_actual_df(df_plan: pd.DataFrame, df_act: pd.DataFrame) -> pd.DataFrame:
@@ -3641,41 +3672,74 @@ def render_production_actual_page(lookups: dict):
             if not wo_map:
                 st.warning("No Work Orders available.")
             else:
-                sel_wo = st.selectbox("Select Work Order", list(wo_map.keys()), key="pa_wo_sel")
-                wo_info = wo_map[sel_wo]
-                issue_ok, missing_issues = check_wo_material_issue_complete(sel_wo, wo_info["part_number"], wo_info["target_qty"])
-                if not issue_ok:
-                    st.error("Production Entry Blocked: Issue all BOM items in Store → WO Material Issue first. Pending: " + "; ".join(missing_issues))
+                # Aggregate logged Actual + Rejection per Plan_ID
+                logged_by_plan = {}
+                if not df_a.empty:
+                    a_pid_c0 = _find_col(df_a, ["plan_id"])
+                    a_act_c0 = _find_col(df_a, ["actual_qty"])
+                    a_rej_c0 = _find_col(df_a, ["rejection_qty"])
+                    if a_pid_c0:
+                        for _, ar0 in df_a.iterrows():
+                            pk0 = normalize_text_key(ar0.get(a_pid_c0, ""))
+                            if pk0:
+                                tot0 = (
+                                    (_safe_float(ar0.get(a_act_c0, 0.0), 0.0) if a_act_c0 else 0.0)
+                                    + (_safe_float(ar0.get(a_rej_c0, 0.0), 0.0) if a_rej_c0 else 0.0)
+                                )
+                                logged_by_plan[pk0] = logged_by_plan.get(pk0, 0.0) + tot0
+
+                # Build pending plans grouped by Work Order (Actual + Reject < Plan_Qty ONLY)
+                pending_plans_by_wo = {}
+                completed_plan_count = 0
+                if not df_p.empty:
+                    pid_c = _find_col(df_p, ["plan_id"])
+                    wo_c = _find_col(df_p, ["work_order_no", "wo_id"])
+                    pq_c = _find_col(df_p, ["plan_qty"])
+                    mc_c = _find_col(df_p, ["machine_name"])
+                    pn_c = _find_col(df_p, ["part_number"])
+                    nm_c = _find_col(df_p, ["part_name"])
+                    pf_c = _find_col(df_p, ["process_name_from"])
+                    pt_c = _find_col(df_p, ["process_name_to"])
+                    if pid_c:
+                        for _, r in df_p.iterrows():
+                            pv = normalize_text_display(r.get(pid_c, ""))
+                            if not pv:
+                                continue
+                            w_raw = normalize_text_display(r.get(wo_c, "")) if wo_c else ""
+                            w_match = next((k for k in wo_map.keys() if normalize_text_key(k) == normalize_text_key(w_raw)), w_raw)
+                            if not w_match or w_match not in wo_map:
+                                continue
+                            w_info_tmp = wo_map[w_match]
+                            p_qty_tmp = _safe_float(r.get(pq_c, 0.0), 0.0) if pq_c else w_info_tmp["target_qty"]
+                            done_tmp = logged_by_plan.get(normalize_text_key(pv), 0.0)
+                            if round(p_qty_tmp - done_tmp, 4) <= 0:
+                                completed_plan_count += 1
+                                continue
+                            pending_plans_by_wo.setdefault(w_match, {})[pv] = {
+                                "plan_qty": p_qty_tmp,
+                                "machine": normalize_text_display(r.get(mc_c, "")) if mc_c else "-",
+                                "part_no": normalize_text_display(r.get(pn_c, "")) if pn_c else w_info_tmp["part_number"],
+                                "part_name": normalize_text_display(r.get(nm_c, "")) if nm_c else w_info_tmp["part_name"],
+                                "process": _lp_format_process(
+                                    normalize_text_display(r.get(pf_c, "")) if pf_c else "",
+                                    normalize_text_display(r.get(pt_c, "")) if pt_c else "",
+                                ) or "-",
+                            }
+
+                if completed_plan_count > 0:
+                    st.info(f"✅ **{completed_plan_count} completed Plan(s)** hidden automatically so only pending plans show.")
+
+                eligible_actual_wos = list(pending_plans_by_wo.keys())
+                if not eligible_actual_wos:
+                    st.success("All Production Plans are completed (or no pending Production Plan exists yet). Create a Production Plan first.")
                 else:
-                    plan_records = {}
-                    if not df_p.empty:
-                        pid_c = _find_col(df_p, ["plan_id"])
-                        wo_c = _find_col(df_p, ["work_order_no", "wo_id"])
-                        pq_c = _find_col(df_p, ["plan_qty"])
-                        mc_c = _find_col(df_p, ["machine_name"])
-                        pn_c = _find_col(df_p, ["part_number"])
-                        nm_c = _find_col(df_p, ["part_name"])
-                        pf_c = _find_col(df_p, ["process_name_from"])
-                        pt_c = _find_col(df_p, ["process_name_to"])
-                        if pid_c:
-                            for _, r in df_p.iterrows():
-                                if not wo_c or normalize_text_key(r.get(wo_c, "")) == normalize_text_key(sel_wo):
-                                    pv = normalize_text_display(r.get(pid_c, ""))
-                                    if pv:
-                                        plan_records[pv] = {
-                                            "plan_qty": _safe_float(r.get(pq_c, 0.0), 0.0) if pq_c else wo_info["target_qty"],
-                                            "machine": normalize_text_display(r.get(mc_c, "")) if mc_c else "-",
-                                            "part_no": normalize_text_display(r.get(pn_c, "")) if pn_c else wo_info["part_number"],
-                                            "part_name": normalize_text_display(r.get(nm_c, "")) if nm_c else wo_info["part_name"],
-                                            "process": _lp_format_process(
-                                                normalize_text_display(r.get(pf_c, "")) if pf_c else "",
-                                                normalize_text_display(r.get(pt_c, "")) if pt_c else "",
-                                            ) or "-",
-                                        }
+                    sel_wo = st.selectbox("Select Work Order (Pending Plan Only)", eligible_actual_wos, key="pa_wo_sel")
+                    wo_info = wo_map[sel_wo]
+                    plan_records = pending_plans_by_wo.get(sel_wo, {})
                     if not plan_records:
-                        st.warning("No Production_Plan found for this Work Order yet. Create a Production Plan first.")
+                        st.warning("No pending Production_Plan found for this Work Order.")
                     else:
-                        plan_id_sel = st.selectbox("Select Plan_ID", list(plan_records.keys()), key=f"pa_plan_sel_{sel_wo}")
+                        plan_id_sel = st.selectbox("Select Plan_ID (Pending Only)", list(plan_records.keys()), key=f"pa_plan_sel_{sel_wo}")
                         p_info = plan_records[plan_id_sel]
                         # Compute already logged Actual + Rejection against this Plan_ID
                         prev_act = 0.0
