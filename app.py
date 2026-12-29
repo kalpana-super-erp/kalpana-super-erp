@@ -2087,6 +2087,23 @@ def render_live_production_page(
 ) -> None:
     _inject_live_prod_css()
     today_ist = datetime.now(IST_TZ).date()
+    tv_mode = st.toggle("📺 Shopfloor TV Kiosk Mode (Auto-Refresh every 60s)", value=bool(st.session_state.get("lp_tv_kiosk_mode", False)), key="lp_tv_kiosk_mode")
+    if tv_mode:
+        st.markdown(
+            """
+            <style>
+            .freedom-menubar, .erp-banner, [data-testid="stToolbar"] { display: none !important; }
+            .block-container { padding-top: 0.4rem !important; max-width: 100% !important; }
+            </style>
+            <script>
+            setTimeout(function() { window.location.reload(); }, 60000);
+            </script>
+            <div style="background:linear-gradient(90deg,#059669,#0284c7);color:#fff;padding:6px 14px;border-radius:9px;font-weight:800;font-size:0.80rem;margin-bottom:8px;text-align:center;">
+            📺 LIVE TV WALLBOARD MODE ACTIVE &bull; Auto-Refreshing Every 60 Seconds
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     st.markdown(
         f"""
@@ -3366,6 +3383,19 @@ def render_work_order_master_page(lookups: dict):
             if not df_tracker.empty and has_action("export"):
                 _download_table_button("Export WO Status Tracker", df_tracker, "WO_Status_Tracker", "WO_Status_Tracker", "dl_wo_trk_xlsx")
             st.dataframe(style_erp_dataframe(df_tracker), use_container_width=True, hide_index=True, height=400)
+            st.markdown('<div class="screen-heading">🖨️ Printable Work Order Job Card (PDF-Ready with Code Bars)</div>', unsafe_allow_html=True)
+            jc1, jc2 = st.columns([3.5, 2.0])
+            sel_jc_wo = jc1.selectbox("Select Work Order for Job Card", list(wo_map.keys()), key="wo_jc_pick")
+            jc_html = _build_wo_job_card_html(wo_map[sel_jc_wo])
+            jc2.markdown("<div style='padding-top:22px;'></div>", unsafe_allow_html=True)
+            jc2.download_button(
+                "🖨️ Download Printable Job Card",
+                data=jc_html.encode("utf-8"),
+                file_name=f"JobCard_{re.sub(r'[^A-Za-z0-9_-]+', '_', sel_jc_wo)}.html",
+                mime="text/html",
+                key="dl_wo_job_card",
+                use_container_width=True,
+            )
 
     t_idx = 2
     if has_action("add"):
@@ -4363,6 +4393,22 @@ def render_sale_order_detail_drawer(df_records: pd.DataFrame, lookups: dict, sta
             ])
             st.dataframe(style_erp_dataframe(df_so_sh), use_container_width=True, hide_index=True, height=min(240, 42 + 35 * len(df_so_sh)))
 
+    del_dt_txt = str(disp_row.get("Customer Delivery Date", disp_row.get("Delivery Date", "-")))
+    so_status_txt = str(disp_row.get("Overall Status", disp_row.get("Sale Order Status", "-")))
+    motor_txt = str(disp_row.get("Motor Name", "-"))
+    qty_txt = str(disp_row.get("Order Qty", "-"))
+    sh_summary = f"{len(split_shortage_entries(row.get(sh_col, '')))} material shortage item(s) pending." if (sh_col and split_shortage_entries(row.get(sh_col, ""))) else "No material shortage — ready for execution."
+    wa_msg = (
+        f"KALPANA ENGINEERING WORKS — Order Status Update\n"
+        f"SO Number: {so_no}\n"
+        f"Customer: {cust_n}\n"
+        f"Item: {motor_txt} (Qty: {qty_txt})\n"
+        f"Delivery Date: {del_dt_txt}\n"
+        f"Status: {so_status_txt}\n"
+        f"Note: {sh_summary}"
+    )
+    with st.expander("💬 1-Click WhatsApp / Email Status Message (Copy & Send)", expanded=False):
+        st.code(wa_msg, language=None)
     st.markdown("</div>", unsafe_allow_html=True)
 
 
@@ -6017,6 +6063,260 @@ def render_hr_performance_card_page(lookups: dict):
             st.bar_chart(top_chart.set_index("Employee Name"), height=360)
 
 
+# ================= SMART INTELLIGENCE SUITE (ALERTS, SEARCH, MD REPORT, JOB CARD, PRIORITY) =================
+def _build_common_shortage_priority_df(df_sh_pending: pd.DataFrame) -> pd.DataFrame:
+    """Group Pending SO Shortage Materials by Item Code / Material to show Purchase Priority."""
+    cols = ["Priority Rank", "Item Code", "Shortage Material", "Affected SO Count", "Total Shortage Qty", "Affected Customers", "Sale Order Numbers"]
+    if df_sh_pending is None or df_sh_pending.empty:
+        return pd.DataFrame(columns=cols)
+    work = df_sh_pending.copy()
+    work["_qty_num"] = pd.to_numeric(work["Shortage Qty (Nos)"], errors="coerce").fillna(0.0)
+    work["_grp_key"] = work.apply(
+        lambda r: normalize_text_key(r["Item Code"]) if str(r.get("Item Code", "-")).strip() not in ("", "-") else normalize_text_key(r.get("Shortage Material", "")),
+        axis=1,
+    )
+    rows = []
+    for _, grp in work.groupby("_grp_key"):
+        item_code = str(grp["Item Code"].iloc[0] or "-")
+        mat_name = str(grp["Shortage Material"].iloc[0] or "-")
+        so_list = sorted({str(x).strip() for x in grp["Sale Order Number"].tolist() if str(x).strip() and str(x).strip() != "-"})
+        cust_list = sorted({str(x).strip() for x in grp["Customer Name"].tolist() if str(x).strip() and str(x).strip() != "-"})
+        tot_qty = float(grp["_qty_num"].sum())
+        rows.append({
+            "Item Code": item_code,
+            "Shortage Material": mat_name,
+            "Affected SO Count": len(so_list),
+            "Total Shortage Qty": int(round(tot_qty)) if tot_qty > 0 else 0,
+            "Affected Customers": ", ".join(cust_list[:4]) + (f" (+{len(cust_list)-4})" if len(cust_list) > 4 else ""),
+            "Sale Order Numbers": ", ".join(so_list[:6]) + (f" (+{len(so_list)-6})" if len(so_list) > 6 else ""),
+        })
+    df_out = pd.DataFrame(rows)
+    if not df_out.empty:
+        df_out = df_out.sort_values(["Affected SO Count", "Total Shortage Qty"], ascending=[False, False]).reset_index(drop=True)
+        df_out.insert(0, "Priority Rank", range(1, len(df_out) + 1))
+    return df_out
+
+
+def _build_md_morning_report_html(lookups: dict) -> str:
+    """Build a crisp printable (Save as PDF) HTML Morning Management Report from cached live data."""
+    prof = get_company_profile()
+    now_str = datetime.now(IST_TZ).strftime("%d %b %Y, %I:%M %p IST")
+    df_live = load_local_df("Live_Tracking", auto_pull_if_missing=False)
+    df_open = _filter_live_sale_orders_open_partial_pending(df_live) if not df_live.empty else pd.DataFrame()
+    df_mapped = apply_customer_name_mapping(df_open, lookups) if not df_open.empty else pd.DataFrame()
+    del_col = next((c for c in df_mapped.columns if "delivery" in c and "date" in c), None) if not df_mapped.empty else None
+    df_cat = attach_delivery_category_column(df_mapped, del_col) if not df_mapped.empty else pd.DataFrame()
+    n_all = len(df_cat)
+    n_cr = int((df_cat["_del_cat_code"] == "CROSSED").sum()) if n_all else 0
+    n_7d = int((df_cat["_del_cat_code"] == "WITHIN_7_DAYS").sum()) if n_all else 0
+    n_up = int((df_cat["_del_cat_code"] == "UPCOMING").sum()) if n_all else 0
+
+    df_sh = _build_pending_so_shortage_materials_df(df_open, lookups) if not df_open.empty else pd.DataFrame()
+    df_prio = _build_common_shortage_priority_df(df_sh)
+    sh_col = next((c for c in df_open.columns if "shortage" in c and "item" in c), None) if not df_open.empty else None
+    sh_orders_cnt = int(df_open[sh_col].apply(lambda v: len(split_shortage_entries(v)) > 0).sum()) if (not df_open.empty and sh_col) else 0
+    sh_pct = round((sh_orders_cnt / n_all) * 100, 1) if n_all else 0.0
+
+    df_nc = st.session_state.get("mem_df_Customer NC Register", pd.DataFrame())
+    df_bd = st.session_state.get("mem_df_Breakdown Register", pd.DataFrame())
+    nc_cnt = len(df_nc) if df_nc is not None else 0
+    bd_cnt = len(df_bd) if df_bd is not None else 0
+
+    prio_rows_html = ""
+    if not df_prio.empty:
+        for _, r in df_prio.head(12).iterrows():
+            prio_rows_html += (
+                f"<tr><td>{r['Priority Rank']}</td><td><b>{escape(str(r['Item Code']))}</b></td>"
+                f"<td>{escape(str(r['Shortage Material']))}</td><td style='text-align:center;'><b>{r['Affected SO Count']}</b></td>"
+                f"<td style='text-align:right;'><b>{r['Total Shortage Qty']}</b></td><td>{escape(str(r['Affected Customers']))}</td></tr>"
+            )
+    else:
+        prio_rows_html = "<tr><td colspan='6' style='text-align:center;color:#64748b;'>No pending shortage items.</td></tr>"
+
+    cr_rows_html = ""
+    if not df_cat.empty and n_cr > 0:
+        so_c = next((c for c in df_cat.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
+        cust_c = next((c for c in df_cat.columns if "customer" in c and "name" in c), None)
+        mot_c = next((c for c in df_cat.columns if "motor_name" in c or "motor" in c), None)
+        for idx, (_, r) in enumerate(df_cat[df_cat["_del_cat_code"] == "CROSSED"].head(15).iterrows(), 1):
+            cr_rows_html += (
+                f"<tr><td>{idx}</td><td><b>{escape(str(r.get(so_c, '-')) if so_c else '-')}</b></td>"
+                f"<td>{escape(str(r.get(cust_c, '-')) if cust_c else '-')}</td>"
+                f"<td>{escape(str(r.get(mot_c, '-')) if mot_c else '-')}</td>"
+                f"<td style='color:#b91c1c;font-weight:bold;'>{escape(str(r.get(del_col, '-')) if del_col else '-')}</td></tr>"
+            )
+    else:
+        cr_rows_html = "<tr><td colspan='5' style='text-align:center;color:#64748b;'>No overdue orders.</td></tr>"
+
+    return (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'/>"
+        f"<title>{escape(prof['erp_title'])} - Daily MD Report</title>"
+        "<style>"
+        "body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#0f172a;background:#fff;}"
+        ".hdr{background:linear-gradient(120deg,#091e3a,#1d4ed8,#0284c7);color:#fff;padding:18px 22px;border-radius:12px;margin-bottom:16px;}"
+        ".hdr h1{margin:0;font-size:22px;} .hdr p{margin:4px 0 0 0;font-size:12px;opacity:.92;}"
+        ".kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;}"
+        ".kpi{border-radius:10px;padding:12px;color:#fff;}"
+        ".kpi .v{font-size:22px;font-weight:800;} .kpi .l{font-size:11px;font-weight:700;text-transform:uppercase;}"
+        "h2{font-size:15px;border-left:4px solid #1d4ed8;padding-left:8px;margin:18px 0 8px 0;color:#1e3a8a;}"
+        "table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px;}"
+        "th{background:#0f172a;color:#fff;padding:7px 8px;text-align:left;} td{border:1px solid #cbd5e1;padding:6px 8px;}"
+        "tr:nth-child(even){background:#f8fafc;}"
+        ".noprint{margin-bottom:12px;} @media print{.noprint{display:none;}}"
+        "</style></head><body>"
+        "<div class='noprint'><button onclick='window.print()' style='background:#1d4ed8;color:#fff;border:none;padding:9px 18px;border-radius:8px;font-weight:700;cursor:pointer;'>Print / Save as PDF</button></div>"
+        f"<div class='hdr'><h1>{escape(prof['name'])} — Morning Executive Report</h1>"
+        f"<p>{escape(prof['erp_title'])} &bull; Generated: {escape(now_str)} &bull; Open NC Records: {nc_cnt} &bull; Breakdown Records: {bd_cnt}</p></div>"
+        "<div class='kpis'>"
+        f"<div class='kpi' style='background:#1d4ed8;'><div class='l'>Live Open Sale Orders</div><div class='v'>{n_all}</div></div>"
+        f"<div class='kpi' style='background:#d97706;'><div class='l'>Pending Shortage Items</div><div class='v'>{len(df_sh)}</div></div>"
+        f"<div class='kpi' style='background:#dc2626;'><div class='l'>Date Crossed (Overdue)</div><div class='v'>{n_cr}</div></div>"
+        f"<div class='kpi' style='background:#7c3aed;'><div class='l'>Orders With Shortage</div><div class='v'>{sh_orders_cnt} ({sh_pct}%)</div></div>"
+        "</div>"
+        "<h2>Top Priority Common Shortage Materials (Purchase Action List)</h2>"
+        "<table><thead><tr><th>#</th><th>Item Code</th><th>Material</th><th>SO Count</th><th>Total Qty</th><th>Customers</th></tr></thead>"
+        f"<tbody>{prio_rows_html}</tbody></table>"
+        f"<h2>Overdue / Date Crossed Sale Orders (Top 15 of {n_cr} &bull; Due ≤7d: {n_7d} &bull; Upcoming: {n_up})</h2>"
+        "<table><thead><tr><th>#</th><th>SO Number</th><th>Customer</th><th>Motor / Item</th><th>Delivery Date</th></tr></thead>"
+        f"<tbody>{cr_rows_html}</tbody></table>"
+        f"<div style='font-size:11px;color:#475569;margin-top:16px;text-align:center;'>{escape(prof['name'])} &bull; {escape(prof['since_text'])}</div>"
+        "</body></html>"
+    )
+
+
+def _build_wo_job_card_html(wo_info: dict) -> str:
+    """Build a crisp printable HTML Shopfloor Job Card with inline SVG code bars (no external packages)."""
+    prof = get_company_profile()
+    wo_id = str(wo_info.get("wo_id", "WO"))
+    # Deterministic visual barcode SVG from WO ID characters
+    bars = []
+    x = 8
+    for ch in wo_id:
+        code = ord(ch)
+        w1 = 2 + (code % 3)
+        w2 = 1 + ((code // 3) % 3)
+        bars.append(f'<rect x="{x}" y="6" width="{w1}" height="42" fill="#0f172a"/>')
+        x += w1 + 2
+        bars.append(f'<rect x="{x}" y="6" width="{w2}" height="42" fill="#0f172a"/>')
+        x += w2 + 3
+    barcode_svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{x + 8}" height="58" viewBox="0 0 {x + 8} 58">{"".join(bars)}<text x="{(x+8)//2}" y="56" font-size="9" font-family="monospace" text-anchor="middle" fill="#0f172a">{escape(wo_id)}</text></svg>'
+
+    bom_items = get_bom_items_for_part(wo_info.get("part_number", ""))
+    bom_rows = ""
+    for i, b in enumerate(bom_items, 1):
+        req = round(float(b["bom_qty"]) * float(wo_info.get("target_qty", 0)), 3)
+        bom_rows += f"<tr><td>{i}</td><td><b>{escape(str(b['item_code']))}</b></td><td>{escape(str(b['item_name']))}</td><td style='text-align:right;'>{b['bom_qty']:g}</td><td style='text-align:right;'><b>{req:g}</b></td><td>{escape(str(b['uom']))}</td><td></td></tr>"
+    if not bom_rows:
+        bom_rows = "<tr><td colspan='7' style='text-align:center;color:#64748b;'>No direct BOM items defined.</td></tr>"
+
+    return (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'/>"
+        f"<title>Job Card - {escape(wo_id)}</title>"
+        "<style>"
+        "body{font-family:Segoe UI,Arial,sans-serif;margin:20px;color:#0f172a;}"
+        ".card{border:2.5px solid #0f172a;border-radius:10px;padding:16px;}"
+        ".top{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1d4ed8;padding-bottom:10px;margin-bottom:12px;}"
+        ".grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;}"
+        ".cell{border:1px solid #94a3b8;border-radius:6px;padding:7px 10px;background:#f8fafc;}"
+        ".lbl{font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;} .val{font-size:13px;font-weight:800;margin-top:2px;}"
+        "table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;}"
+        "th{background:#1e3a8a;color:#fff;padding:6px;text-align:left;} td{border:1px solid #94a3b8;padding:6px;}"
+        ".sign{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:26px;text-align:center;font-size:11px;font-weight:700;}"
+        ".sign div{border-top:1px solid #0f172a;padding-top:5px;}"
+        "@media print{.noprint{display:none;}}"
+        "</style></head><body>"
+        "<div class='noprint' style='margin-bottom:10px;'><button onclick='window.print()' style='background:#1d4ed8;color:#fff;border:none;padding:8px 16px;border-radius:7px;font-weight:700;cursor:pointer;'>Print Job Card / Save PDF</button></div>"
+        "<div class='card'>"
+        "<div class='top'>"
+        f"<div><div style='font-size:18px;font-weight:900;color:#091e3a;'>{escape(prof['name'])}</div>"
+        "<div style='font-size:12px;font-weight:700;color:#0284c7;'>SHOPFLOOR WORK ORDER JOB CARD</div></div>"
+        f"<div>{barcode_svg}</div></div>"
+        "<div class='grid'>"
+        f"<div class='cell'><div class='lbl'>Work Order ID</div><div class='val'>{escape(wo_id)}</div></div>"
+        f"<div class='cell'><div class='lbl'>WO Date</div><div class='val'>{escape(str(wo_info.get('wo_date', '-')))}</div></div>"
+        f"<div class='cell'><div class='lbl'>Due Date</div><div class='val'>{escape(str(wo_info.get('due_date', '-')))}</div></div>"
+        f"<div class='cell'><div class='lbl'>WO Type</div><div class='val'>{escape(str(wo_info.get('wo_type', '-')))}</div></div>"
+        f"<div class='cell'><div class='lbl'>Target Qty</div><div class='val'>{wo_info.get('target_qty', 0):g} Nos</div></div>"
+        f"<div class='cell'><div class='lbl'>Status</div><div class='val'>{escape(str(wo_info.get('status', 'Pending')))}</div></div>"
+        "</div>"
+        f"<div class='cell' style='margin-bottom:10px;'><div class='lbl'>Part Number / Motor Model</div><div class='val'>{escape(str(wo_info.get('motor_part_number_raw', '-')))}</div></div>"
+        f"<div class='cell' style='margin-bottom:12px;'><div class='lbl'>Processes / BOM Scope</div><div class='val'>{escape(str(wo_info.get('process_items', 'All BOM Items') or 'All BOM Items'))}</div></div>"
+        "<table><thead><tr><th>#</th><th>Item Code</th><th>Part Name</th><th>BOM / Unit</th><th>Total Req</th><th>UOM</th><th>Issued Tick</th></tr></thead>"
+        f"<tbody>{bom_rows}</tbody></table>"
+        "<div class='sign'><div>Store Keeper Sign</div><div>Production Operator Sign</div><div>Quality Inspector Sign</div></div>"
+        "</div></body></html>"
+    )
+
+
+def render_top_smart_bar(lookups: dict):
+    """Compact glowing Live Alert Bell + Global Smart Search right below the toolbar (zero extra API lag)."""
+    df_l = st.session_state.get("mem_df_Live_Tracking", pd.DataFrame())
+    n_cr = n_7d = n_sh = 0
+    if df_l is not None and not df_l.empty:
+        df_op = _filter_live_sale_orders_open_partial_pending(df_l)
+        del_c = next((c for c in df_op.columns if "delivery" in c and "date" in c), None) if not df_op.empty else None
+        sh_c = next((c for c in df_op.columns if "shortage" in c and "item" in c), None) if not df_op.empty else None
+        if not df_op.empty and del_c:
+            today_d = date.today()
+            for v in df_op[del_c].tolist():
+                code = classify_delivery_3_categories(v, today_d)[0]
+                if code == "CROSSED":
+                    n_cr += 1
+                elif code == "WITHIN_7_DAYS":
+                    n_7d += 1
+        if not df_op.empty and sh_c:
+            n_sh = int(df_op[sh_c].apply(lambda v: len(split_shortage_entries(v)) > 0).sum())
+
+    c_alert, c_srch, c_md = st.columns([4.4, 3.6, 2.0])
+    c_alert.markdown(
+        f'<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;background:#ffffff;border:1.5px solid #93c5fd;border-radius:9px;padding:5px 10px;box-shadow:0 3px 9px rgba(15,23,42,0.08);">'
+        f'<span style="font-weight:900;font-size:0.78rem;color:#0f172a;">🔔 Live Alerts:</span>'
+        f'<span style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;border-radius:999px;padding:2px 9px;font-size:0.72rem;font-weight:800;">{n_cr} Overdue</span>'
+        f'<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:2px 9px;font-size:0.72rem;font-weight:800;">{n_7d} Due ≤7d</span>'
+        f'<span style="background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd;border-radius:999px;padding:2px 9px;font-size:0.72rem;font-weight:800;">{n_sh} Shortage SOs</span>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+    gq = c_srch.text_input(
+        "Global Search",
+        placeholder="🔎 Quick Search SO / WO / Customer / Part / Machine...",
+        label_visibility="collapsed",
+        key="global_smart_search_q",
+    ).strip()
+    if has_action("export"):
+        md_html = _build_md_morning_report_html(lookups)
+        c_md.download_button(
+            "📥 Today's MD Report",
+            data=md_html.encode("utf-8"),
+            file_name=f"Kalpana_MD_Report_{date.today().isoformat()}.html",
+            mime="text/html",
+            key="top_dl_md_report",
+            use_container_width=True,
+        )
+
+    if gq:
+        ql = gq.lower()
+        search_sheets = [
+            "Live_Tracking", "SO_Master", "Work_Order_Master",
+            "Production_Plan", "Production_Actual", "Customer NC Register",
+            "LIST OF MACHINERIES", "BOM_Header",
+        ]
+        found_any = False
+        with st.expander(f"🔎 Global Search Results for '{gq}'", expanded=True):
+            for sh in search_sheets:
+                df_s = st.session_state.get(f"mem_df_{sh}")
+                if df_s is None or df_s.empty:
+                    continue
+                mask = df_s.astype(str).apply(lambda col: col.str.lower().str.contains(re.escape(ql), na=False)).any(axis=1)
+                sub = df_s[mask].head(10)
+                if not sub.empty:
+                    found_any = True
+                    st.markdown(f"**{PAGE_LABELS.get(sh, sh.replace('_', ' '))}** — `{int(mask.sum())}` match(es)")
+                    st.dataframe(prepare_display_dataframe(sub, lookups, sh), use_container_width=True, hide_index=True, height=min(210, 44 + 34 * len(sub)))
+            if not found_any:
+                st.info(f"No matches found in loaded sheets for '{gq}'. Open that module once or click Reload All to index more sheets.")
+
+
 # ================= 3D ANIMATED ERP PROCESS FLOW, HIGHLIGHTS & SAFETY GUIDE =================
 def render_erp_guide_3d_page():
     prof = get_company_profile()
@@ -6561,6 +6861,8 @@ if tb4.button("Logout", type="secondary", use_container_width=True):
     st.rerun()
 
 lookups = build_reference_lookups()
+if not st.session_state.get("lp_tv_kiosk_mode", False):
+    render_top_smart_bar(lookups)
 df_live = load_local_df("Live_Tracking") if active_page in ("__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__") else pd.DataFrame()
 
 if active_page == "__OVERALL_DASHBOARD__":
@@ -6705,6 +7007,13 @@ elif active_page == "__DASHBOARD__":
     if not df_sh_pending.empty and has_action("export"):
         _download_table_button("Export Pending SO Shortage Materials", df_sh_pending, "Pending_SO_Shortage", "Pending_SO_Shortage_Materials", "dl_pending_so_sh")
     st.dataframe(style_erp_dataframe(df_sh_pending), use_container_width=True, hide_index=True, height=280)
+
+    df_prio_sh = _build_common_shortage_priority_df(df_sh_pending)
+    if not df_prio_sh.empty:
+        st.markdown(f'<div class="screen-heading">🛒 Purchase Priority — Common Shortage Aggregator ({len(df_prio_sh)} Unique Materials)</div>', unsafe_allow_html=True)
+        if has_action("export"):
+            _download_table_button("Export Purchase Priority List", df_prio_sh, "Shortage_Priority", "Purchase_Priority_Shortage", "dl_prio_sh_xlsx")
+        st.dataframe(style_erp_dataframe(df_prio_sh), use_container_width=True, hide_index=True, height=260)
 elif active_page == "__PERFORMANCE_CARD__":
     render_hr_performance_card_page(lookups)
 elif active_page == "__LIVE_PRODUCTION__":
