@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import io
 import re
 import time
+import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
@@ -1539,10 +1540,163 @@ def to_col_name(header: str, idx: int) -> str:
 @st.cache_resource
 def _get_http_session():
     s = requests.Session()
-    adapter = requests.adapters.HTTPAdapter(pool_connections=12, pool_maxsize=12)
+    adapter = requests.adapters.HTTPAdapter(pool_connections=24, pool_maxsize=24)
     s.mount("https://", adapter)
     s.mount("http://", adapter)
     return s
+
+
+# ================= ZERO-HANG MULTI-USER SHARED RAM BUS & SILENT BACKGROUND SYNC =================
+_BG_SYNC_CORE_TABS = (
+    "Live_Tracking",
+    "Production_Plan",
+    "Production_Actual",
+    "Work_Order_Master",
+    "SO_Master",
+    "Customer NC Register",
+    "Breakdown Register",
+    "Leave_Requests",
+)
+
+
+@st.cache_resource
+def _get_shared_erp_bus():
+    """Single thread-safe in-memory store shared by ALL LAN users & browser tabs (0 DB lag)."""
+    return {
+        "lock": threading.Lock(),
+        "tables": {},         # tab_name -> (df, raw_headers, updated_ts)
+        "versions": {},       # tab_name -> int version counter
+        "presence": {},       # username -> {"name": str, "role": str, "page": str, "ts": float}
+        "activity": [],       # recent cross-user save events (max 15)
+        "daemon_started": False,
+        "last_bg_sync_ts": 0.0,
+        "bg_sync_ok_count": 0,
+        "bg_sync_err": "",
+        "broadcast": None,    # {"msg": str, "by": str, "ts": float, "level": str}
+    }
+
+
+def _parse_rows_to_df(rows: list):
+    if not rows:
+        return pd.DataFrame(columns=["id"]), []
+    raw_headers, data_rows = rows[0], rows[1:]
+    seen, col_names = {}, []
+    for i, h in enumerate(raw_headers):
+        base = to_col_name(h, i)
+        cnt = seen.get(base, 0) + 1
+        seen[base] = cnt
+        col_names.append(base if cnt == 1 else f"{base}_{cnt}")
+    date_flags = [("date" in c and "updated" not in c) for c in col_names]
+    ncols = len(col_names)
+    recs, rn = [], 1
+    for r in data_rows:
+        rlen = len(r)
+        vals = [
+            normalize_display_date(str(r[i]).strip()) if (i < rlen and date_flags[i])
+            else (str(r[i]).strip() if i < rlen else "")
+            for i in range(ncols)
+        ]
+        if any(vals):
+            rec = {"id": str(rn)}
+            rec.update(zip(col_names, vals))
+            recs.append(rec)
+            rn += 1
+    df = pd.DataFrame(recs) if recs else pd.DataFrame(columns=["id"] + col_names)
+    return df, raw_headers
+
+
+def _bg_fetch_single_tab(tab_name: str, bus: dict):
+    """Fetch a single sheet into shared RAM silently without touching any user UI thread."""
+    try:
+        sess = _get_http_session()
+        r = sess.get(WEB_APP_URL, params={"key": SECRET_KEY, "sheet": tab_name}, timeout=20, verify=False).json()
+        if not r.get("ok"):
+            return False
+        df, raw_headers = _parse_rows_to_df(r.get("rows", []))
+        now = time.time()
+        with bus["lock"]:
+            bus["tables"][tab_name] = (df, raw_headers, now)
+            bus["versions"][tab_name] = int(bus["versions"].get(tab_name, 0)) + 1
+            bus["last_bg_sync_ts"] = now
+            bus["bg_sync_ok_count"] = int(bus.get("bg_sync_ok_count", 0)) + 1
+            bus["bg_sync_err"] = ""
+        return True
+    except Exception as ex:
+        with bus["lock"]:
+            bus["bg_sync_err"] = str(ex)[:120]
+        return False
+
+
+def _bg_sync_loop(bus: dict):
+    """Silent daemon loop refreshing core sheets in staggered intervals (never rate-limits GAS)."""
+    time.sleep(8)  # Let initial user request settle first
+    while True:
+        try:
+            for tab in _BG_SYNC_CORE_TABS:
+                _bg_fetch_single_tab(tab, bus)
+                time.sleep(1.5)
+        except Exception:
+            pass
+        time.sleep(max(45, int(AUTO_SYNC_SECONDS)))
+
+
+def _ensure_bg_sync_daemon():
+    """Start the single server-wide background sync thread exactly once."""
+    bus = _get_shared_erp_bus()
+    with bus["lock"]:
+        if bus.get("daemon_started"):
+            return
+        bus["daemon_started"] = True
+    t = threading.Thread(target=_bg_sync_loop, args=(bus,), daemon=True, name="kalpana-bg-sync")
+    t.start()
+
+
+def _trigger_async_tab_refresh(tab_name: str):
+    """Kick off an instant non-blocking background refresh for one sheet after a save."""
+    bus = _get_shared_erp_bus()
+    threading.Thread(
+        target=_bg_fetch_single_tab,
+        args=(tab_name, bus),
+        daemon=True,
+        name=f"kalpana-ref-{tab_name[:12]}",
+    ).start()
+
+
+def _record_user_presence(active_page: str):
+    """Track active LAN users in shared RAM (zero DB cost)."""
+    auth = st.session_state.get("auth_user") or {}
+    uname = str(auth.get("username", "")).strip()
+    if not uname:
+        return
+    bus = _get_shared_erp_bus()
+    now = time.time()
+    page_lbl = PAGE_LABELS.get(active_page, str(active_page).replace("_", " ").title())
+    with bus["lock"]:
+        bus["presence"][uname] = {
+            "name": str(auth.get("name", uname)),
+            "role": str(auth.get("role", "User")),
+            "page": page_lbl,
+            "ts": now,
+        }
+        # Prune idle entries > 5 mins
+        stale = [u for u, info in bus["presence"].items() if now - float(info.get("ts", 0)) > 300]
+        for u in stale:
+            bus["presence"].pop(u, None)
+
+
+def _record_shared_activity(tab_name: str, action: str):
+    auth = st.session_state.get("auth_user") or {}
+    nm = str(auth.get("name", "User")).split()[0]
+    lbl = PAGE_LABELS.get(tab_name, str(tab_name).replace("_", " "))
+    bus = _get_shared_erp_bus()
+    with bus["lock"]:
+        bus["activity"].insert(0, {
+            "user": nm,
+            "action": action.upper(),
+            "sheet": lbl,
+            "ts": time.time(),
+        })
+        bus["activity"] = bus["activity"][:15]
 
 
 @st.cache_data(ttl=1800, show_spinner=False)
@@ -1597,14 +1751,34 @@ def _get_sheet_bust(tab_name: str) -> int:
 
 
 def pull_sheet_to_store(tab_name: str, force_refresh: bool = False):
+    bus = _get_shared_erp_bus()
+    if not force_refresh:
+        with bus["lock"]:
+            shared = bus["tables"].get(tab_name)
+        if shared is not None:
+            df_sh, hdr_sh, upd_ts = shared
+            st.session_state[f"mem_df_{tab_name}"] = df_sh
+            st.session_state[f"headers_{tab_name}"] = hdr_sh
+            st.session_state[f"last_sync_{tab_name}"] = upd_ts
+            if tab_name == "Items_Master":
+                st.session_state.pop("_memo_items_opts", None)
+            elif tab_name == "Process_Master":
+                st.session_state.pop("_memo_proc_index", None)
+            if tab_name == "Employee_Master":
+                provision_employees_as_viewers(force=False)
+            return len(df_sh), hdr_sh
     bust = _get_sheet_bust(tab_name)
     if force_refresh:
         bust += 1
         st.session_state[f"cache_bust_{tab_name}"] = bust
     df, raw_headers = cached_parse_sheet_df(tab_name, bust)
+    now = time.time()
+    with bus["lock"]:
+        bus["tables"][tab_name] = (df, raw_headers, now)
+        bus["versions"][tab_name] = int(bus["versions"].get(tab_name, 0)) + 1
     st.session_state[f"mem_df_{tab_name}"] = df
     st.session_state[f"headers_{tab_name}"] = raw_headers
-    st.session_state[f"last_sync_{tab_name}"] = time.time()
+    st.session_state[f"last_sync_{tab_name}"] = now
     # Invalidate derived lookup caches for ONLY this tab
     if tab_name == "Items_Master":
         st.session_state.pop("_memo_items_opts", None)
@@ -1624,9 +1798,12 @@ def push_row_to_google(tab_name: str, action: str, data: dict, row_number: int =
         payload["rowNumber"] = row_number
     if action == "add" and tab_name in CRITICAL_ALERT_SHEETS:
         payload["notify"] = True
-    res = requests.post(WEB_APP_URL, json=payload, timeout=30, verify=False).json()
+    sess = _get_http_session()
+    res = sess.post(WEB_APP_URL, json=payload, timeout=25, verify=False).json()
     if res.get("ok"):
         log_audit(f"SHEET_{action.upper()}", f"Row {row_number or 'new'}", sheet=tab_name)
+        _record_shared_activity(tab_name, action)
+        _trigger_async_tab_refresh(tab_name)
         st.session_state["_motivate_event"] = {
             "sheet": tab_name,
             "action": action,
@@ -1637,6 +1814,16 @@ def push_row_to_google(tab_name: str, action: str, data: dict, row_number: int =
 
 def load_local_df(tab_name: str, auto_pull_if_missing: bool = True) -> pd.DataFrame:
     k = f"mem_df_{tab_name}"
+    bus = _get_shared_erp_bus()
+    with bus["lock"]:
+        shared = bus["tables"].get(tab_name)
+    if shared is not None:
+        df_sh, hdr_sh, upd_ts = shared
+        if float(upd_ts) > float(st.session_state.get(f"last_sync_{tab_name}", 0.0)):
+            st.session_state[k] = df_sh
+            st.session_state[f"headers_{tab_name}"] = hdr_sh
+            st.session_state[f"last_sync_{tab_name}"] = upd_ts
+            return df_sh
     if k in st.session_state and not st.session_state[k].empty:
         return st.session_state[k]
     if auto_pull_if_missing:
@@ -6552,6 +6739,135 @@ def _build_wo_job_card_html(wo_info: dict) -> str:
     )
 
 
+
+def _is_admin_user() -> bool:
+    return str((st.session_state.get("auth_user") or {}).get("role", "")).strip().lower() == "admin"
+
+
+def _live_sync_and_presence_badges_html() -> str:
+    bus = _get_shared_erp_bus()
+    now = time.time()
+    with bus["lock"]:
+        last_ts = float(bus.get("last_bg_sync_ts", 0.0) or 0.0)
+        online_cnt = sum(1 for info in bus.get("presence", {}).values() if now - float(info.get("ts", 0)) <= 300)
+    if last_ts > 0:
+        ago = max(0, int(now - last_ts))
+        sync_txt = f"{ago}s ago" if ago < 90 else f"{ago // 60}m ago"
+        sync_badge = f'<span style="background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:999px;padding:2px 8px;font-size:0.71rem;font-weight:800;">🟢 Auto-Sync {sync_txt}</span>'
+    else:
+        sync_badge = '<span style="background:#e0f2fe;color:#075985;border:1px solid #7dd3fc;border-radius:999px;padding:2px 8px;font-size:0.71rem;font-weight:800;">⚡ Fast RAM Ready</span>'
+    if _is_admin_user():
+        onl_badge = f'<span style="background:#f0f9ff;color:#1d4ed8;border:1px solid #93c5fd;border-radius:999px;padding:2px 8px;font-size:0.71rem;font-weight:800;">👥 {max(1, online_cnt)} Online</span>'
+        return sync_badge + onl_badge
+    return sync_badge
+
+
+def render_broadcast_notice_banner():
+    """Show live Admin Flash Announcement across ALL online LAN PCs (shared RAM, 0 lag)."""
+    bus = _get_shared_erp_bus()
+    with bus["lock"]:
+        bc = bus.get("broadcast")
+    if not bc or not bc.get("msg"):
+        return
+    lvl = str(bc.get("level", "info"))
+    bg, bdr, fg, icon = {
+        "urgent": ("linear-gradient(90deg,#fef2f2,#fee2e2)", "#ef4444", "#991b1b", "🚨"),
+        "warning": ("linear-gradient(90deg,#fffbeb,#fef3c7)", "#f59e0b", "#92400e", "⚠️"),
+        "success": ("linear-gradient(90deg,#ecfdf5,#d1fae5)", "#10b981", "#065f46", "🎉"),
+    }.get(lvl, ("linear-gradient(90deg,#eff6ff,#dbeafe)", "#3b82f6", "#1e3a8a", "📢"))
+    st.markdown(
+        f'<div style="background:{bg};border:1.5px solid {bdr};border-left:6px solid {bdr};border-radius:10px;'
+        f'padding:6px 14px;margin:4px 0 6px 0;color:{fg};font-size:0.84rem;font-weight:800;'
+        f'display:flex;align-items:center;justify-content:space-between;box-shadow:0 3px 10px rgba(15,23,42,0.08);">'
+        f'<span>{icon} ADMIN NOTICE: {escape(str(bc["msg"]))}</span>'
+        f'<span style="font-size:0.72rem;opacity:0.8;">— {escape(str(bc.get("by", "Admin")))}</span></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def render_quick_favorites_bar(active_page: str, active_dept: str):
+    """Per-user 1-click Pinned Favorite Pages bar (zero lag, session state)."""
+    favs = st.session_state.setdefault("user_pinned_pages", [
+        {"dept": "Live Center", "page": "__DASHBOARD__", "label": "Live Sale Order"},
+        {"dept": "Live Center", "page": "__OVERALL_DASHBOARD__", "label": "Overall Dashboard"},
+    ])
+    cur_lbl = PAGE_LABELS.get(active_page, str(active_page).replace("_", " ").title())
+    is_pinned = any(x["page"] == active_page for x in favs)
+
+    cols = st.columns([1.2] + [1.65] * min(len(favs), 5) + [1.35])
+    cols[0].markdown('<div style="padding-top:6px;font-size:0.76rem;font-weight:900;color:#1d4ed8;">⭐ Quick Pin:</div>', unsafe_allow_html=True)
+    for i, item in enumerate(favs[:5]):
+        if cols[i + 1].button(f"📌 {item['label'][:18]}", key=f"fav_go_{i}_{item['page']}", use_container_width=True):
+            st.session_state["active_dept"] = item["dept"]
+            st.session_state["active_page"] = item["page"]
+            try:
+                st.query_params["dept"] = item["dept"]
+                st.query_params["page"] = item["page"]
+            except Exception:
+                pass
+            st.rerun()
+    btn_txt = "✖ Unpin" if is_pinned else "➕ Pin Page"
+    if cols[-1].button(btn_txt, key="fav_toggle_cur", use_container_width=True):
+        if is_pinned:
+            st.session_state["user_pinned_pages"] = [x for x in favs if x["page"] != active_page]
+        else:
+            if len(favs) >= 5:
+                favs.pop(0)
+            favs.append({"dept": active_dept, "page": active_page, "label": cur_lbl})
+            st.session_state["user_pinned_pages"] = favs
+        st.rerun()
+
+
+def render_team_live_pulse_expander():
+    """Admin-ONLY Who's Online, Cross-PC Activity Feed & Live Broadcast Notice Sender."""
+    if not _is_admin_user():
+        return
+    bus = _get_shared_erp_bus()
+    now = time.time()
+    with bus["lock"]:
+        pres = [dict(v, username=k) for k, v in bus.get("presence", {}).items() if now - float(v.get("ts", 0)) <= 300]
+        acts = list(bus.get("activity", [])[:8])
+        cur_bc = bus.get("broadcast")
+    with st.expander(f"🛡️ Admin Panel: Live Team Pulse — {len(pres)} Online Now | {len(acts)} Recent Update(s)", expanded=False):
+        cp1, cp2 = st.columns(2)
+        with cp1:
+            st.markdown("**Active Users on LAN**")
+            if not pres:
+                st.caption("No active sessions yet.")
+            for info in sorted(pres, key=lambda x: x.get("ts", 0), reverse=True):
+                sec = max(0, int(now - float(info.get("ts", 0))))
+                tstr = f"{sec}s ago" if sec < 60 else f"{sec // 60}m ago"
+                st.markdown(f"- **{info['name']}** ({info['role']}) → `{info['page']}` · *{tstr}*")
+        with cp2:
+            st.markdown("**Live Activity Feed (All PCs)**")
+            if not acts:
+                st.caption("No edits saved in this server session yet.")
+            for a in acts:
+                sec = max(0, int(now - float(a.get("ts", 0))))
+                tstr = f"{sec}s ago" if sec < 60 else f"{sec // 60}m ago"
+                st.markdown(f"- **{a['user']}** `{a['action']}` on **{a['sheet']}** · *{tstr}*")
+        st.markdown("---") if False else st.write("")
+        st.markdown("**📢 Broadcast Flash Notice to ALL Online PCs (Instant)**")
+        with st.form("admin_broadcast_form", clear_on_submit=True):
+            bc1, bc2, bc3 = st.columns([6.4, 2.0, 1.6])
+            bmsg = bc1.text_input("Notice", placeholder="e.g., Today 4:00 PM dispatch cut-off — prioritize overdue SOs!", label_visibility="collapsed")
+            blvl = bc2.selectbox("Type", ["info", "warning", "urgent", "success"], label_visibility="collapsed")
+            bsend = bc3.form_submit_button("📢 Send", type="primary", use_container_width=True)
+        if bsend and bmsg.strip():
+            with bus["lock"]:
+                bus["broadcast"] = {
+                    "msg": bmsg.strip(),
+                    "level": blvl,
+                    "by": str((st.session_state.get("auth_user") or {}).get("name", "Admin")),
+                    "ts": time.time(),
+                }
+            st.rerun()
+        if cur_bc and st.button("🧹 Clear Active Broadcast Notice", key="admin_clr_bc"):
+            with bus["lock"]:
+                bus["broadcast"] = None
+            st.rerun()
+
+
 def render_top_smart_bar(lookups: dict):
     """Compact glowing Live Alert Bell + Global Smart Search right below the toolbar (zero extra API lag)."""
     df_l = st.session_state.get("mem_df_Live_Tracking", pd.DataFrame())
@@ -6578,6 +6894,7 @@ def render_top_smart_bar(lookups: dict):
         f'<span style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;border-radius:999px;padding:2px 9px;font-size:0.72rem;font-weight:800;">{n_cr} Overdue</span>'
         f'<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:2px 9px;font-size:0.72rem;font-weight:800;">{n_7d} Due ≤7d</span>'
         f'<span style="background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd;border-radius:999px;padding:2px 9px;font-size:0.72rem;font-weight:800;">{n_sh} Shortage SOs</span>'
+        f'{_live_sync_and_presence_badges_html()}'
         f'</div>',
         unsafe_allow_html=True,
     )
@@ -7490,11 +7807,16 @@ if tb4.button("Logout", type="secondary", use_container_width=True):
     _clear_auth_session(idle_expired=False)
     st.rerun()
 
+_ensure_bg_sync_daemon()
+_record_user_presence(active_page)
 lookups = build_reference_lookups()
 render_motivation_toast()
 if not st.session_state.get("lp_tv_kiosk_mode", False):
+    render_broadcast_notice_banner()
     render_top_smart_bar(lookups)
+    render_quick_favorites_bar(active_page, str(st.session_state.get("active_dept", "Live Center")))
     render_erp_chatbot_panel(lookups)
+    render_team_live_pulse_expander()
     render_daily_target_thermometer()
     render_3d_page_guide_strip(active_page)
 df_live = load_local_df("Live_Tracking") if active_page in ("__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__") else pd.DataFrame()
