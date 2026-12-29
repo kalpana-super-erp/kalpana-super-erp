@@ -750,7 +750,17 @@ def _load_logo_data_uri() -> str:
     prof = get_company_profile()
     if prof.get("logo_data_uri"):
         return str(prof["logo_data_uri"])
-    for p in (Path("logo.png"), Path("assets/logo.png"), Path("static/logo.png")):
+    _base_dir = Path(__file__).resolve().parent
+    for p in (
+        _base_dir / "assets" / "company_logo.png",
+        _base_dir / "assets" / "logo.png",
+        _base_dir / "logo.png",
+        _base_dir / "static" / "logo.png",
+        Path("assets/company_logo.png"),
+        Path("logo.png"),
+        Path("assets/logo.png"),
+        Path("static/logo.png"),
+    ):
         if p.exists():
             try:
                 return _file_to_data_uri(p, "image/png")
@@ -797,9 +807,11 @@ def _get_clean_motor_cards() -> list:
     base_dir = Path(__file__).resolve().parent
     search_roots = [
         base_dir / "assets" / "motors",
+        base_dir / "motors",
         base_dir / "assets",
         base_dir,
         Path("assets/motors"),
+        Path("motors"),
         Path("assets"),
         Path("."),
     ]
@@ -890,6 +902,12 @@ def render_login_gate():
             p = st.text_input("Password", type="password")
             ok = st.form_submit_button("Login", type="primary", use_container_width=True)
         if ok:
+            if u not in users_db and not st.session_state.get("emp_users_provisioned"):
+                try:
+                    pull_sheet_to_store("Employee_Master")
+                    users_db = st.session_state["users_db"]
+                except Exception:
+                    pass
             rec = users_db.get(u)
             if rec and rec.get("active", True) and rec.get("pw_hash") and _hash_password(p, rec.get("salt", "")) == rec.get("pw_hash"):
                 _sync_user_session(u)
@@ -5845,8 +5863,6 @@ elif active_page == "__EMPLOYEE_PERMISSIONS__":
     render_employee_permissions_page(show_header_card=True)
 elif active_page == "__DASHBOARD__":
     df_live_open = _filter_live_sale_orders_open_partial_pending(df_live)
-    render_colorful_screen_dashboard(df_live_open, "__DASHBOARD__", lookups)
-    render_color_legend()
 
     df_mapped_open = apply_customer_name_mapping(df_live_open, lookups) if not df_live_open.empty else pd.DataFrame()
     cust_col = next((c for c in df_mapped_open.columns if "customer" in c and "name" in c), None) if not df_mapped_open.empty else None
@@ -5859,6 +5875,10 @@ elif active_page == "__DASHBOARD__":
     cust_opts = ["ALL CUSTOMERS"]
     if cust_col:
         cust_opts += sorted({normalize_text_display(x) for x in df_mapped_open[cust_col].tolist() if normalize_text_display(x)}, key=str.lower)
+
+    # Render KPI placeholder at top so cards stay above filters & update dynamically with Customer/Search filters
+    dash_kpi_slot = st.empty()
+    render_color_legend()
 
     fc1, fc2, fc3 = st.columns([3.0, 2.6, 1.4])
     sel_customer = fc1.selectbox("Filter by Customer", cust_opts, key="live_so_cust_filter")
@@ -5892,6 +5912,25 @@ elif active_page == "__DASHBOARD__":
     n_cr = int((df_cat["_del_cat_code"] == "CROSSED").sum()) if n_all else 0
     n_7d = int((df_cat["_del_cat_code"] == "WITHIN_7_DAYS").sum()) if n_all else 0
     n_up = int((df_cat["_del_cat_code"] == "UPCOMING").sum()) if n_all else 0
+
+    df_sh_pending_kpi = _build_pending_so_shortage_materials_df(df_cust_view, lookups)
+    sh_mat_cnt = len(df_sh_pending_kpi)
+    if not df_cust_view.empty and sh_col and sh_col in df_cust_view.columns:
+        sh_orders_cnt = int(df_cust_view[sh_col].apply(lambda v: len(split_shortage_entries(v)) > 0).sum())
+    else:
+        sh_orders_cnt = 0
+    sh_orders_pct = round((sh_orders_cnt / n_all) * 100, 1) if n_all else 0.0
+    cross_pct = round((n_cr / n_all) * 100, 1) if n_all else 0.0
+    dash_scope_lbl = "Live Sheet" if (sel_customer == "ALL CUSTOMERS" and not search_q) else "Filtered View"
+    dash_kpi_slot.markdown(
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Total (Live Sale Order)</div><div class="kpi-val">{n_all:,}</div><div class="kpi-detail">{escape(dash_scope_lbl)} &bull; {time.strftime("%I:%M:%S %p")}</div></div>'
+        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Pending SO Shortage Materials</div><div class="kpi-val">{sh_mat_cnt:,}</div><div class="kpi-detail">Across {sh_orders_cnt:,} Order(s)</div></div>'
+        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Date Crossed</div><div class="kpi-val">{n_cr:,} ({cross_pct}%)</div><div class="kpi-detail">Overdue Records</div></div>'
+        f'<div class="kpi-card kpi-purple"><div class="kpi-label">Orders With Shortage</div><div class="kpi-val">{sh_orders_cnt:,} ({sh_orders_pct}%)</div><div class="kpi-detail">{sh_orders_cnt:,} / {n_all:,} Orders Affected</div></div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
 
     if not df_mapped_open.empty and cust_col:
         with st.expander("Customer-Wise Live Order Summary", expanded=False):
@@ -5951,7 +5990,7 @@ elif active_page == "__DASHBOARD__":
     if st.session_state.get("so_detail_idx") is not None and st.session_state.get("live_so_drawer_df") is not None:
         render_sale_order_detail_drawer(st.session_state["live_so_drawer_df"], lookups, "so_detail_idx")
 
-    df_sh_pending = _build_pending_so_shortage_materials_df(df_cust_view, lookups)
+    df_sh_pending = df_sh_pending_kpi
     st.markdown(f'<div class="screen-heading">Pending SO Shortage Materials ({len(df_sh_pending)})</div>', unsafe_allow_html=True)
     if not df_sh_pending.empty and has_action("export"):
         _download_table_button("Export Pending SO Shortage Materials", df_sh_pending, "Pending_SO_Shortage", "Pending_SO_Shortage_Materials", "dl_pending_so_sh")
