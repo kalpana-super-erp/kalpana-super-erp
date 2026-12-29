@@ -128,7 +128,7 @@ ALL_ACTIONS = [
 ]
 # =================================================
 DEPARTMENTS = {
-    "Live Center": ["__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__", "__LIVE_PRODUCTION__", "__ERP_GUIDE__"],
+    "Live Center": ["__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__", "__LIVE_PRODUCTION__"],
     "Masters": [
         "Customer_Master",
         "Items_Master",
@@ -200,6 +200,9 @@ DEPARTMENTS = {
         "__COMPANY_DETAILS__",
         "__EMPLOYEE_PERMISSIONS__",
     ],
+    "ERP Guide": [
+        "__ERP_GUIDE__",
+    ],
 }
 
 VIRTUAL_SHEET_PAGES = {"Work_Order_Master", "WO_Material_Issue", "BOM_Items", "BOM_Details"}
@@ -221,7 +224,7 @@ ROLE_PRESETS = {
         "actions": ["view", "add", "edit", "delete", "approve", "export", "bulk_import", "view_costs", "auto_sync"],
     },
     "Operator": {
-        "departments": ["Live Center", "Master Planning", "Sales & Dispatch", "Store", "Purchase", "Production", "Quality", "Maintenance"],
+        "departments": ["Live Center", "Master Planning", "Sales & Dispatch", "Store", "Purchase", "Production", "Quality", "Maintenance", "ERP Guide"],
         "pages": [
             "__DASHBOARD__", "__SO_360__", "__ERP_GUIDE__", "SO_Master", "GRN_Master", "Shortage_Master",
             "Inward_Master", "PO_Master", "Work_Order_Master", "WO_Material_Issue", "Job_Order_Master",
@@ -483,13 +486,150 @@ st.markdown(
     .login-form-card { background: #ffffff; border: 1px solid #94a3b8; border-top: 4px solid #1d4ed8; border-radius: 12px; padding: 14px 18px 6px 18px; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10); }
 
     .motor-gallery-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
-    .motor-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10); display: flex; flex-direction: column; }
+    .motor-card { background: #ffffff; border: 2px solid #93c5fd; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14); display: flex; flex-direction: column; transition: transform 0.28s ease, box-shadow 0.28s ease; }
+    .motor-card:hover { transform: perspective(800px) rotateY(4deg) translateY(-6px) scale(1.03); box-shadow: 0 16px 30px rgba(29, 78, 216, 0.26); }
     .motor-img-wrap { width: 100%; height: 190px; background: #ffffff; display: flex; align-items: center; justify-content: center; padding: 8px; overflow: hidden; }
     .motor-img-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .motor-card-title { padding: 8px 10px; font-size: 0.78rem; font-weight: 800; color: #0f172a; text-align: center; background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%); border-top: 1px solid #cbd5e1; }
     .motor-card-sub { padding: 0 10px 8px 10px; font-size: 0.69rem; font-weight: 600; color: #475569; text-align: center; background: #e2e8f0; }
     .login-bottom-strip { margin-top: 10px; text-align: center; font-size: 0.82rem; font-weight: 800; color: #0f172a; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 7px 12px; }
 
+    /* ===== GLOBAL 3D ANIMATED LOOK FOR ALL PAGES ===== */
+    @keyframes gShimmer {
+        0% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+        100% { background-position: 0% 50%; }
+    }
+    @keyframes gFloat {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-4px); }
+    }
+    @keyframes gFadeUp {
+        from { opacity: 0.72; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0px); }
+    }
+    .erp-banner {
+        background: linear-gradient(120deg, #091e3a, #1d4ed8, #0284c7, #0f766e, #4f46e5) !important;
+        background-size: 300% 300% !important;
+        animation: gShimmer 14s ease infinite !important;
+        padding: 10px 18px !important;
+        border-radius: 12px !important;
+        border: 1.5px solid rgba(255,255,255,0.28) !important;
+        border-bottom: 3px solid #38bdf8 !important;
+        box-shadow: 0 8px 22px rgba(9, 30, 58, 0.24) !important;
+    }
+    .erp-banner-logo {
+        width: 44px; height: 48px; object-fit: contain; background: #ffffff;
+        border-radius: 8px; padding: 2px; border: 2px solid #f59e0b;
+        box-shadow: 0 5px 14px rgba(0,0,0,0.25);
+        animation: gFloat 4.2s ease-in-out infinite;
+    }
+    .erp-banner-user-pill {
+        background: rgba(255,255,255,0.18);
+        border: 1px solid rgba(255,255,255,0.42);
+        border-radius: 999px;
+        padding: 5px 13px;
+        font-size: 0.78rem;
+        font-weight: 800;
+        color: #ffffff;
+    }
+    .freedom-menubar {
+        background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;
+        border: 1.5px solid #60a5fa !important;
+        border-left: 5px solid #1d4ed8 !important;
+        border-radius: 10px !important;
+        padding: 6px 9px !important;
+        box-shadow: 0 5px 14px rgba(29, 78, 216, 0.12) !important;
+    }
+    .dept-trigger {
+        border-radius: 7px !important;
+        font-size: 0.77rem !important;
+        font-weight: 800 !important;
+        padding: 6px 11px !important;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10) !important;
+        transition: transform 0.18s ease, box-shadow 0.18s ease !important;
+    }
+    .dept-hover-item:hover .dept-trigger {
+        transform: translateY(-2px) !important;
+        box-shadow: 0 6px 14px rgba(2, 132, 199, 0.30) !important;
+    }
+    .dept-trigger.erp-guide-pill {
+        background: linear-gradient(135deg, #7c3aed 0%, #ec4899 100%) !important;
+        color: #ffffff !important;
+        border-color: #6d28d9 !important;
+        text-decoration: none !important;
+        box-shadow: 0 4px 12px rgba(124, 58, 237, 0.32) !important;
+    }
+    .dept-trigger.erp-guide-pill:hover {
+        background: linear-gradient(135deg, #6d28d9 0%, #db2777 100%) !important;
+        transform: translateY(-2px) scale(1.03) !important;
+    }
+    .kpi-grid {
+        perspective: 1100px !important;
+        animation: gFadeUp 0.35s ease !important;
+    }
+    .kpi-card {
+        border-radius: 13px !important;
+        padding: 13px 15px !important;
+        border: 1.5px solid rgba(255,255,255,0.34) !important;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16) !important;
+        transform-style: preserve-3d !important;
+        transition: transform 0.25s ease, box-shadow 0.25s ease !important;
+    }
+    .kpi-card:hover {
+        transform: perspective(850px) translateY(-5px) rotateX(4deg) scale(1.02) !important;
+        box-shadow: 0 15px 30px rgba(15, 23, 42, 0.24) !important;
+    }
+    .ov-panel, .detail-drawer, .perm-card, .qc-panel, .qo-drill-drawer {
+        border-radius: 14px !important;
+        box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10) !important;
+        animation: gFadeUp 0.35s ease !important;
+        transition: transform 0.24s ease, box-shadow 0.24s ease !important;
+    }
+    .ov-panel:hover, .qc-panel:hover {
+        box-shadow: 0 12px 28px rgba(29, 78, 216, 0.15) !important;
+    }
+    .color-legend {
+        background: linear-gradient(90deg, #ffffff 0%, #eff6ff 100%) !important;
+        border: 1.5px solid #93c5fd !important;
+        border-radius: 9px !important;
+        padding: 7px 12px !important;
+        font-size: 0.78rem !important;
+        box-shadow: 0 3px 9px rgba(15, 23, 42, 0.07) !important;
+    }
+    .page-3d-strip {
+        background: linear-gradient(125deg, #0f172a, #1e3a8a, #0284c7, #0d9488);
+        background-size: 260% 260%;
+        animation: gShimmer 13s ease infinite, gFadeUp 0.32s ease;
+        color: #ffffff;
+        border-radius: 12px;
+        padding: 10px 16px;
+        margin: 2px 0 8px 0;
+        border: 1.5px solid rgba(255,255,255,0.28);
+        box-shadow: 0 7px 18px rgba(15, 23, 42, 0.18);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .page-3d-left { display: flex; align-items: center; gap: 11px; }
+    .page-3d-thumb {
+        width: 40px; height: 40px; object-fit: contain; background: #ffffff;
+        border-radius: 9px; padding: 3px; border: 1.5px solid #fbbf24;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.22);
+    }
+    .page-3d-title { font-size: 1.00rem; font-weight: 900; color: #ffffff; line-height: 1.15; }
+    .page-3d-sub { font-size: 0.74rem; color: #dbeafe; font-weight: 600; }
+    .page-3d-badge {
+        background: rgba(255,255,255,0.20);
+        border: 1px solid rgba(255,255,255,0.45);
+        border-radius: 999px;
+        padding: 4px 12px;
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: #ffffff;
+    }
     /* ===== BRIGHT, COLORFUL & HIGH-READABILITY GLOBAL THEME ===== */
     .stApp {
         background: linear-gradient(180deg, #f0f9ff 0%, #f8fafc 45%, #eef2ff 100%) !important;
@@ -866,7 +1006,7 @@ def can_access_page(dept_name: str, page_code: str) -> bool:
     if not u:
         return False
     role = u.get("role", "Viewer")
-    if role == "Admin" or page_code == "__ERP_GUIDE__":
+    if role == "Admin" or dept_name == "ERP Guide" or page_code == "__ERP_GUIDE__":
         return True
     if dept_name == "Manage App" or page_code in ("__MANAGE_APP__", "__COMPANY_DETAILS__", "__EMPLOYEE_PERMISSIONS__"):
         return False
@@ -6365,16 +6505,25 @@ if st.session_state["active_page"] not in dept_pages:
 active_page = st.session_state["active_page"]
 
 prof = get_company_profile()
+_global_logo_uri = _load_logo_data_uri()
 st.markdown(
-    f'<div class="erp-banner"><div><div class="erp-banner-title">{escape(prof["erp_title"])}</div>'
-    f'<div class="erp-banner-sub">{escape(prof["name"])} &bull; {escape(prof["since_text"])} &bull; 30-Min Auto Logout</div></div>'
-    f'<div class="erp-banner-sub"><b>{escape(active_user["name"])}</b> ({escape(active_user["role"])})</div></div>',
+    f'<div class="erp-banner">'
+    f'<div style="display:flex;align-items:center;gap:12px;">'
+    f'<img class="erp-banner-logo" src="{_global_logo_uri}" alt="Logo"/>'
+    f'<div><div class="erp-banner-title">{escape(prof["erp_title"])}</div>'
+    f'<div class="erp-banner-sub">{escape(prof["name"])} &bull; {escape(prof["since_text"])} &bull; {int(IDLE_TIMEOUT_SECONDS // 60)}-Min Auto Logout</div></div></div>'
+    f'<div class="erp-banner-user-pill">👤 {escape(active_user["name"])} &bull; {escape(active_user["role"])}</div></div>',
     unsafe_allow_html=True,
 )
 
 auth_tok = quote(str(st.session_state.get("_session_auth_token") or qp.get("auth", "") or ""))
 menu_html = ['<div class="freedom-menubar">']
 for dept in allowed_depts:
+    if dept == "ERP Guide":
+        g_href = f"?auth={auth_tok}&dept={quote(dept)}&page=__ERP_GUIDE__" if auth_tok else f"?dept={quote(dept)}&page=__ERP_GUIDE__"
+        g_cls = "dept-trigger erp-guide-pill active-dept" if active_page == "__ERP_GUIDE__" else "dept-trigger erp-guide-pill"
+        menu_html.append(f'<div class="dept-hover-item"><a class="{g_cls}" href="{g_href}" target="_self">✨ ERP Guide</a></div>')
+        continue
     d_cls = "dept-trigger active-dept" if dept == active_dept else "dept-trigger"
     subs = []
     for p in DEPARTMENTS[dept]:
@@ -6577,4 +6726,17 @@ elif active_page == "__SO_360__":
         render_sale_order_detail_drawer(sub_so, lookups, "so_360_idx")
         st.dataframe(style_erp_dataframe(prepare_display_dataframe(sub_so, lookups, "SO_360")), use_container_width=True, hide_index=True)
 else:
+    _pg_lbl = PAGE_LABELS.get(active_page, active_page.replace("_", " "))
+    _m_thumbs = [src for _, _, src in _get_clean_motor_cards() if src]
+    _thumb_uri = _m_thumbs[abs(hash(active_page)) % len(_m_thumbs)] if _m_thumbs else _global_logo_uri
+    st.markdown(
+        f'<div class="page-3d-strip">'
+        f'<div class="page-3d-left">'
+        f'<img class="page-3d-thumb" src="{escape(_thumb_uri)}" alt="Module Icon"/>'
+        f'<div><div class="page-3d-title">{escape(_pg_lbl)}</div>'
+        f'<div class="page-3d-sub">{escape(active_dept)} &bull; {escape(prof["name"])} &bull; Live Connected Sheet</div></div></div>'
+        f'<span class="page-3d-badge">⚡ 3D LIVE MODULE</span>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
     render_generic_sheet_page(active_page, lookups)
