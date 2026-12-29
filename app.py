@@ -489,7 +489,140 @@ st.markdown(
     .motor-card-sub { padding: 0 10px 8px 10px; font-size: 0.69rem; font-weight: 600; color: #475569; text-align: center; background: #e2e8f0; }
     .login-bottom-strip { margin-top: 10px; text-align: center; font-size: 0.82rem; font-weight: 800; color: #0f172a; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 7px 12px; }
 
-    [data-testid="stDataFrame"] td, [data-testid="stDataFrame"] th { white-space: normal !important; word-wrap: break-word !important; overflow-wrap: anywhere !important; line-height: 1.35 !important; }
+    /* ===== BRIGHT, COLORFUL & HIGH-READABILITY GLOBAL THEME ===== */
+    .stApp {
+        background: linear-gradient(180deg, #f0f9ff 0%, #f8fafc 45%, #eef2ff 100%) !important;
+        color: #0f172a !important;
+    }
+    .block-container {
+        font-size: 0.90rem !important;
+        color: #0f172a !important;
+    }
+    label, .stSelectbox label, .stTextInput label, .stNumberInput label,
+    .stDateInput label, .stMultiSelect label, .stTextArea label, .stRadio label,
+    [data-testid="stWidgetLabel"] p {
+        color: #0f172a !important;
+        font-weight: 800 !important;
+        font-size: 0.84rem !important;
+    }
+    input, textarea, [data-baseweb="select"] > div, [data-baseweb="input"] > div {
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        font-weight: 600 !important;
+        border-color: #60a5fa !important;
+    }
+    /* Crisp highlighted buttons across ALL pages */
+    .stButton > button, .stFormSubmitButton > button {
+        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+        color: #1e3a8a !important;
+        border: 2px solid #2563eb !important;
+        border-radius: 8px !important;
+        font-weight: 800 !important;
+        font-size: 0.83rem !important;
+        padding: 0.42rem 0.85rem !important;
+        box-shadow: 0 3px 8px rgba(37, 99, 235, 0.16) !important;
+        transition: all 0.15s ease !important;
+    }
+    .stButton > button:hover, .stFormSubmitButton > button:hover {
+        background: linear-gradient(135deg, #2563eb 0%, #0284c7 100%) !important;
+        color: #ffffff !important;
+        border-color: #1d4ed8 !important;
+        transform: translateY(-1px) !important;
+        box-shadow: 0 5px 14px rgba(29, 78, 216, 0.28) !important;
+    }
+    /* Primary action buttons (Save / Login / Open) */
+    .stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primary"],
+    button[data-testid="baseButton-primary"] {
+        background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%) !important;
+        color: #ffffff !important;
+        border: 2px solid #1e40af !important;
+        box-shadow: 0 4px 12px rgba(29, 78, 216, 0.30) !important;
+    }
+    .stButton > button[kind="primary"]:hover, .stFormSubmitButton > button[kind="primary"]:hover,
+    button[data-testid="baseButton-primary"]:hover {
+        background: linear-gradient(135deg, #1e40af 0%, #0369a1 100%) !important;
+        color: #ffffff !important;
+    }
+    /* Export / Download buttons in bright emerald green */
+    .stDownloadButton > button {
+        background: linear-gradient(135deg, #059669 0%, #10b981 100%) !important;
+        color: #ffffff !important;
+        border: 2px solid #047857 !important;
+        border-radius: 8px !important;
+        font-weight: 800 !important;
+        font-size: 0.83rem !important;
+        padding: 0.42rem 0.90rem !important;
+        box-shadow: 0 4px 10px rgba(5, 150, 105, 0.24) !important;
+        transition: all 0.15s ease !important;
+    }
+    .stDownloadButton > button:hover {
+        background: linear-gradient(135deg, #047857 0%, #059669 100%) !important;
+        color: #ffffff !important;
+        transform: translateY(-1px) !important;
+    }
+    /* Disabled buttons remain clearly readable */
+    .stButton > button:disabled {
+        background: #e2e8f0 !important;
+        color: #475569 !important;
+        border: 1.5px solid #94a3b8 !important;
+        opacity: 0.85 !important;
+        box-shadow: none !important;
+    }
+    /* Bright, crisp Pill Tabs */
+    [data-baseweb="tab-list"] {
+        gap: 6px !important;
+        background: #e2e8f0 !important;
+        padding: 5px 6px !important;
+        border-radius: 10px !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+    [data-baseweb="tab"] {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        font-weight: 800 !important;
+        font-size: 0.82rem !important;
+        border-radius: 7px !important;
+        padding: 6px 14px !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+    [data-baseweb="tab"][aria-selected="true"] {
+        background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%) !important;
+        color: #ffffff !important;
+        border-color: #1e40af !important;
+        box-shadow: 0 3px 8px rgba(29, 78, 216, 0.25) !important;
+    }
+    /* Brighter Expander headers */
+    [data-testid="stExpander"] details summary {
+        background: linear-gradient(90deg, #eff6ff 0%, #e0f2fe 100%) !important;
+        color: #0f172a !important;
+        font-weight: 800 !important;
+        border: 1.5px solid #93c5fd !important;
+        border-radius: 8px !important;
+    }
+    /* Sharper headings & banner text */
+    .erp-screen-title {
+        font-size: 0.96rem !important;
+        font-weight: 900 !important;
+        color: #0c4a6e !important;
+    }
+    .screen-heading {
+        font-size: 0.93rem !important;
+        font-weight: 900 !important;
+        color: #0f172a !important;
+        background: linear-gradient(90deg, #dbeafe 0%, #f0f9ff 100%) !important;
+        border-left: 5px solid #1d4ed8 !important;
+        padding: 6px 12px !important;
+    }
+    .kpi-label { font-size: 0.72rem !important; font-weight: 800 !important; }
+    .kpi-val { font-size: 1.32rem !important; font-weight: 900 !important; }
+    .kpi-detail { font-size: 0.74rem !important; font-weight: 700 !important; }
+    [data-testid="stDataFrame"] {
+        border: 1.5px solid #93c5fd !important;
+        border-radius: 8px !important;
+        overflow: hidden !important;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08) !important;
+    }
+    [data-testid="stDataFrame"] td, [data-testid="stDataFrame"] th { white-space: normal !important; word-wrap: break-word !important; overflow-wrap: anywhere !important; line-height: 1.42 !important; font-size: 0.84rem !important; font-weight: 600 !important; color: #0f172a !important; }
     @media (max-width: 900px) { .motor-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 768px) {
         .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -1230,14 +1363,14 @@ def _get_http_session():
     return s
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def cached_fetch_tabs(bust: int = 0):
     sess = _get_http_session()
     r = sess.get(WEB_APP_URL, params={"key": SECRET_KEY}, timeout=15, verify=False).json()
     return r.get("sheets", []) if r.get("ok") else []
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def cached_fetch_sheet_rows(tab_name: str, cache_bust: int = 0):
     sess = _get_http_session()
     r = sess.get(WEB_APP_URL, params={"key": SECRET_KEY, "sheet": tab_name}, timeout=25, verify=False).json()
@@ -1246,7 +1379,7 @@ def cached_fetch_sheet_rows(tab_name: str, cache_bust: int = 0):
     return r.get("rows", [])
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def cached_parse_sheet_df(tab_name: str, cache_bust: int = 0):
     rows = cached_fetch_sheet_rows(tab_name, cache_bust)
     if not rows:
@@ -5764,11 +5897,10 @@ if not st.session_state["masters_initialized"]:
     _init_bust = int(st.session_state.get("cache_bust", 0))
     # Load ONLY core tabs in parallel at startup; other tabs lazy-load on first visit!
     _core_tabs = [
-        "Employee_Master", "LIST OF MACHINERIES",
-        "Work_Order_Master", "WO_Material_Issue",
-        "Production_Plan", "Production_Actual",
-        "Live_Tracking", "SO_Master",
-        "BOM_Header", "BOM_Details",
+        "Employee_Master",
+        "Customer_Master",
+        "Live_Tracking",
+        "SO_Master",
     ]
     with st.spinner("Fast-loading ERP data in parallel..."):
         try:
@@ -5779,7 +5911,7 @@ if not st.session_state["masters_initialized"]:
         def _fetch_one(tab_n):
             return tab_n, cached_parse_sheet_df(tab_n, _init_bust)
 
-        with ThreadPoolExecutor(max_workers=8) as _ex:
+        with ThreadPoolExecutor(max_workers=6) as _ex:
             _futs = {_ex.submit(_fetch_one, t): t for t in _core_tabs}
             for _fut in as_completed(_futs):
                 _tn = _futs[_fut]
@@ -5851,7 +5983,7 @@ if tb4.button("Logout", type="secondary", use_container_width=True):
     st.rerun()
 
 lookups = build_reference_lookups()
-df_live = load_local_df("Live_Tracking")
+df_live = load_local_df("Live_Tracking") if active_page in ("__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__") else pd.DataFrame()
 
 if active_page == "__OVERALL_DASHBOARD__":
     render_overall_dashboard_calendar_view(df_live, lookups)
