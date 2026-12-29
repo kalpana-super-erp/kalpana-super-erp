@@ -6786,7 +6786,9 @@ def render_broadcast_notice_banner():
 
 
 def render_quick_favorites_bar(active_page: str, active_dept: str):
-    """Per-user 1-click Pinned Favorite Pages bar (zero lag, session state)."""
+    """Per-user 1-click Pinned Favorite Pages drawer (opens cleanly from ⭐ Pins button)."""
+    if not st.session_state.get("erp_pins_open", False):
+        return
     favs = st.session_state.setdefault("user_pinned_pages", [
         {"dept": "Live Center", "page": "__DASHBOARD__", "label": "Live Sale Order"},
         {"dept": "Live Center", "page": "__OVERALL_DASHBOARD__", "label": "Overall Dashboard"},
@@ -6819,8 +6821,8 @@ def render_quick_favorites_bar(active_page: str, active_dept: str):
 
 
 def render_team_live_pulse_expander():
-    """Admin-ONLY Who's Online, Cross-PC Activity Feed & Live Broadcast Notice Sender."""
-    if not _is_admin_user():
+    """Admin-ONLY Who's Online, Cross-PC Activity Feed & Live Broadcast Notice Sender (drawer)."""
+    if not _is_admin_user() or not st.session_state.get("erp_admin_pulse_open", False):
         return
     bus = _get_shared_erp_bus()
     now = time.time()
@@ -6828,7 +6830,7 @@ def render_team_live_pulse_expander():
         pres = [dict(v, username=k) for k, v in bus.get("presence", {}).items() if now - float(v.get("ts", 0)) <= 300]
         acts = list(bus.get("activity", [])[:8])
         cur_bc = bus.get("broadcast")
-    with st.expander(f"🛡️ Admin Panel: Live Team Pulse — {len(pres)} Online Now | {len(acts)} Recent Update(s)", expanded=False):
+    with st.expander(f"🛡️ Admin Panel: Live Team Pulse — {len(pres)} Online Now | {len(acts)} Recent Update(s)", expanded=True):
         cp1, cp2 = st.columns(2)
         with cp1:
             st.markdown("**Active Users on LAN**")
@@ -6868,8 +6870,8 @@ def render_team_live_pulse_expander():
             st.rerun()
 
 
-def render_top_smart_bar(lookups: dict):
-    """Compact glowing Live Alert Bell + Global Smart Search right below the toolbar (zero extra API lag)."""
+def render_top_smart_bar(lookups: dict, active_page: str = "", active_dept: str = ""):
+    """Ultra-clean SINGLE-LINE Smart Command Bar (zero clutter, instant access to everything)."""
     df_l = st.session_state.get("mem_df_Live_Tracking", pd.DataFrame())
     n_cr = n_7d = n_sh = 0
     if df_l is not None and not df_l.empty:
@@ -6887,37 +6889,93 @@ def render_top_smart_bar(lookups: dict):
         if not df_op.empty and sh_c:
             n_sh = int(df_op[sh_c].apply(lambda v: len(split_shortage_entries(v)) > 0).sum())
 
-    c_alert, c_srch, c_bot, c_md = st.columns([3.8, 3.0, 1.4, 1.8])
+    is_adm = _is_admin_user()
+    can_exp = has_action("export")
+    bus = _get_shared_erp_bus()
+    now = time.time()
+    with bus["lock"]:
+        last_ts = float(bus.get("last_bg_sync_ts", 0.0) or 0.0)
+        online_cnt = sum(1 for info in bus.get("presence", {}).values() if now - float(info.get("ts", 0)) <= 300)
+    if last_ts > 0:
+        ago = max(0, int(now - last_ts))
+        sync_txt = f"{ago}s" if ago < 90 else f"{ago // 60}m"
+        sync_pill = f'<span style="background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:999px;padding:2px 7px;font-size:0.70rem;font-weight:800;white-space:nowrap;">🟢 {sync_txt}</span>'
+    else:
+        sync_pill = '<span style="background:#e0f2fe;color:#075985;border:1px solid #7dd3fc;border-radius:999px;padding:2px 7px;font-size:0.70rem;font-weight:800;white-space:nowrap;">⚡ RAM</span>'
+
+    # Inject tight, neat command-bar styling once
+    st.markdown(
+        """
+        <style>
+        .cmd-pills-bar {
+            display: flex; align-items: center; flex-wrap: nowrap; gap: 5px; overflow-x: auto;
+            background: linear-gradient(90deg, #ffffff 0%, #f8fafc 100%);
+            border: 1.5px solid #93c5fd; border-radius: 10px; padding: 6px 10px;
+            box-shadow: 0 2px 8px rgba(15,23,42,0.06); min-height: 38px;
+        }
+        .cmd-pills-bar::-webkit-scrollbar { height: 0px; }
+        div[data-testid="stVerticalBlock"] { gap: 0.42rem; }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    col_spec = [4.0, 2.7, 0.88, 0.88]
+    if is_adm:
+        col_spec.append(0.96)
+    if can_exp:
+        col_spec.append(1.05)
+    cols = st.columns(col_spec)
+    c_alert, c_srch, c_bot, c_pin = cols[0], cols[1], cols[2], cols[3]
+    idx = 4
+    c_adm = cols[idx] if is_adm else None
+    if is_adm:
+        idx += 1
+    c_md = cols[idx] if can_exp else None
+
     c_alert.markdown(
-        f'<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;background:#ffffff;border:1.5px solid #93c5fd;border-radius:9px;padding:5px 10px;box-shadow:0 3px 9px rgba(15,23,42,0.08);">'
-        f'<span style="font-weight:900;font-size:0.78rem;color:#0f172a;">🔔 Live Alerts:</span>'
-        f'<span style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;border-radius:999px;padding:2px 9px;font-size:0.72rem;font-weight:800;">{n_cr} Overdue</span>'
-        f'<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:2px 9px;font-size:0.72rem;font-weight:800;">{n_7d} Due ≤7d</span>'
-        f'<span style="background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd;border-radius:999px;padding:2px 9px;font-size:0.72rem;font-weight:800;">{n_sh} Shortage SOs</span>'
-        f'{_live_sync_and_presence_badges_html()}'
+        f'<div class="cmd-pills-bar">'
+        f'<span style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;border-radius:999px;padding:2px 8px;font-size:0.71rem;font-weight:800;white-space:nowrap;">🔴 {n_cr} Overdue</span>'
+        f'<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;font-size:0.71rem;font-weight:800;white-space:nowrap;">🟡 {n_7d} ≤7d</span>'
+        f'<span style="background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd;border-radius:999px;padding:2px 8px;font-size:0.71rem;font-weight:800;white-space:nowrap;">📦 {n_sh} Short</span>'
+        f'{sync_pill}'
         f'</div>',
         unsafe_allow_html=True,
     )
     gq = c_srch.text_input(
         "Global Search",
-        placeholder="🔎 Quick Search SO / WO / Customer / Part / Machine...",
+        placeholder="🔎 Search SO / WO / Customer / Part...",
         label_visibility="collapsed",
         key="global_smart_search_q",
     ).strip()
+
     bot_open = bool(st.session_state.get("erp_chatbot_open", False))
-    bot_lbl = "✖ Close Bot" if bot_open else "🤖 Chat Bot"
-    if c_bot.button(bot_lbl, key="top_toggle_erp_chatbot", use_container_width=True):
+    if c_bot.button("✖ Bot" if bot_open else "🤖 Bot", key="top_toggle_erp_chatbot", use_container_width=True, help="Open Smart ERP Chat Bot"):
         st.session_state["erp_chatbot_open"] = not bot_open
         st.rerun()
-    if has_action("export"):
+
+    pin_open = bool(st.session_state.get("erp_pins_open", False))
+    if c_pin.button("✖ Pins" if pin_open else "⭐ Pins", key="top_toggle_pins", use_container_width=True, help="Quick Pin Favorite Pages"):
+        st.session_state["erp_pins_open"] = not pin_open
+        st.rerun()
+
+    if is_adm and c_adm is not None:
+        adm_open = bool(st.session_state.get("erp_admin_pulse_open", False))
+        lbl_adm = f"✖ ({max(1, online_cnt)})" if adm_open else f"🛡️ {max(1, online_cnt)}"
+        if c_adm.button(lbl_adm, key="top_toggle_admin_pulse", use_container_width=True, help="Admin Panel: Live Team Pulse & Broadcast Notice"):
+            st.session_state["erp_admin_pulse_open"] = not adm_open
+            st.rerun()
+
+    if can_exp and c_md is not None:
         md_html = _build_md_morning_report_html(lookups)
         c_md.download_button(
-            "📥 Today's MD Report",
+            "📥 MD Rpt",
             data=md_html.encode("utf-8"),
             file_name=f"Kalpana_MD_Report_{date.today().isoformat()}.html",
             mime="text/html",
             key="top_dl_md_report",
             use_container_width=True,
+            help="Download Today's Printable MD Morning Report",
         )
 
     if gq:
@@ -6941,7 +6999,6 @@ def render_top_smart_bar(lookups: dict):
                     st.dataframe(prepare_display_dataframe(sub, lookups, sh), use_container_width=True, hide_index=True, height=min(210, 44 + 34 * len(sub)))
             if not found_any:
                 st.info(f"No matches found in loaded sheets for '{gq}'. Open that module once or click Reload All to index more sheets.")
-
 
 
 # ================= 3D HUMAN CONTEXT GUIDE + SMART ERP CHATBOT (ZERO-LAG, ENGLISH) =================
@@ -6974,13 +7031,13 @@ def render_3d_page_guide_strip(active_page: str):
         tip = f"Saving an entry in {lbl} updates live data & shows the 3D mascot. Need help? Click 🤖 Chat Bot above."
     st.markdown(
         f"""
-        <div style="display:flex;align-items:center;gap:10px;background:linear-gradient(90deg,#eff6ff 0%,#ffffff 55%,#f0fdf4 100%);
-        border:1.5px solid #bfdbfe;border-left:5px solid #2563eb;border-radius:12px;padding:5px 12px;margin:4px 0 8px 0;
-        box-shadow:0 3px 10px rgba(15,23,42,0.06);">
-            {_human_mascot_html(size_px=38)}
-            <div style="line-height:1.3;">
-                <span style="font-weight:900;font-size:0.80rem;color:#1d4ed8;">{escape(title)}:</span>
-                <span style="font-weight:600;font-size:0.79rem;color:#0f172a;"> {escape(tip)}</span>
+        <div style="display:flex;align-items:center;gap:8px;background:linear-gradient(90deg,#eff6ff 0%,#ffffff 65%,#f0fdf4 100%);
+        border:1px solid #bfdbfe;border-left:4px solid #2563eb;border-radius:9px;padding:3px 10px;margin:1px 0 4px 0;
+        box-shadow:0 2px 6px rgba(15,23,42,0.04);">
+            {_human_mascot_html(size_px=28)}
+            <div style="line-height:1.25;font-size:0.77rem;">
+                <span style="font-weight:900;color:#1d4ed8;">{escape(title)}:</span>
+                <span style="font-weight:600;color:#1e293b;"> {escape(tip)}</span>
             </div>
         </div>
         """,
@@ -7616,16 +7673,32 @@ def render_erp_guide_3d_page():
     ])
 
     with t_hl:
+        _g = globals()
         highlights = [
             ("#1d4ed8", "📊 Live Sale Order & Shortage %", "Tracks only Open/Partial orders with dynamic KPI cards: Total Orders, Pending SO Shortage Materials, Date Crossed % & Orders With Shortage %."),
-            ("#059669", "🏭 Live Production Command Center", "Real-time machine boxes (61+ List of Machineries + Assembly Lines A, B, C) showing Plan, Actual, Balance, Reject & Achievement %."),
+            ("#059669", "🏭 Live Production Command Center", "Real-time machine boxes (61+ List of Machineries + Assembly Lines A, B, C) showing Plan, Actual, Balance, Reject, Achievement % & TV Kiosk Mode (60s auto-refresh)."),
             ("#7c3aed", "🧬 Multi-Level BOM Explorer", "Visual tree view (Main → Sub-Assembly → Child) merged with Process_Master cycle times, scrap & RP qty with Excel export."),
             ("#d97706", "📅 Delivery Motor Plan Calendar", "Color-coded monthly calendar (Upcoming Blue, Crossed Red, Completed Green) — click any date box to inspect scheduled orders."),
             ("#be123c", "🎯 Quality Objectives & 7 QC Tools", "Department-wise Quality Objectives drill-down plus interactive Ishikawa Fishbone (SVG download), Pareto, Check Sheet & Control analysis."),
-            ("#0284c7", "🏆 HR Employee Rank Cards", "Auto-computes weighted performance score (Attendance 25%, Production 30%, Quality 25%, Tasks 20% + Kaizen bonus) with Grades A+ to C."),
-            ("#0f766e", "⚡ High-Speed Smart Caching", f"Parallel startup load + 30-min in-memory cache + lazy-loading per page + instant Sync Sheet / Reload All controls (Auto-sync target: {auto_sync_s}s)."),
-            ("#6d28d9", "🔄 Zero-Touch Auto-Updating Guide", "This tab reads live DEPARTMENTS, PAGE_LABELS, ROLE_PRESETS, ALL_ACTIONS & app.py file metadata — any future code update reflects here automatically!"),
+            ("#0284c7", "🏆 HR Employee Rank Cards & Badges", "Auto-computes weighted score (Attendance 25%, Production 30%, Quality 25%, Tasks 20% + Kaizen bonus) with Star, Zero Defect, Kaizen & Target Hit badges."),
         ]
+        # Auto-detected live enhancements (appear automatically when present in app.py!)
+        if "render_erp_chatbot_panel" in _g:
+            highlights.append(("#7c3aed", "🤖 Smart ERP Chat Bot (🤖 Bot)", "Click '🤖 Bot' in the top command bar to ask live counts, overdue orders, shortages, page locations, or security tips with instant cached answers."))
+        if "_human_mascot_html" in _g:
+            highlights.append(("#2563eb", "🧑‍🔧 Realistic 3D Engineer Mascot", "Built-in animated 3D engineer guide on the Login page, page guidance ribbons, Chat Bot header, and celebration popup on every saved entry (zero lag)."))
+        if "render_quick_favorites_bar" in _g:
+            highlights.append(("#d97706", "⭐ Quick Pin Favorite Pages (⭐ Pins)", "Pin up to 5 frequently used pages from any department for 1-click navigation right from the top command bar."))
+        if "render_broadcast_notice_banner" in _g and "render_team_live_pulse_expander" in _g:
+            highlights.append(("#dc2626", "📢 Admin Team Pulse & Flash Notice", "Admin-only panel ('🛡️' button) showing who is online on LAN, real-time cross-PC activity feed & instant flash announcements across all PCs."))
+        if "_get_shared_erp_bus" in _g and "_ensure_bg_sync_daemon" in _g:
+            highlights.append(("#0f766e", "⚡ Shared RAM Bus & Silent Auto-Sync", f"All LAN PCs share one thread-safe RAM copy while a background daemon silently syncs core sheets every ~{auto_sync_s}s — zero hangs, zero spinners."))
+        if "render_exception_fast_report" in _g or "_build_md_morning_report_html" in _g:
+            highlights.append(("#0369a1", "📥 MD Report & 10-Sec Fast Analytics", "1-click printable '📥 MD Rpt' download, 10-second Exception Report, 30-day Production vs Rejection trend chart & Daily Target Thermometer."))
+        if "_build_wo_job_card_html" in _g or "CRITICAL_ALERT_SHEETS" in _g:
+            highlights.append(("#9333ea", "🏷️ Barcode Job Card & Auto-Mail Hooks", "Printable SVG-barcode WO Job Cards, 1-click WhatsApp order summary copy, Purchase Priority aggregator & instant alert hooks (NC, Breakdown, Leave)."))
+        highlights.append(("#6d28d9", "🔄 Zero-Touch Auto-Updating Guide", "Reads live DEPARTMENTS, PAGE_LABELS, ROLE_PRESETS, ALL_ACTIONS, active feature hooks & app.py metadata — future code updates appear here automatically!"))
+
         st.markdown(
             '<div class="eg-cards-grid">'
             + "".join(
@@ -7650,6 +7723,8 @@ def render_erp_guide_3d_page():
             ("🌐 Local Network (LAN) Isolation", "Runs internally on local IP (0.0.0.0:8502) without exposing the ERP to the public internet, controlled by Windows & K7 Firewall."),
             ("☁️ Live Google Sheet Backup", "All transactions write directly to Google Sheets via Apps Script backend — local PC restarts never lose business records."),
             ("👁️ Read-Only Safe Viewer Mode", "All Employee_Master staff default to safe Viewer access (view + export only), preventing accidental edits or deletions."),
+            ("🛡️ Admin-Only Team Pulse & Broadcast", "Live online user lists, cross-PC activity feeds & Broadcast Flash Notice controls are strictly locked to Admin logins only."),
+            ("⚡ Pooled Non-Blocking Sync Guard", "Uses keep-alive HTTP connection pooling and staggered background refreshes to prevent multi-PC freezes and Google Apps Script rate limits."),
         ]
         st.markdown(
             '<div class="eg-cards-grid">'
@@ -7813,11 +7888,12 @@ lookups = build_reference_lookups()
 render_motivation_toast()
 if not st.session_state.get("lp_tv_kiosk_mode", False):
     render_broadcast_notice_banner()
-    render_top_smart_bar(lookups)
+    render_top_smart_bar(lookups, active_page, str(st.session_state.get("active_dept", "Live Center")))
     render_quick_favorites_bar(active_page, str(st.session_state.get("active_dept", "Live Center")))
     render_erp_chatbot_panel(lookups)
     render_team_live_pulse_expander()
-    render_daily_target_thermometer()
+    if active_page in ("__OVERALL_DASHBOARD__", "Live_Production", "Production_Actual", "Production_Plan"):
+        render_daily_target_thermometer()
     render_3d_page_guide_strip(active_page)
 df_live = load_local_df("Live_Tracking") if active_page in ("__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__") else pd.DataFrame()
 
