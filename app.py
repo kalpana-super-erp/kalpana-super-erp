@@ -1157,59 +1157,50 @@ def render_login_gate():
     if st.session_state.get("_idle_logged_out_msg"):
         st.warning("Session expired after 30 minutes of inactivity. Please sign in again.")
 
-    # 3D Animated Human Welcome Guide on Login Page (zero-lag inline SVG + CSS)
-    st.markdown(
-        f"""
-        <style>
-        @keyframes loginFloat {{ 0%,100% {{ transform: translateY(0px); }} 50% {{ transform: translateY(-5px); }} }}
-        @keyframes armWaveLogin {{ 0%,100% {{ transform: rotate(0deg); transform-origin: 58px 53px; }} 50% {{ transform: rotate(-18deg); transform-origin: 58px 53px; }} }}
-        @keyframes bubbleFade {{ 0% {{ opacity: 0; transform: translateY(4px); }} 8%,92% {{ opacity: 1; transform: translateY(0); }} 100% {{ opacity: 0.96; transform: translateY(0); }} }}
-        .login-mascot-wrap {{
-            display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap;
-            background: linear-gradient(120deg, #eff6ff 0%, #fefce8 50%, #ecfdf5 100%);
-            border: 2px solid #93c5fd; border-radius: 16px; padding: 10px 18px; margin: 4px 0 12px 0;
-            box-shadow: 0 8px 22px rgba(29,78,216,0.12), inset 0 1px 0 #ffffff;
-        }}
-        .login-mascot-fig {{ animation: loginFloat 2.8s ease-in-out infinite; flex-shrink: 0; }}
-        .login-mascot-fig .mascot-arm {{ animation: armWaveLogin 0.7s ease-in-out infinite; }}
-        .login-speech-bubble {{
-            position: relative; background: #ffffff; border: 2px solid #2563eb; border-radius: 16px;
-            padding: 10px 16px; max-width: 560px; box-shadow: 0 6px 16px rgba(37,99,235,0.14);
-            animation: bubbleFade 1.2s ease;
-        }}
-        .login-speech-bubble:before {{
-            content: ""; position: absolute; left: -12px; top: 50%; transform: translateY(-50%);
-            border-width: 9px 12px 9px 0; border-style: solid;
-            border-color: transparent #2563eb transparent transparent;
-        }}
-        .login-speech-title {{ font-size: 1.0rem; font-weight: 900; color: #1d4ed8; margin-bottom: 2px; }}
-        .login-speech-msg {{ font-size: 0.88rem; font-weight: 700; color: #0f172a; line-height: 1.38; }}
-        .login-speech-tip {{ font-size: 0.76rem; font-weight: 700; color: #047857; margin-top: 4px; }}
-        </style>
-        <div class="login-mascot-wrap">
-            <div class="login-mascot-fig">{_human_mascot_3d_svg()}</div>
-            <div class="login-speech-bubble">
-                <div class="login-speech-title">👋 Welcome to Kalpana Super ERP!</div>
-                <div class="login-speech-msg">
-                    Username &amp; Password podunga — unga password-ai safe-a save vechukonga! 🔐<br/>
-                    Login aanathum <span style="color:#7c3aed;">🤖 ERP Chat Bot</span> ungalukku ella page &amp; live details-um solli tharum!
-                </div>
-                <div class="login-speech-tip">✅ Tip: Chrome password save use pannunga &bull; Shared office PC na velai mudinjudhu Logout pannunga (30-min auto logout safety irukku).</div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    col_l, col_m, col_r = st.columns([3.2, 4.6, 3.2], gap="medium")
+    col_l, col_m, col_r = st.columns([3.3, 4.4, 3.3], gap="medium")
     with col_l:
         st.markdown(
-            '<div class="login-side-card">'
-            '<div style="font-weight:900;color:#091e3a;margin-bottom:4px;">ERP Advantages</div>'
-            '&bull; Live Sale Order &amp; Shortage Tracking<br/>'
-            '&bull; Department-Wise Quality Objectives<br/>'
-            '&bull; Role-Based Access &amp; Audit Trail<br/>'
-            '&bull; Instant Excel Export &amp; Sheet Sync'
-            '</div>',
+            f"""
+            <style>
+            @keyframes mascotBreathe {{
+                0%, 100% {{ transform: translateY(0px) rotate(0deg) scale(1); }}
+                50% {{ transform: translateY(-4px) rotate(1.2deg) scale(1.03); }}
+            }}
+            .login-mascot-card {{
+                background: linear-gradient(145deg, #eff6ff 0%, #ffffff 55%, #ecfdf5 100%);
+                border: 2px solid #93c5fd;
+                border-radius: 14px;
+                padding: 12px 14px;
+                box-shadow: 0 8px 20px rgba(29,78,216,0.12);
+                text-align: center;
+                height: 100%;
+            }}
+            .login-mascot-bubble {{
+                position: relative;
+                background: #ffffff;
+                border: 1.5px solid #2563eb;
+                border-radius: 12px;
+                padding: 8px 10px;
+                margin-top: 8px;
+                text-align: left;
+                box-shadow: 0 4px 12px rgba(37,99,235,0.10);
+            }}
+            .login-mascot-title {{ font-size: 0.88rem; font-weight: 900; color: #1d4ed8; margin-bottom: 3px; }}
+            .login-mascot-msg {{ font-size: 0.78rem; font-weight: 600; color: #0f172a; line-height: 1.38; }}
+            .login-mascot-tip {{ font-size: 0.72rem; font-weight: 700; color: #047857; margin-top: 5px; border-top: 1px dashed #cbd5e1; padding-top: 4px; }}
+            </style>
+            <div class="login-mascot-card">
+                <div style="display:flex;justify-content:center;">{_human_mascot_html(size_px=112)}</div>
+                <div class="login-mascot-bubble">
+                    <div class="login-mascot-title">👋 Welcome to Kalpana Super ERP!</div>
+                    <div class="login-mascot-msg">
+                        Enter your <b>Username &amp; Password</b> to sign in and keep your password saved securely.<br/>
+                        After login, use the <b>🤖 Chat Bot</b> for instant live orders, pages &amp; help.
+                    </div>
+                    <div class="login-mascot-tip">🔐 Safe Login &bull; 30-Min Auto-Logout Guard</div>
+                </div>
+            </div>
+            """,
             unsafe_allow_html=True,
         )
     with col_m:
@@ -1245,6 +1236,12 @@ def render_login_gate():
             '&bull; Double Side Shaft Vibrator Motors<br/>'
             '&bull; Long Shaft Motors<br/>'
             '&bull; Brake Motors &amp; Custom OEM'
+            '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;">'
+            '<div style="font-weight:900;color:#1d4ed8;margin-bottom:4px;">Quick Access &amp; Security</div>'
+            '&bull; Role-Based Access &amp; Audit Trail<br/>'
+            '&bull; Live Google Sheet Sync<br/>'
+            '&bull; <b>Tip:</b> Always log out on shared PCs'
+            '</div>'
             '</div>',
             unsafe_allow_html=True,
         )
@@ -6174,6 +6171,46 @@ def _human_mascot_3d_svg() -> str:
     )
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def _load_mascot_data_uri() -> str:
+    """Load real 3D engineer mascot image from local disk (cached in RAM, 0 ms lag)."""
+    base_dir = Path(__file__).resolve().parent
+    candidates = []
+    for folder in (base_dir / "assets", base_dir / "motors", base_dir, Path("assets"), Path("motors"), Path(".")):
+        for name in ("mascot_3d.png", "mascot_3d.jpg", "mascot_3d.jpeg", "mascot_3d.webp", "mascot.png", "mascot.jpg"):
+            candidates.append(folder / name)
+    for fp in candidates:
+        try:
+            if fp.exists() and fp.is_file():
+                ext = fp.suffix.lower().lstrip(".")
+                mime = "jpeg" if ext in ("jpg", "jpeg") else ext
+                b64 = base64.b64encode(fp.read_bytes()).decode("ascii")
+                return f"data:image/{mime};base64,{b64}"
+        except Exception:
+            continue
+    return ""
+
+
+def _human_mascot_html(size_px: int = 84, extra_style: str = "", rounded: bool = True) -> str:
+    """Render realistic 3D animated engineer mascot (local image with CSS 3D motion, SVG fallback)."""
+    uri = _load_mascot_data_uri()
+    if uri:
+        rad = "50%" if rounded else "14px"
+        return (
+            f'<img src="{uri}" alt="ERP 3D Assistant" '
+            f'style="width:{size_px}px;height:{size_px}px;object-fit:cover;object-position:top center;'
+            f'border-radius:{rad};border:2.5px solid #93c5fd;'
+            f'box-shadow:0 8px 20px rgba(29,78,216,0.22);background:#ffffff;'
+            f'animation:mascotBreathe 3.2s ease-in-out infinite;{extra_style}"/>'
+        )
+    scale = round(size_px / 84.0, 2)
+    return (
+        f'<div style="width:{size_px}px;height:{size_px}px;display:flex;align-items:center;'
+        f'justify-content:center;overflow:hidden;flex-shrink:0;{extra_style}">'
+        f'<div style="transform:scale({scale});transform-origin:center center;">{_human_mascot_3d_svg()}</div></div>'
+    )
+
+
 def render_motivation_toast():
     """Show zero-lag 3D waving human mascot popup on login or after any saved entry."""
     ev = st.session_state.get("_motivate_event")
@@ -6229,7 +6266,7 @@ def render_motivation_toast():
         .mascot-quote {{ font-size: 0.72rem; font-style: italic; color: #ffffff; margin-top: 3px; opacity: 0.95; }}
         </style>
         <div class="mascot-toast">
-            <div>{_human_mascot_3d_svg()}</div>
+            <div>{_human_mascot_html(size_px=72)}</div>
             <div>
                 <div class="mascot-title">🎉 {heading}</div>
                 <div class="mascot-sub">{sub}</div>
@@ -6584,26 +6621,26 @@ def render_top_smart_bar(lookups: dict):
 
 
 
-# ================= 3D HUMAN CONTEXT GUIDE + SMART ERP CHATBOT (ZERO-LAG) =================
+# ================= 3D HUMAN CONTEXT GUIDE + SMART ERP CHATBOT (ZERO-LAG, ENGLISH) =================
 _PAGE_3D_GUIDE_TIPS = {
-    "__OVERALL_DASHBOARD__": ("📊 Overall Dashboard", "10-second exception report & 30-day trend ingaye paakalam! Edhavadhu order details venumna mela 🤖 ERP Chat Bot-la kelunga."),
-    "__DASHBOARD__": ("📦 Live Sale Order", "Date Crossed & Shortage % check panni priority kudunga! Common shortage purchase list keezha auto-va aggregate aagum."),
-    "__SO_360__": ("🔎 Sale Order 360°", "Oru Sale Order-oda complete status, BOM, Store issue & Dispatch details orae screen-la paakalam."),
-    "__ERP_GUIDE__": ("✨ ERP Guide", "Indha page ella users-kum (Viewer உட்பட) open-la irukku! Process Flow, Safety & Module Map auto-update aagum."),
-    "__MANAGE_APP__": ("⚙️ Manage App", "Company profile, logo, theme & admin settings inga safely update pannalam."),
-    "__EMPLOYEE_PERMISSIONS__": ("🔐 Employee Permissions", "Admin mattum Viewer/Operator/Manager role & department access set pannalam."),
-    "Work_Order_Master": ("📋 Work Order Master", "WO status tracker-la Barcode Job Card HTML download panni shopfloor print edukalam!"),
-    "Live_Production": ("🏭 Live Production", "TV Kiosk Mode toggle on panna shopfloor TV-la 60s auto-refresh aagum!"),
-    "Production_Plan": ("🗓️ Production Plan", "Store Material Issue panna apram dhaan plan unlock aagum — over-production block aagum."),
-    "Production_Actual": ("✅ Production Actual", "Entry save pannudhan 3D mascot motivation + Daily Target Thermometer auto update aagum!"),
-    "Customer NC Register": ("🚨 Customer NC Register", "Indha entry save aana instant alert mail hook trigger aagum — quality follow-up fast!"),
-    "Breakdown Register": ("🔧 Breakdown Register", "Machine breakdown save aana instant maintenance alert trigger aagum!"),
-    "Leave_Requests": ("📝 Leave Requests", "Leave request save aana auto notification hook trigger aagum — quick HR approval!"),
+    "__OVERALL_DASHBOARD__": ("📊 Overall Dashboard", "View the 10-second exception report & 30-day trend here. Ask the 🤖 Chat Bot above for any live order or page details."),
+    "__DASHBOARD__": ("📦 Live Sale Order", "Prioritize Date Crossed orders & check Shortage %. The common shortage purchase list aggregates automatically below."),
+    "__SO_360__": ("🔎 Sale Order 360°", "Inspect complete status, BOM, Store Issue & Dispatch progress for any single Sale Order in one screen."),
+    "__ERP_GUIDE__": ("✨ ERP Guide", "Open to all roles including Viewers. Process flow, highlights, safety controls & module map stay auto-synced with the code."),
+    "__MANAGE_APP__": ("⚙️ Manage App", "Safely configure company profile, logo, theme & admin settings here."),
+    "__EMPLOYEE_PERMISSIONS__": ("🔐 Employee Permissions", "Admin console to manage Viewer / Operator / Manager roles, passwords & department access."),
+    "Work_Order_Master": ("📋 Work Order Master", "Download printable SVG-barcode WO Job Cards directly from the Status Tracker tab."),
+    "Live_Production": ("🏭 Live Production", "Enable TV Kiosk Mode for a full-screen shopfloor monitor with 60-second auto-refresh."),
+    "Production_Plan": ("🗓️ Production Plan", "Unlocks after Store Material Issue to prevent unbacked over-production."),
+    "Production_Actual": ("✅ Production Actual", "Saving entries triggers the 3D celebration mascot & updates the Daily Target Thermometer live."),
+    "Customer NC Register": ("🚨 Customer NC Register", "Saving an entry here triggers the instant email alert hook for fast quality follow-up."),
+    "Breakdown Register": ("🔧 Breakdown Register", "Saving a breakdown record triggers the instant maintenance alert hook."),
+    "Leave_Requests": ("📝 Leave Requests", "Saving a leave request triggers the instant notification hook for faster HR approval."),
 }
 
 
 def render_3d_page_guide_strip(active_page: str):
-    """Compact zero-lag 3D animated human guide tip for the active page."""
+    """Compact zero-lag 3D animated human guide tip for the active page (English)."""
     if active_page in ("__ERP_GUIDE__",):
         return
     if active_page in _PAGE_3D_GUIDE_TIPS:
@@ -6611,13 +6648,13 @@ def render_3d_page_guide_strip(active_page: str):
     else:
         lbl = PAGE_LABELS.get(active_page, str(active_page).replace("_", " ").title())
         title = f"🧭 {lbl}"
-        tip = f"Indha {lbl} page-la entry save pannumbodhu 3D mascot celebrate pannum! Doubts irundha mela 🤖 ERP Chat Bot-la kelunga."
+        tip = f"Saving an entry in {lbl} updates live data & shows the 3D mascot. Need help? Click 🤖 Chat Bot above."
     st.markdown(
         f"""
         <div style="display:flex;align-items:center;gap:10px;background:linear-gradient(90deg,#eff6ff 0%,#ffffff 55%,#f0fdf4 100%);
-        border:1.5px solid #bfdbfe;border-left:5px solid #2563eb;border-radius:12px;padding:6px 12px;margin:4px 0 8px 0;
+        border:1.5px solid #bfdbfe;border-left:5px solid #2563eb;border-radius:12px;padding:5px 12px;margin:4px 0 8px 0;
         box-shadow:0 3px 10px rgba(15,23,42,0.06);">
-            <div style="transform:scale(0.56);margin:-18px -18px -18px -14px;flex-shrink:0;">{_human_mascot_3d_svg()}</div>
+            {_human_mascot_html(size_px=38)}
             <div style="line-height:1.3;">
                 <span style="font-weight:900;font-size:0.80rem;color:#1d4ed8;">{escape(title)}:</span>
                 <span style="font-weight:600;font-size:0.79rem;color:#0f172a;"> {escape(tip)}</span>
@@ -6633,7 +6670,6 @@ def _live_erp_metrics(lookups: dict) -> dict:
     out = {
         "open_so": 0, "overdue": 0, "due_7d": 0, "shortage_so": 0, "shortage_items": 0,
         "overdue_list": [], "shortage_list": [],
-        "prod_today_plan": 0, "prod_today_act": 0, "prod_today_rej": 0,
         "nc_count": 0, "bd_count": 0, "leave_count": 0,
     }
     df_l = st.session_state.get("mem_df_Live_Tracking", pd.DataFrame())
@@ -6684,7 +6720,6 @@ def _find_matching_pages(ql: str) -> list:
             hay = f"{dept} {pg} {lbl}".lower()
             if any(tok in hay for tok in ql.split() if len(tok) >= 3):
                 hits.append((dept, lbl, pg))
-    # Deduplicate preserving order
     seen = set()
     uniq = []
     for h in hits:
@@ -6698,23 +6733,23 @@ def _answer_erp_chatbot(user_q: str, lookups: dict) -> str:
     q = str(user_q or "").strip()
     ql = q.lower()
     if not ql:
-        return "Edhavadhu question type pannunga — ex: *Overdue evlo?*, *Shortage SOs*, *Quality page enga?*, *Password tip*."
+        return "Ask me anything — e.g., *Live summary*, *Overdue orders*, *Shortages*, *Where is Quality?*, or *Password tips*."
 
     m = _live_erp_metrics(lookups)
 
     # Greetings
     if any(w in ql.split() for w in ("hi", "hello", "hey", "vanakkam", "hai")) and len(ql.split()) <= 3:
         return (
-            "Vanakkam! 🤖 Naan **Kalpana Super ERP Assistant**.\n"
-            "Neenga enkitta:\n"
-            "- **Live Numbers** (*Live summary*, *Overdue evlo?*, *Shortage evlo?*)\n"
-            "- **Page Finder** (*Quality page enga?*, *Work order*, *BOM*, *HR*)\n"
-            "- **How-To / Safety** (*Password*, *Auto mail*, *Barcode job card*, *TV Kiosk*)\n"
-            "- **Direct Search** (SO number / Customer / Part name type pannunga!)"
+            "Hello! 🤖 I'm your **Kalpana Super ERP Assistant**.\n"
+            "You can ask me for:\n"
+            "- **Live Numbers** (*Live summary*, *Overdue orders*, *Shortages*)\n"
+            "- **Page Finder** (*Where is Quality?*, *Work order*, *BOM*, *HR*)\n"
+            "- **How-To & Security** (*Password tips*, *Auto mail*, *Job card*, *TV Kiosk*)\n"
+            "- **Direct Search** (type any SO number, customer name, or part code!)"
         )
 
     # Live Summary
-    if any(k in ql for k in ("summary", "status", "live count", "overall", "innaiku", "today")):
+    if any(k in ql for k in ("summary", "status", "live count", "overall", "today", "innaiku")):
         pct_sh = (m["shortage_so"] / m["open_so"] * 100.0) if m["open_so"] else 0.0
         pct_ov = (m["overdue"] / m["open_so"] * 100.0) if m["open_so"] else 0.0
         return (
@@ -6722,72 +6757,72 @@ def _answer_erp_chatbot(user_q: str, lookups: dict) -> str:
             f"- Open / Partial Sale Orders: **{m['open_so']}**\n"
             f"- Date Crossed (Overdue): **{m['overdue']} ({pct_ov:.1f}%)**\n"
             f"- Due within 7 Days: **{m['due_7d']}**\n"
-            f"- Orders With Shortage: **{m['shortage_so']} ({pct_sh:.1f}%)** — Total **{m['shortage_items']}** shortage material entries\n"
+            f"- Orders With Shortage: **{m['shortage_so']} ({pct_sh:.1f}%)** — **{m['shortage_items']}** pending shortage item(s)\n"
             f"- Loaded NC Records: **{m['nc_count']}** | Breakdowns: **{m['bd_count']}** | Leave Requests: **{m['leave_count']}**"
         )
 
     # Overdue / Date Crossed
     if any(k in ql for k in ("overdue", "crossed", "date cross", "late", "delay")):
         if not m["open_so"]:
-            return "Live_Tracking sheet innum load aagala — **Live Center → Live Sale Order** oru thadava open pannunga, approm kelunga!"
+            return "Live_Tracking isn't loaded yet. Open **Live Center → Live Sale Order** once and ask me again!"
         pct = (m["overdue"] / m["open_so"] * 100.0) if m["open_so"] else 0.0
         lines = [f"🔴 **Date Crossed (Overdue) Orders: {m['overdue']} / {m['open_so']} ({pct:.1f}%)**"]
         if m["overdue_list"]:
-            lines.append("Top overdue samples:")
+            lines.append("Top overdue orders:")
             lines += [f"- {x}" for x in m["overdue_list"]]
-        lines.append("👉 Full list paaka: **Live Center → Live Sale Order → Date Crossed** tab.")
+        lines.append("👉 Full list: **Live Center → Live Sale Order → Date Crossed** tab.")
         return "\n".join(lines)
 
     # Shortages
     if any(k in ql for k in ("shortage", "pending material", "material shortage", "purchase priority")):
         if not m["open_so"]:
-            return "Shortage paaka **Live Center → Live Sale Order** open pannunga (data load aana odane exact count solven!)."
+            return "Open **Live Center → Live Sale Order** once to load live shortage counts!"
         pct = (m["shortage_so"] / m["open_so"] * 100.0) if m["open_so"] else 0.0
         lines = [f"📦 **Pending SO Shortage Materials: {m['shortage_items']}** across **{m['shortage_so']} / {m['open_so']} ({pct:.1f}%)** orders."]
         if m["shortage_list"]:
             lines.append("Top affected orders:")
             lines += [f"- {x}" for x in m["shortage_list"]]
-        lines.append("👉 Priority buy list paaka: **Live Center → Live Sale Order → Purchase Priority Table**.")
+        lines.append("👉 Consolidated buy list: **Live Center → Live Sale Order → Purchase Priority Table**.")
         return "\n".join(lines)
 
     # Password / Login / Logout / Safety
     if any(k in ql for k in ("password", "login", "logout", "safe", "security", "permission", "role", "viewer")):
         return (
-            "🔐 **Login & Security Guide:**\n"
-            "- Unga password-ai browser-la safely save vechukonga; yaarkum share pannaadhinga.\n"
-            "- Shared office PC na velai mudinjudhu **Logout** click pannunga (**30-min idle auto logout** safety irukku).\n"
-            "- Viewers-ku cost/rate columns auto-hidden + edit/delete blocked.\n"
-            "- Password reset / access change venumna **Admin → Manage App → Employee Permissions**."
+            "🔐 **Login & Security Guidelines:**\n"
+            "- Save your password securely in your browser and never share it with others.\n"
+            "- Always click **Logout** on shared office PCs (**30-minute idle auto-logout** is active).\n"
+            "- Viewers automatically have cost/rate columns hidden and edit/delete actions blocked.\n"
+            "- For password resets or access changes, contact Admin (**Manage App → Employee Permissions**)."
         )
 
     # Auto Mail
     if any(k in ql for k in ("mail", "email", "auto mail", "trigger")):
         return (
-            "📧 **Auto Email Setup:**\n"
-            "- `Customer NC Register`, `Breakdown Register`, `Leave_Requests` la save aana instant alert hook trigger aagum.\n"
-            "- Daily **9:00 AM MD Report** & **6:30 PM Production Report**-ku `auto_mail_apps_script.gs`-ai Google Sheet → Extensions → Apps Script la paste panni `setupKalpanaTriggers()` run pannunga."
+            "📧 **Automated Email Setup:**\n"
+            "- Saving in `Customer NC Register`, `Breakdown Register`, or `Leave_Requests` triggers the instant email alert hook.\n"
+            "- For daily **9:00 AM MD Report** & **6:30 PM Production Report**, add `auto_mail_apps_script.gs` in Google Sheet → Extensions → Apps Script and run `setupKalpanaTriggers()` once."
         )
 
     # Barcode / Job Card / Kiosk / MD Report / WhatsApp
     if any(k in ql for k in ("job card", "barcode", "wo card", "print")):
-        return "🏷️ **Printable WO Job Card:** **Master Planning → Work Order Master → Status Tracker** la SVG Barcode oda Job Card HTML download panni print edukalam!"
+        return "🏷️ **Printable WO Job Card:** Open **Master Planning → Work Order Master → Status Tracker** to download a printable Job Card with an inline SVG barcode."
     if any(k in ql for k in ("kiosk", "tv mode", "tv")):
-        return "📺 **Shopfloor TV Kiosk Mode:** **Production → Live Production** page la Kiosk toggle on pannunga — 60s auto-refresh full-screen monitor view!"
+        return "📺 **Shopfloor TV Kiosk Mode:** Open **Production → Live Production** and enable the Kiosk toggle for a 60-second auto-refresh monitor view."
     if any(k in ql for k in ("md report", "morning report", "fast report")):
-        return "📥 **Today's MD Report:** Top bar la irukka **Today's MD Report** button click pannunga (export permission irundha instant printable HTML download aagum)."
+        return "📥 **Today's MD Report:** Click **Today's MD Report** in the top bar to download a printable HTML summary (requires export permission)."
     if any(k in ql for k in ("whatsapp", "copy")):
-        return "📲 **1-Click WhatsApp Copy:** **Live Sale Order** la oru row open pannunga — ready-to-share WhatsApp/Email summary box irukku!"
+        return "📲 **1-Click WhatsApp Copy:** Open any row in **Live Sale Order** to use the ready-to-share WhatsApp/Email summary box."
 
     # Page / Department Finder
-    if any(k in ql for k in ("page", "enga", "where", "department", "menu", "module", "find", "guide")):
+    if any(k in ql for k in ("page", "where", "enga", "department", "menu", "module", "find", "guide")):
         hits = _find_matching_pages(ql)
         if hits:
-            lines = ["🧭 **Indha pages ungalukku help pannum:**"]
+            lines = ["🧭 **Matching ERP Pages:**"]
             for dept, lbl, _ in hits:
                 lines.append(f"- **{dept} → {lbl}**")
             return "\n".join(lines)
         depts_str = ", ".join(list(DEPARTMENTS.keys()))
-        return f"🏢 **All Departments:** {depts_str}\n👉 Full visual process flow & map paaka: top bar last button **✨ ERP Guide** click pannunga!"
+        return f"🏢 **All Departments:** {depts_str}\n👉 For the visual process flow & full module map, click **✨ ERP Guide** at the end of the top menu bar."
 
     # Direct search across loaded sheets
     search_sheets = [
@@ -6811,11 +6846,11 @@ def _answer_erp_chatbot(user_q: str, lookups: dict) -> str:
 
     page_hits = _find_matching_pages(ql)
     if found_lines or page_hits:
-        parts = [f"🔎 **'{q}' ku naan kandupidichadhu:**"]
+        parts = [f"🔎 **Results for '{q}':**"]
         if found_lines:
-            parts.append("**Data Matches:**")
+            parts.append("**Loaded Data Matches:**")
             parts.extend(found_lines)
-            parts.append("👉 Full table paaka mela irukka **Quick Search** box-la idhey word type pannunga.")
+            parts.append("👉 Use the **Quick Search** box above to view the matching rows.")
         if page_hits:
             parts.append("**Matching Pages:**")
             for dept, lbl, _ in page_hits[:5]:
@@ -6823,14 +6858,14 @@ def _answer_erp_chatbot(user_q: str, lookups: dict) -> str:
         return "\n".join(parts)
 
     return (
-        f"'{q}' ku exact match loaded cache-la kidaikala. 🤔\n"
-        "- Anthe module oru thadava open pannitu **Reload All** click panni try pannunga.\n"
-        "- Allathu ipdi kelunga: *Live summary*, *Overdue evlo?*, *Shortage SOs*, *Quality page enga?*, *Password tip*."
+        f"No exact match found for '{q}' in currently loaded sheets.\n"
+        "- Open that module once or click **Reload All** to load more sheets.\n"
+        "- Or try: *Live summary*, *Overdue orders*, *Shortages*, *Where is Quality?*, or *Password tips*."
     )
 
 
 def render_erp_chatbot_panel(lookups: dict):
-    """Interactive zero-lag ERP Chatbot drawer inside the app."""
+    """Interactive zero-lag ERP Chatbot drawer inside the app (English)."""
     if not st.session_state.get("erp_chatbot_open", False):
         return
     if "erp_chat_history" not in st.session_state:
@@ -6838,38 +6873,37 @@ def render_erp_chatbot_panel(lookups: dict):
         st.session_state["erp_chat_history"] = [
             {
                 "role": "bot",
-                "text": f"Vanakkam **{user_nm}**! 👋 Naan ungal **Kalpana 3D ERP Assistant**. Endha page, department, live order count, shortage, illa safety tip venumnalum kelunga — udane solren!",
+                "text": f"Hello **{user_nm}**! 👋 I'm your **Kalpana 3D ERP Assistant**. Ask me about any page, department, live order count, shortage, or security tip!",
             }
         ]
 
     with st.container():
         st.markdown(
             f"""
-            <div style="display:flex;align-items:center;gap:10px;background:linear-gradient(120deg,#091e3a 0%,#1d4ed8 55%,#7c3aed 100%);
+            <div style="display:flex;align-items:center;gap:12px;background:linear-gradient(120deg,#091e3a 0%,#1d4ed8 55%,#7c3aed 100%);
             color:#ffffff;padding:8px 14px;border-radius:14px 14px 0 0;border:2px solid #93c5fd;border-bottom:none;">
-                <div style="transform:scale(0.6);margin:-16px -14px -16px -10px;flex-shrink:0;">{_human_mascot_3d_svg()}</div>
+                {_human_mascot_html(size_px=46)}
                 <div>
                     <div style="font-weight:900;font-size:0.95rem;color:#fde047;">🤖 Kalpana Smart ERP Chat Bot</div>
-                    <div style="font-size:0.74rem;color:#e0f2fe;font-weight:700;">Instant Live Cache Answers &bull; Zero Lag &bull; Tanglish + English</div>
+                    <div style="font-size:0.74rem;color:#e0f2fe;font-weight:700;">Instant Live Cache Answers &bull; Zero Lag &bull; Pages, Data &amp; Guides</div>
                 </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
         with st.container(border=True):
-            # Quick-ask pill buttons
             qc1, qc2, qc3, qc4, qc5, qc6 = st.columns(6)
             quick_q = None
             if qc1.button("📊 Live Summary", key="cb_q_sum", use_container_width=True):
                 quick_q = "Live summary"
             if qc2.button("🔴 Overdue", key="cb_q_ov", use_container_width=True):
-                quick_q = "Overdue orders evlo?"
+                quick_q = "Overdue orders"
             if qc3.button("📦 Shortages", key="cb_q_sh", use_container_width=True):
-                quick_q = "Shortage evlo?"
+                quick_q = "Shortages"
             if qc4.button("🧭 Pages", key="cb_q_pg", use_container_width=True):
                 quick_q = "All departments & pages"
-            if qc5.button("🔐 Safety", key="cb_q_sf", use_container_width=True):
-                quick_q = "Password & safety tips"
+            if qc5.button("🔐 Security", key="cb_q_sf", use_container_width=True):
+                quick_q = "Password & security tips"
             if qc6.button("🧹 Clear", key="cb_q_clr", use_container_width=True):
                 st.session_state["erp_chat_history"] = [st.session_state["erp_chat_history"][0]]
                 st.rerun()
@@ -6880,7 +6914,6 @@ def render_erp_chatbot_panel(lookups: dict):
                 st.session_state["erp_chat_history"].append({"role": "bot", "text": ans})
                 st.session_state["erp_chat_history"] = st.session_state["erp_chat_history"][-12:]
 
-            # Display history
             for msg in st.session_state["erp_chat_history"][-8:]:
                 if msg["role"] == "user":
                     st.markdown(
@@ -6892,12 +6925,11 @@ def render_erp_chatbot_panel(lookups: dict):
                 else:
                     st.info(msg["text"], icon="🤖")
 
-            # Input form
             with st.form("erp_chatbot_form", clear_on_submit=True):
                 fc1, fc2 = st.columns([8.5, 1.5])
                 typed_q = fc1.text_input(
                     "Ask ERP Bot",
-                    placeholder="Kelunga: 'Overdue evlo?', 'Quality page enga?', 'SO 26100583', 'Auto mail'...",
+                    placeholder="Ask: 'Overdue orders', 'Where is Quality?', 'SO 26100583', 'Auto mail'...",
                     label_visibility="collapsed",
                 )
                 send_ok = fc2.form_submit_button("Send ➤", type="primary", use_container_width=True)
@@ -6907,7 +6939,6 @@ def render_erp_chatbot_panel(lookups: dict):
                 st.session_state["erp_chat_history"].append({"role": "bot", "text": ans})
                 st.session_state["erp_chat_history"] = st.session_state["erp_chat_history"][-12:]
                 st.rerun()
-
 
 
 # ================= 3D ANIMATED ERP PROCESS FLOW, HIGHLIGHTS & SAFETY GUIDE =================
