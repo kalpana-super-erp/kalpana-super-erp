@@ -128,7 +128,7 @@ ALL_ACTIONS = [
 ]
 # =================================================
 DEPARTMENTS = {
-    "Live Center": ["__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__", "__LIVE_PRODUCTION__"],
+    "Live Center": ["__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__", "__LIVE_PRODUCTION__", "__ERP_GUIDE__"],
     "Masters": [
         "Customer_Master",
         "Items_Master",
@@ -223,7 +223,7 @@ ROLE_PRESETS = {
     "Operator": {
         "departments": ["Live Center", "Master Planning", "Sales & Dispatch", "Store", "Purchase", "Production", "Quality", "Maintenance"],
         "pages": [
-            "__DASHBOARD__", "__SO_360__", "SO_Master", "GRN_Master", "Shortage_Master",
+            "__DASHBOARD__", "__SO_360__", "__ERP_GUIDE__", "SO_Master", "GRN_Master", "Shortage_Master",
             "Inward_Master", "PO_Master", "Work_Order_Master", "WO_Material_Issue", "Job_Order_Master",
             "Job_Work_DC", "Production_Plan", "Production_Actual", "Customer NC Register",
             "CAPA_Log", "Breakdown Register",
@@ -242,6 +242,7 @@ PAGE_LABELS = {
     "__DASHBOARD__": "Live Sale Order",
     "__SO_360__": "360 Order Tracker",
     "__LIVE_PRODUCTION__": "Live Production",
+    "__ERP_GUIDE__": "ERP Flow & Safety Guide",
     "__PERFORMANCE_CARD__": "Performance Card",
     "__MANAGE_APP__": "Manage App Console",
     "__COMPANY_DETAILS__": "Company Details",
@@ -865,7 +866,7 @@ def can_access_page(dept_name: str, page_code: str) -> bool:
     if not u:
         return False
     role = u.get("role", "Viewer")
-    if role == "Admin":
+    if role == "Admin" or page_code == "__ERP_GUIDE__":
         return True
     if dept_name == "Manage App" or page_code in ("__MANAGE_APP__", "__COMPANY_DETAILS__", "__EMPLOYEE_PERMISSIONS__"):
         return False
@@ -5876,6 +5877,434 @@ def render_hr_performance_card_page(lookups: dict):
             st.bar_chart(top_chart.set_index("Employee Name"), height=360)
 
 
+# ================= 3D ANIMATED ERP PROCESS FLOW, HIGHLIGHTS & SAFETY GUIDE =================
+def render_erp_guide_3d_page():
+    prof = get_company_profile()
+    logo_uri = _load_logo_data_uri()
+    motor_cards = _get_clean_motor_cards()
+
+    # Auto-detect live code metadata (auto-updates whenever app.py changes!)
+    app_file = Path(__file__).resolve()
+    try:
+        st_info = app_file.stat()
+        last_mod_str = datetime.fromtimestamp(st_info.st_mtime, tz=IST_TZ).strftime("%d %b %Y, %I:%M %p IST")
+        code_size_kb = f"{st_info.st_size / 1024:.1f} KB"
+    except Exception:
+        last_mod_str = datetime.now(IST_TZ).strftime("%d %b %Y, %I:%M %p IST")
+        code_size_kb = "-"
+
+    total_depts = len(DEPARTMENTS)
+    total_pages = len(ALL_PAGE_CODES)
+    total_actions = len(ALL_ACTIONS)
+    total_roles = len(ROLE_PRESETS)
+    idle_mins = int(IDLE_TIMEOUT_SECONDS // 60)
+    auto_sync_s = int(AUTO_SYNC_SECONDS)
+    audit_cnt = len(st.session_state.get("audit_logs", []))
+
+    st.markdown(
+        """
+        <style>
+        @keyframes erpFloat3D {
+            0%, 100% { transform: translateY(0px) rotateX(0deg); }
+            50% { transform: translateY(-6px) rotateX(2deg); }
+        }
+        @keyframes erpShimmer {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        @keyframes erpArrowPulse {
+            0%, 100% { transform: translateX(0px) scale(1); opacity: 0.78; }
+            50% { transform: translateX(5px) scale(1.18); opacity: 1; }
+        }
+        @keyframes erpGlowPulse {
+            0%, 100% { box-shadow: 0 10px 26px rgba(14, 165, 233, 0.25); }
+            50% { box-shadow: 0 14px 34px rgba(56, 189, 248, 0.48); }
+        }
+        .eg-hero {
+            background: linear-gradient(125deg, #091e3a, #1d4ed8, #0284c7, #059669, #7c3aed);
+            background-size: 320% 320%;
+            animation: erpShimmer 12s ease infinite, erpGlowPulse 5s ease-in-out infinite;
+            color: #ffffff;
+            padding: 22px 26px;
+            border-radius: 18px;
+            margin-bottom: 14px;
+            border: 2px solid rgba(255,255,255,0.28);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 14px;
+        }
+        .eg-hero-left { display: flex; align-items: center; gap: 16px; }
+        .eg-logo-3d {
+            width: 68px; height: 76px; object-fit: contain; background: #fff;
+            border-radius: 12px; padding: 4px; border: 2px solid #f59e0b;
+            box-shadow: 0 10px 22px rgba(0,0,0,0.28);
+            animation: erpFloat3D 4.5s ease-in-out infinite;
+        }
+        .eg-hero-title { font-size: 1.55rem; font-weight: 900; letter-spacing: 0.4px; margin: 0; color: #fff; }
+        .eg-hero-sub { font-size: 0.88rem; color: #e0f2fe; font-weight: 600; margin-top: 3px; }
+        .eg-live-pill {
+            background: rgba(255,255,255,0.18);
+            border: 1.5px solid rgba(255,255,255,0.45);
+            backdrop-filter: blur(8px);
+            border-radius: 12px;
+            padding: 9px 14px;
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: #ffffff;
+            text-align: right;
+            line-height: 1.45;
+        }
+        .eg-stat-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 10px;
+            margin-bottom: 14px;
+            perspective: 1000px;
+        }
+        .eg-stat-card {
+            border-radius: 14px;
+            padding: 14px 14px;
+            color: #ffffff;
+            text-align: center;
+            border: 1.5px solid rgba(255,255,255,0.32);
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+            transform-style: preserve-3d;
+            transition: transform 0.28s ease, box-shadow 0.28s ease;
+        }
+        .eg-stat-card:hover {
+            transform: translateY(-6px) rotateX(6deg) scale(1.03);
+            box-shadow: 0 16px 30px rgba(15, 23, 42, 0.26);
+        }
+        .eg-stat-num { font-size: 1.75rem; font-weight: 900; line-height: 1.1; }
+        .eg-stat-lbl { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; opacity: 0.95; }
+
+        .eg-flow-wrap {
+            background: linear-gradient(135deg, #ffffff 0%, #eff6ff 55%, #f5f3ff 100%);
+            border: 2px solid #93c5fd;
+            border-radius: 16px;
+            padding: 18px 16px;
+            margin: 10px 0 16px 0;
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.10);
+            perspective: 1200px;
+        }
+        .eg-sec-title {
+            font-size: 1.06rem;
+            font-weight: 900;
+            color: #0f172a;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .eg-auto-badge {
+            background: linear-gradient(135deg, #059669, #10b981);
+            color: #fff; font-size: 0.70rem; font-weight: 800;
+            padding: 3px 10px; border-radius: 999px;
+        }
+        .eg-flow-row {
+            display: flex;
+            align-items: stretch;
+            justify-content: space-between;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .eg-step-card {
+            flex: 1 1 140px;
+            min-width: 135px;
+            border-radius: 14px;
+            padding: 13px 11px;
+            color: #ffffff;
+            position: relative;
+            border: 1.5px solid rgba(255,255,255,0.35);
+            box-shadow: 0 10px 22px rgba(15,23,42,0.18);
+            transform-style: preserve-3d;
+            transition: transform 0.30s ease, box-shadow 0.30s ease;
+        }
+        .eg-step-card:hover {
+            transform: perspective(800px) rotateY(-6deg) rotateX(4deg) translateY(-7px) scale(1.03);
+            box-shadow: 0 18px 34px rgba(15,23,42,0.30);
+        }
+        .eg-step-num {
+            display: inline-block;
+            background: rgba(255,255,255,0.24);
+            border: 1px solid rgba(255,255,255,0.5);
+            border-radius: 999px;
+            font-size: 0.66rem;
+            font-weight: 900;
+            padding: 2px 8px;
+            margin-bottom: 6px;
+        }
+        .eg-step-icon { font-size: 1.45rem; margin-bottom: 3px; }
+        .eg-step-name { font-size: 0.88rem; font-weight: 900; line-height: 1.2; margin-bottom: 4px; }
+        .eg-step-desc { font-size: 0.72rem; line-height: 1.32; opacity: 0.96; font-weight: 600; }
+        .eg-step-count {
+            margin-top: 7px;
+            font-size: 0.66rem;
+            font-weight: 800;
+            background: rgba(15,23,42,0.26);
+            border-radius: 6px;
+            padding: 2px 6px;
+            display: inline-block;
+        }
+        .eg-arrow {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.35rem;
+            font-weight: 900;
+            color: #1d4ed8;
+            animation: erpArrowPulse 1.6s ease-in-out infinite;
+            user-select: none;
+        }
+
+        .eg-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+            gap: 12px;
+            perspective: 1100px;
+        }
+        .eg-hl-card {
+            background: #ffffff;
+            border: 1.5px solid #cbd5e1;
+            border-top: 5px solid #2563eb;
+            border-radius: 14px;
+            padding: 14px 15px;
+            box-shadow: 0 7px 18px rgba(15,23,42,0.09);
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+        .eg-hl-card:hover {
+            transform: translateY(-5px) rotateX(3deg);
+            box-shadow: 0 14px 28px rgba(37,99,235,0.20);
+        }
+        .eg-hl-title { font-size: 0.92rem; font-weight: 900; color: #0f172a; margin-bottom: 5px; }
+        .eg-hl-body { font-size: 0.80rem; font-weight: 600; color: #334155; line-height: 1.45; }
+
+        .eg-safe-card {
+            background: linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%);
+            border: 1.5px solid #86efac;
+            border-left: 6px solid #059669;
+            border-radius: 13px;
+            padding: 13px 15px;
+            box-shadow: 0 6px 16px rgba(5,150,105,0.10);
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+        .eg-safe-card:hover {
+            transform: translateY(-4px) scale(1.02);
+            box-shadow: 0 12px 24px rgba(5,150,105,0.22);
+        }
+        .eg-safe-title { font-size: 0.90rem; font-weight: 900; color: #065f46; margin-bottom: 4px; }
+        .eg-safe-body { font-size: 0.79rem; font-weight: 600; color: #1e293b; line-height: 1.42; }
+
+        .eg-dept-card {
+            background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+            border: 1.5px solid #93c5fd;
+            border-radius: 13px;
+            padding: 12px 14px;
+            box-shadow: 0 6px 14px rgba(15,23,42,0.08);
+            transition: transform 0.24s ease;
+        }
+        .eg-dept-card:hover { transform: translateY(-4px); }
+        .eg-dept-head {
+            font-size: 0.88rem; font-weight: 900; color: #1e3a8a;
+            border-bottom: 2px solid #dbeafe; padding-bottom: 5px; margin-bottom: 7px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .eg-page-chip {
+            display: inline-block;
+            background: #eff6ff; color: #0f172a;
+            border: 1px solid #93c5fd;
+            border-radius: 999px;
+            font-size: 0.71rem; font-weight: 700;
+            padding: 2px 9px; margin: 2px 3px 2px 0;
+        }
+        .eg-motor-3d {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 10px;
+            perspective: 1100px;
+        }
+        .eg-motor-card {
+            background: #ffffff;
+            border: 2px solid #93c5fd;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 10px 22px rgba(15,23,42,0.12);
+            transition: transform 0.32s ease, box-shadow 0.32s ease;
+        }
+        .eg-motor-card:hover {
+            transform: perspective(800px) rotateY(5deg) translateY(-7px) scale(1.03);
+            box-shadow: 0 18px 32px rgba(29,78,216,0.28);
+        }
+        .eg-motor-img {
+            height: 165px; display: flex; align-items: center; justify-content: center;
+            padding: 8px; background: linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%);
+        }
+        .eg-motor-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        .eg-motor-lbl {
+            background: linear-gradient(135deg, #091e3a, #1d4ed8);
+            color: #ffffff; text-align: center; padding: 8px;
+            font-size: 0.78rem; font-weight: 800;
+        }
+        .eg-motor-sub { font-size: 0.68rem; font-weight: 600; color: #dbeafe; margin-top: 2px; }
+        @media (max-width: 900px) {
+            .eg-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .eg-motor-3d { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .eg-arrow { display: none; }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # HERO BANNER
+    st.markdown(
+        f'<div class="eg-hero">'
+        f'<div class="eg-hero-left">'
+        f'<img class="eg-logo-3d" src="{logo_uri}" alt="Logo"/>'
+        f'<div><div class="eg-hero-title">{escape(prof["erp_title"])} — Process Flow &amp; Safety Guide</div>'
+        f'<div class="eg-hero-sub">{escape(prof["name"])} &bull; {escape(prof["since_text"])} &bull; Auto-Synced Live Architecture</div></div></div>'
+        f'<div class="eg-live-pill">AUTO-UPDATED FROM CODE<br/>Last Update: {escape(last_mod_str)}<br/>App Size: {escape(code_size_kb)}</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    # LIVE AUTO-COUNTED STAT STRIP
+    st.markdown(
+        f'<div class="eg-stat-grid">'
+        f'<div class="eg-stat-card" style="background:linear-gradient(135deg,#1d4ed8,#0284c7);"><div class="eg-stat-num">{total_depts}</div><div class="eg-stat-lbl">Departments</div></div>'
+        f'<div class="eg-stat-card" style="background:linear-gradient(135deg,#059669,#10b981);"><div class="eg-stat-num">{total_pages}</div><div class="eg-stat-lbl">Live Modules / Pages</div></div>'
+        f'<div class="eg-stat-card" style="background:linear-gradient(135deg,#d97706,#f59e0b);"><div class="eg-stat-num">{total_roles}</div><div class="eg-stat-lbl">Access Roles</div></div>'
+        f'<div class="eg-stat-card" style="background:linear-gradient(135deg,#7c3aed,#a855f7);"><div class="eg-stat-num">{total_actions}</div><div class="eg-stat-lbl">Security Controls</div></div>'
+        f'<div class="eg-stat-card" style="background:linear-gradient(135deg,#be123c,#e11d48);"><div class="eg-stat-num">{idle_mins}m</div><div class="eg-stat-lbl">Auto-Logout Safety</div></div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    # 3D ANIMATED END-TO-END PROCESS FLOW DIAGRAM
+    flow_stages = [
+        ("STEP 1", "📋", "Sales & Order Entry", "SO_Master & Live_Tracking capture customer orders, delivery dates & shortages.", "linear-gradient(135deg,#1d4ed8,#0284c7)", len(DEPARTMENTS.get("Sales & Dispatch", []))),
+        ("STEP 2", "🧬", "Design & BOM Tree", "Multi-level BOM Builder links Parent → Sub-Assembly → Child + Process Flow.", "linear-gradient(135deg,#7c3aed,#6366f1)", len(DEPARTMENTS.get("Design", []))),
+        ("STEP 3", "🗂️", "Master Planning (WO)", "Work Order auto-ID, Process/BOM selection & live 5-stage Status Tracker.", "linear-gradient(135deg,#0f766e,#0d9488)", len(DEPARTMENTS.get("Master Planning", []))),
+        ("STEP 4", "🏬", "Store Material Issue", "BOM tick & issue with Store Stock check — blocks over-issue automatically.", "linear-gradient(135deg,#b45309,#f59e0b)", len(DEPARTMENTS.get("Store", []))),
+        ("STEP 5", "⚙️", "Production Plan", "Unlocked only after Material Issue! Caps Plan Qty by buildable BOM qty.", "linear-gradient(135deg,#0369a1,#2563eb)", len(DEPARTMENTS.get("Production", []))),
+        ("STEP 6", "📊", "Actual & Live Floor", "Plan vs Actual entry logs output, reject & timestamp across 61+ machines.", "linear-gradient(135deg,#059669,#10b981)", len(DEPARTMENTS.get("Live Center", []))),
+        ("STEP 7", "✅", "Quality & 7 QC Tools", "NC Register, CAPA, Fishbone Ishikawa SVG, Pareto, Check Sheet & Control.", "linear-gradient(135deg,#be123c,#e11d48)", len(DEPARTMENTS.get("Quality", []))),
+        ("STEP 8", "🏆", "HR Rank & Dashboard", "Attendance, Output, Quality, Tasks & Kaizen feed Employee Rank Cards.", "linear-gradient(135deg,#6d28d9,#ec4899)", len(DEPARTMENTS.get("HR", []))),
+    ]
+    flow_html_parts = []
+    for i, (snum, icon, sname, sdesc, sbg, scnt) in enumerate(flow_stages):
+        flow_html_parts.append(
+            f'<div class="eg-step-card" style="background:{sbg};">'
+            f'<div class="eg-step-num">{snum}</div>'
+            f'<div class="eg-step-icon">{icon}</div>'
+            f'<div class="eg-step-name">{escape(sname)}</div>'
+            f'<div class="eg-step-desc">{escape(sdesc)}</div>'
+            f'<div class="eg-step-count">{scnt} Live Screen(s)</div>'
+            f'</div>'
+        )
+        if i < len(flow_stages) - 1:
+            flow_html_parts.append('<div class="eg-arrow">&#10148;</div>')
+
+    st.markdown(
+        f'<div class="eg-flow-wrap">'
+        f'<div class="eg-sec-title"><span>🔄 3D End-to-End ERP Process Flow Diagram</span>'
+        f'<span class="eg-auto-badge">AUTO-SYNCED: {total_pages} SCREENS</span></div>'
+        f'<div class="eg-flow-row">{"".join(flow_html_parts)}</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    # TABS: Highlights | Safety & Security | Auto Module Map | Motor Gallery
+    t_hl, t_safe, t_map, t_motors = st.tabs([
+        "🌟 ERP Highlights",
+        "🛡️ Safety & Security Points",
+        f"🧩 Auto-Updated Module Map ({total_depts} Depts)",
+        "⚙️ Product Showcase (3D)",
+    ])
+
+    with t_hl:
+        highlights = [
+            ("#1d4ed8", "📊 Live Sale Order & Shortage %", "Tracks only Open/Partial orders with dynamic KPI cards: Total Orders, Pending SO Shortage Materials, Date Crossed % & Orders With Shortage %."),
+            ("#059669", "🏭 Live Production Command Center", "Real-time machine boxes (61+ List of Machineries + Assembly Lines A, B, C) showing Plan, Actual, Balance, Reject & Achievement %."),
+            ("#7c3aed", "🧬 Multi-Level BOM Explorer", "Visual tree view (Main → Sub-Assembly → Child) merged with Process_Master cycle times, scrap & RP qty with Excel export."),
+            ("#d97706", "📅 Delivery Motor Plan Calendar", "Color-coded monthly calendar (Upcoming Blue, Crossed Red, Completed Green) — click any date box to inspect scheduled orders."),
+            ("#be123c", "🎯 Quality Objectives & 7 QC Tools", "Department-wise Quality Objectives drill-down plus interactive Ishikawa Fishbone (SVG download), Pareto, Check Sheet & Control analysis."),
+            ("#0284c7", "🏆 HR Employee Rank Cards", "Auto-computes weighted performance score (Attendance 25%, Production 30%, Quality 25%, Tasks 20% + Kaizen bonus) with Grades A+ to C."),
+            ("#0f766e", "⚡ High-Speed Smart Caching", f"Parallel startup load + 30-min in-memory cache + lazy-loading per page + instant Sync Sheet / Reload All controls (Auto-sync target: {auto_sync_s}s)."),
+            ("#6d28d9", "🔄 Zero-Touch Auto-Updating Guide", "This tab reads live DEPARTMENTS, PAGE_LABELS, ROLE_PRESETS, ALL_ACTIONS & app.py file metadata — any future code update reflects here automatically!"),
+        ]
+        st.markdown(
+            '<div class="eg-cards-grid">'
+            + "".join(
+                f'<div class="eg-hl-card" style="border-top-color:{clr};">'
+                f'<div class="eg-hl-title">{escape(ttl)}</div>'
+                f'<div class="eg-hl-body">{escape(body)}</div></div>'
+                for clr, ttl, body in highlights
+            )
+            + '</div>',
+            unsafe_allow_html=True,
+        )
+
+    with t_safe:
+        safety_points = [
+            ("🔐 SHA-256 Salted Password Security", "Passwords are never compared in plain text — every account verifies using salted SHA-256 cryptographic hashing."),
+            ("🎫 HMAC-SHA256 Signed Session Tokens", "Browser URL sessions are cryptographically signed with HMAC-SHA256 using SECRET_KEY and auto-expire if tampered or timed out."),
+            (f"⏱️ {idle_mins}-Minute Auto-Logout Guard", f"Inactive user sessions automatically log out after {idle_mins} minutes, protecting shopfloor & office PCs from unauthorized use."),
+            ("👥 Role-Based Access Control (RBAC)", f"Supports {total_roles} preset roles ({', '.join(ROLE_PRESETS.keys())}) with department, page & {total_actions} granular action checks (view, add, edit, delete, approve, export, etc.)."),
+            ("💰 Cost & Rate Column Masking", "Users without 'view_costs' permission (including Viewers) automatically have rate, amount, price, total, invoice & debit columns hidden."),
+            ("🛑 Production & Material Gatekeeping", "WO Material Issue blocks over-issue beyond Store Stock / WO Target. Production Plan blocks planning without Material Issue. Production Actual blocks exceeding Plan Qty."),
+            ("📝 Live Audit Trail Logging", f"Logs login attempts, timeouts, permission changes & Google Sheet edits (up to 500 recent entries in Admin Audit Log). Current session entries: {audit_cnt}."),
+            ("🌐 Local Network (LAN) Isolation", "Runs internally on local IP (0.0.0.0:8502) without exposing the ERP to the public internet, controlled by Windows & K7 Firewall."),
+            ("☁️ Live Google Sheet Backup", "All transactions write directly to Google Sheets via Apps Script backend — local PC restarts never lose business records."),
+            ("👁️ Read-Only Safe Viewer Mode", "All Employee_Master staff default to safe Viewer access (view + export only), preventing accidental edits or deletions."),
+        ]
+        st.markdown(
+            '<div class="eg-cards-grid">'
+            + "".join(
+                f'<div class="eg-safe-card">'
+                f'<div class="eg-safe-title">{escape(ttl)}</div>'
+                f'<div class="eg-safe-body">{escape(body)}</div></div>'
+                for ttl, body in safety_points
+            )
+            + '</div>',
+            unsafe_allow_html=True,
+        )
+
+    with t_map:
+        st.caption(f"Live auto-generated directly from `DEPARTMENTS` in `app.py` — **{total_depts} Departments** &bull; **{total_pages} Modules**. Any new tab added to the code appears here automatically!")
+        dept_cards = []
+        for d_name, p_list in DEPARTMENTS.items():
+            chips = "".join(
+                f'<span class="eg-page-chip">{escape(PAGE_LABELS.get(pc, pc.replace("_", " ")))}</span>'
+                for pc in p_list
+            )
+            dept_cards.append(
+                f'<div class="eg-dept-card">'
+                f'<div class="eg-dept-head"><span>{escape(d_name)}</span><span class="eg-auto-badge">{len(p_list)}</span></div>'
+                f'<div>{chips}</div></div>'
+            )
+        st.markdown(f'<div class="eg-cards-grid">{"".join(dept_cards)}</div>', unsafe_allow_html=True)
+
+    with t_motors:
+        st.caption("Auto-loaded live from `C:\\SuperApp\\motors\\` via `_get_clean_motor_cards()`. Add or replace images anytime!")
+        m_html = "".join(
+            f'<div class="eg-motor-card">'
+            f'<div class="eg-motor-img">'
+            + (f'<img src="{escape(src)}" alt="{escape(title)}"/>' if src else '<span style="color:#64748b;font-weight:700;">Image Not Found</span>')
+            + f'</div>'
+            f'<div class="eg-motor-lbl">{escape(title)}<div class="eg-motor-sub">{escape(sub)}</div></div>'
+            f'</div>'
+            for title, sub, src in motor_cards
+        )
+        st.markdown(f'<div class="eg-motor-3d">{m_html}</div>', unsafe_allow_html=True)
+
+
 # ================= MAIN APP EXECUTION =================
 render_login_gate()
 
@@ -6135,6 +6564,8 @@ elif active_page == "__LIVE_PRODUCTION__":
         load_local_df("Production_Plan", auto_pull_if_missing=True),
         load_local_df("Production_Actual", auto_pull_if_missing=True),
     )
+elif active_page == "__ERP_GUIDE__":
+    render_erp_guide_3d_page()
 elif active_page == "__SO_360__":
     render_colorful_screen_dashboard(df_live, "__SO_360__", lookups)
     render_color_legend()
