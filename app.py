@@ -1187,6 +1187,7 @@ def render_login_gate():
                 _sync_user_session(u)
                 depts = st.session_state["auth_user"]["departments"]
                 st.session_state["active_dept"] = "Live Center" if "Live Center" in depts else (depts[0] if depts else "Manage App")
+                st.session_state["_motivate_event"] = {"sheet": "WELCOME", "action": "login", "ts": time.time()}
                 log_audit("LOGIN_SUCCESS", f"Signed in as {rec.get('role')}")
                 st.rerun()
             else:
@@ -1574,13 +1575,23 @@ def pull_sheet_to_store(tab_name: str, force_refresh: bool = False):
     return len(df), raw_headers
 
 
+CRITICAL_ALERT_SHEETS = {"Customer NC Register", "Breakdown Register", "Leave_Requests"}
+
+
 def push_row_to_google(tab_name: str, action: str, data: dict, row_number: int = None):
     payload = {"key": SECRET_KEY, "action": action, "sheet": tab_name, "data": data}
     if row_number is not None:
         payload["rowNumber"] = row_number
+    if action == "add" and tab_name in CRITICAL_ALERT_SHEETS:
+        payload["notify"] = True
     res = requests.post(WEB_APP_URL, json=payload, timeout=30, verify=False).json()
     if res.get("ok"):
         log_audit(f"SHEET_{action.upper()}", f"Row {row_number or 'new'}", sheet=tab_name)
+        st.session_state["_motivate_event"] = {
+            "sheet": tab_name,
+            "action": action,
+            "ts": time.time(),
+        }
     return res
 
 
@@ -5979,12 +5990,18 @@ def render_hr_performance_card_page(lookups: dict):
                     qual_txt = f"{r['Quality %']:.1f}%" if r["Quality %"] >= 0 else "N/A"
                     task_txt = f"{r['Task %']:.1f}%" if r["Task %"] >= 0 else "N/A"
                     medal = {1: "🥇 ", 2: "🥈 ", 3: "🥉 "}.get(int(r["Rank"]), "")
+                    _badges = []
+                    if float(r["Overall %"]) >= 90: _badges.append("⭐ Star")
+                    if float(r["Rejection Qty"]) == 0 and float(r["Actual Qty"]) > 0: _badges.append("🛡️ Zero Defect")
+                    if int(r["Kaizen Total"]) >= 1: _badges.append("💡 Kaizen")
+                    if float(r["Production %"]) >= 100: _badges.append("🚀 Target Hit")
+                    badge_strip = " ".join(f'<span style="background:rgba(255,255,255,0.24);border-radius:999px;padding:1px 7px;font-size:0.62rem;font-weight:800;margin-right:3px;">{b}</span>' for b in _badges)
                     col.markdown(
                         f"""
                         <div class="pc-card" style="background:{bg};">
                             <div class="pc-top">
                                 <div>
-                                    <span class="pc-rank">{medal}RANK #{int(r['Rank'])} • {html.escape(str(r['Emp Code']))}</span>
+                                    <span class="pc-rank">{medal}RANK #{int(r['Rank'])} • {html.escape(str(r['Emp Code']))}</span><div style="margin-top:3px;">{badge_strip}</div>
                                     <div class="pc-name">{html.escape(str(r['Employee Name']))}</div>
                                     <div class="pc-sub">{html.escape(str(r['Department']))} • {html.escape(str(r['Designation']))}</div>
                                 </div>
@@ -6061,6 +6078,207 @@ def render_hr_performance_card_page(lookups: dict):
             st.info("No data available to plot.")
         else:
             st.bar_chart(top_chart.set_index("Employee Name"), height=360)
+
+
+# ================= 3D HUMAN MOTIVATION MASCOT (ZERO LAG SVG/CSS), TARGET METER & EXCEPTION REPORT =================
+_MOTIVATION_QUOTES = [
+    "Super work! Every single entry builds Kalpana excellence!",
+    "Semma speed! Quality + Speed = World-Class Motors!",
+    "Awesome teamwork! Small daily wins create big results!",
+    "Zero defect mindset! Proud of your accuracy today!",
+    "Keep shining! Today's hard work powers tomorrow's growth!",
+    "Target crusher! Great job updating live ERP data!",
+]
+
+
+def _human_mascot_3d_svg() -> str:
+    """Ultra-lightweight pure inline SVG 3D-shaded waving engineer mascot (0 KB network, <1 ms render)."""
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="84" height="92" viewBox="0 0 84 92">'
+        '<defs>'
+        '<radialGradient id="skin3d" cx="35%" cy="30%" r="65%"><stop offset="0%" stop-color="#ffe4c4"/><stop offset="100%" stop-color="#f1b47b"/></radialGradient>'
+        '<linearGradient id="suit3d" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient>'
+        '<linearGradient id="hat3d" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fde047"/><stop offset="100%" stop-color="#d97706"/></linearGradient>'
+        '</defs>'
+        '<ellipse cx="42" cy="86" rx="22" ry="4" fill="rgba(15,23,42,0.22)"/>'
+        # Waving arm
+        '<g class="mascot-arm">'
+        '<path d="M58 53 Q72 42 75 28" stroke="#1d4ed8" stroke-width="10" stroke-linecap="round" fill="none"/>'
+        '<circle cx="75" cy="26" r="6" fill="url(#skin3d)" stroke="#b45309" stroke-width="0.8"/>'
+        '</g>'
+        # Left arm
+        '<path d="M26 53 Q14 60 15 70" stroke="#1d4ed8" stroke-width="10" stroke-linecap="round" fill="none"/>'
+        '<circle cx="15" cy="72" r="5.5" fill="url(#skin3d)" stroke="#b45309" stroke-width="0.8"/>'
+        # Body / Jacket
+        '<path d="M22 82 L26 48 Q42 42 58 48 L62 82 Z" fill="url(#suit3d)" stroke="#091e3a" stroke-width="1.4"/>'
+        '<rect x="37" y="50" width="10" height="22" rx="4" fill="#ffffff" opacity="0.9"/>'
+        '<circle cx="42" cy="58" r="2.2" fill="#f59e0b"/>'
+        # Head
+        '<circle cx="42" cy="32" r="15" fill="url(#skin3d)" stroke="#9a3412" stroke-width="0.9"/>'
+        # Eyes + Smile
+        '<circle cx="37" cy="30" r="2.1" fill="#0f172a"/>'
+        '<circle cx="47" cy="30" r="2.1" fill="#0f172a"/>'
+        '<circle cx="37.8" cy="29.3" r="0.7" fill="#ffffff"/>'
+        '<circle cx="47.8" cy="29.3" r="0.7" fill="#ffffff"/>'
+        '<path d="M35 37 Q42 43 49 37" stroke="#991b1b" stroke-width="2.2" fill="none" stroke-linecap="round"/>'
+        # Hardhat (3D engineer look)
+        '<path d="M25 26 Q42 9 59 26 Z" fill="url(#hat3d)" stroke="#92400e" stroke-width="1.2"/>'
+        '<rect x="23" y="24" width="38" height="4.5" rx="2.2" fill="#f59e0b" stroke="#92400e" stroke-width="0.9"/>'
+        '<circle cx="42" cy="18" r="3.2" fill="#ffffff" opacity="0.85"/>'
+        # Star badge
+        '<text x="68" y="16" font-size="13">⭐</text>'
+        '</svg>'
+    )
+
+
+def render_motivation_toast():
+    """Show zero-lag 3D waving human mascot popup on login or after any saved entry."""
+    ev = st.session_state.get("_motivate_event")
+    if not ev:
+        return
+    if time.time() - float(ev.get("ts", 0)) > 12:
+        st.session_state.pop("_motivate_event", None)
+        return
+    user_nm = str((st.session_state.get("auth_user") or {}).get("name", "Champion")).split()[0]
+    quote = _MOTIVATION_QUOTES[int(ev.get("ts", 0)) % len(_MOTIVATION_QUOTES)]
+    if ev.get("action") == "login":
+        heading = f"Welcome, {escape(user_nm)}!"
+        sub = "Ready to rock today's targets!"
+    else:
+        sh_lbl = PAGE_LABELS.get(ev.get("sheet", ""), str(ev.get("sheet", "ERP")).replace("_", " "))
+        heading = f"Awesome, {escape(user_nm)}! Entry Saved!"
+        sub = f"{escape(sh_lbl)} updated live."
+
+    st.markdown(
+        f"""
+        <style>
+        @keyframes mascotPop {{
+            0% {{ transform: translateY(40px) scale(0.72); opacity: 0; }}
+            12% {{ transform: translateY(-6px) scale(1.04); opacity: 1; }}
+            20% {{ transform: translateY(0px) scale(1); opacity: 1; }}
+            86% {{ transform: translateY(0px) scale(1); opacity: 1; }}
+            100% {{ transform: translateY(24px) scale(0.92); opacity: 0; pointer-events: none; }}
+        }}
+        @keyframes armWave {{
+            0%, 100% {{ transform: rotate(0deg); transform-origin: 58px 53px; }}
+            50% {{ transform: rotate(-16deg); transform-origin: 58px 53px; }}
+        }}
+        .mascot-arm {{ animation: armWave 0.65s ease-in-out infinite; }}
+        .mascot-toast {{
+            position: fixed;
+            bottom: 20px;
+            right: 22px;
+            z-index: 99999;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: linear-gradient(135deg, #091e3a 0%, #1d4ed8 48%, #059669 100%);
+            color: #ffffff;
+            padding: 10px 16px 10px 10px;
+            border-radius: 18px;
+            border: 2px solid #fde047;
+            box-shadow: 0 14px 36px rgba(9, 30, 58, 0.38);
+            max-width: 340px;
+            animation: mascotPop 5.2s ease forwards;
+        }}
+        .mascot-title {{ font-size: 0.92rem; font-weight: 900; color: #fde047; line-height: 1.2; }}
+        .mascot-sub {{ font-size: 0.76rem; font-weight: 700; color: #e0f2fe; margin-top: 2px; }}
+        .mascot-quote {{ font-size: 0.72rem; font-style: italic; color: #ffffff; margin-top: 3px; opacity: 0.95; }}
+        </style>
+        <div class="mascot-toast">
+            <div>{_human_mascot_3d_svg()}</div>
+            <div>
+                <div class="mascot-title">🎉 {heading}</div>
+                <div class="mascot-sub">{sub}</div>
+                <div class="mascot-quote">"{escape(quote)}"</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.session_state.pop("_motivate_event", None)
+
+
+def render_daily_target_thermometer():
+    """Compact live Factory Daily Production Goal bar (reads cached mem_df_* only — 0 lag!)."""
+    df_p = st.session_state.get("mem_df_Production_Plan")
+    df_a = st.session_state.get("mem_df_Production_Actual")
+    if (df_p is None or df_p.empty) and (df_a is None or df_a.empty):
+        return
+    today_ist = datetime.now(IST_TZ).date()
+    tot_p = tot_a = 0.0
+    if df_p is not None and not df_p.empty:
+        p_dt_c = _lp_find_col(df_p, ["date", "plan_date"])
+        p_q_c = _lp_find_col(df_p, ["plan_qty"])
+        if p_q_c:
+            sub_p = df_p[df_p[p_dt_c].map(lambda v: try_parse_date(str(v)) == today_ist)] if p_dt_c else df_p
+            tot_p = float(_lp_to_num(sub_p[p_q_c]).sum())
+    if df_a is not None and not df_a.empty:
+        a_dt_c = _lp_find_col(df_a, ["date", "actual_date"])
+        a_q_c = _lp_find_col(df_a, ["actual_qty"])
+        if a_q_c:
+            sub_a = df_a[df_a[a_dt_c].map(lambda v: try_parse_date(str(v)) == today_ist)] if a_dt_c else df_a
+            tot_a = float(_lp_to_num(sub_a[a_q_c]).sum())
+    if tot_p <= 0 and tot_a <= 0:
+        return
+    pct = round((tot_a / tot_p) * 100.0, 1) if tot_p > 0 else 100.0
+    bar_w = min(100.0, max(0.0, pct))
+    bar_clr = "linear-gradient(90deg,#059669,#34d399)" if pct >= 85 else ("linear-gradient(90deg,#d97706,#fbbf24)" if pct >= 50 else "linear-gradient(90deg,#dc2626,#fb7185)")
+    st.markdown(
+        f'<div style="background:#ffffff;border:1.5px solid #93c5fd;border-radius:10px;padding:7px 12px;margin:4px 0 8px 0;box-shadow:0 3px 10px rgba(15,23,42,0.08);">'
+        f'<div style="display:flex;justify-content:space-between;font-size:0.78rem;font-weight:800;color:#0f172a;margin-bottom:4px;">'
+        f'<span>🎯 Today Factory Production Goal ({today_ist.strftime("%d %b %Y")})</span>'
+        f'<span>{tot_a:,.0f} / {tot_p:,.0f} Nos ({pct:.1f}%)</span></div>'
+        f'<div style="background:#e2e8f0;height:11px;border-radius:999px;overflow:hidden;">'
+        f'<div style="background:{bar_clr};width:{bar_w:.1f}%;height:100%;border-radius:999px;transition:width 0.4s ease;"></div>'
+        f'</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def render_exception_fast_report(lookups: dict):
+    """10-Second Exception-Only Report + 30-Day Production vs Rejection Trend (cached, ultra-fast)."""
+    with st.expander("⚡ 10-Second Exception Report & 30-Day Production Trend", expanded=False):
+        df_l = load_local_df("Live_Tracking", auto_pull_if_missing=False)
+        df_op = _filter_live_sale_orders_open_partial_pending(df_l) if not df_l.empty else pd.DataFrame()
+        del_c = next((c for c in df_op.columns if "delivery" in c and "date" in c), None) if not df_op.empty else None
+        sh_c = next((c for c in df_op.columns if "shortage" in c and "item" in c), None) if not df_op.empty else None
+        over_sh = 0
+        if not df_op.empty and del_c and sh_c:
+            td = date.today()
+            over_sh = int(sum(
+                1 for _, r in df_op.iterrows()
+                if classify_delivery_3_categories(r.get(del_c, ""), td)[0] == "CROSSED"
+                and len(split_shortage_entries(r.get(sh_c, ""))) > 0
+            ))
+        df_nc = load_local_df("Customer NC Register", auto_pull_if_missing=False)
+        df_bd = load_local_df("Breakdown Register", auto_pull_if_missing=False)
+        df_a = load_local_df("Production_Actual", auto_pull_if_missing=False)
+
+        e1, e2, e3, e4 = st.columns(4)
+        e1.markdown(f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Overdue + Shortage SOs</div><div class="kpi-val">{over_sh}</div><div class="kpi-detail">Immediate Action</div></div>', unsafe_allow_html=True)
+        e2.markdown(f'<div class="kpi-card kpi-amber"><div class="kpi-label">Customer NC Entries</div><div class="kpi-val">{len(df_nc)}</div><div class="kpi-detail">Quality Review</div></div>', unsafe_allow_html=True)
+        e3.markdown(f'<div class="kpi-card kpi-purple"><div class="kpi-label">Breakdown Records</div><div class="kpi-val">{len(df_bd)}</div><div class="kpi-detail">Maintenance Check</div></div>', unsafe_allow_html=True)
+        e4.markdown(f'<div class="kpi-card kpi-emerald"><div class="kpi-label">Production Log Rows</div><div class="kpi-val">{len(df_a)}</div><div class="kpi-detail">Last Synced</div></div>', unsafe_allow_html=True)
+
+        if df_a is not None and not df_a.empty:
+            a_dt_c = _lp_find_col(df_a, ["date", "actual_date"])
+            a_act_c = _lp_find_col(df_a, ["actual_qty"])
+            a_rej_c = _lp_find_col(df_a, ["rejection_qty", "reject_qty"])
+            if a_dt_c and a_act_c:
+                tr = df_a.copy()
+                tr["_dt"] = tr[a_dt_c].map(lambda v: try_parse_date(str(v)))
+                tr = tr[tr["_dt"].notna()].copy()
+                cutoff = date.today() - timedelta(days=30)
+                tr = tr[tr["_dt"] >= cutoff]
+                if not tr.empty:
+                    tr["_act"] = _lp_to_num(tr[a_act_c])
+                    tr["_rej"] = _lp_to_num(tr[a_rej_c]) if a_rej_c else 0.0
+                    daily = tr.groupby("_dt", as_index=True)[["_act", "_rej"]].sum().rename(columns={"_act": "Actual Qty", "_rej": "Rejection Qty"})
+                    st.markdown("**📈 Last 30 Days — Production Actual vs Rejection Trend**")
+                    st.line_chart(daily, height=240)
+                else:
+                    st.info("No Production_Actual rows in the last 30 days.")
 
 
 # ================= SMART INTELLIGENCE SUITE (ALERTS, SEARCH, MD REPORT, JOB CARD, PRIORITY) =================
@@ -6861,11 +7079,14 @@ if tb4.button("Logout", type="secondary", use_container_width=True):
     st.rerun()
 
 lookups = build_reference_lookups()
+render_motivation_toast()
 if not st.session_state.get("lp_tv_kiosk_mode", False):
     render_top_smart_bar(lookups)
+    render_daily_target_thermometer()
 df_live = load_local_df("Live_Tracking") if active_page in ("__OVERALL_DASHBOARD__", "__DASHBOARD__", "__SO_360__") else pd.DataFrame()
 
 if active_page == "__OVERALL_DASHBOARD__":
+    render_exception_fast_report(lookups)
     render_overall_dashboard_calendar_view(df_live, lookups)
 elif active_page == "__MANAGE_APP__":
     render_manage_app_console()
