@@ -157,6 +157,7 @@ DEPARTMENTS = {
         "History",
     ],
     "Store": [
+        "__STOCK_SUMMARY__",
         "WO_Material_Issue",
         "GRN_Master",
         "Shortage_Master",
@@ -253,6 +254,7 @@ PAGE_LABELS = {
     "__COMPANY_DETAILS__": "Company Details",
     "__EMPLOYEE_PERMISSIONS__": "Employee Permissions",
     "Work_Order_Master": "Work Order Master",
+    "__STOCK_SUMMARY__": "Stock Summary (All Stages)",
     "WO_Material_Issue": "WO Material Issue",
     "SO_Master": "Sale Order",
     "Invoice_Master": "Invoice",
@@ -1861,7 +1863,17 @@ CRITICAL_ALERT_SHEETS = {"Customer NC Register", "Breakdown Register", "Leave_Re
 
 
 def push_row_to_google(tab_name: str, action: str, data: dict, row_number: int = None):
-    payload = {"key": SECRET_KEY, "action": action, "sheet": tab_name, "data": data}
+    # Auto-align data keys case-insensitively to live Google Sheet headers (e.g. Process_Name_To -> Process_Name_TO)
+    live_headers = st.session_state.get(f"headers_{tab_name}") or []
+    aligned_data = dict(data) if isinstance(data, dict) else data
+    if isinstance(data, dict) and live_headers:
+        hdr_norm = {re.sub(r"[^a-z0-9]+", "", str(h).lower()): h for h in live_headers}
+        aligned_data = {}
+        for k, v in data.items():
+            kn = re.sub(r"[^a-z0-9]+", "", str(k).lower())
+            target_k = hdr_norm.get(kn, k)
+            aligned_data[target_k] = v
+    payload = {"key": SECRET_KEY, "action": action, "sheet": tab_name, "data": aligned_data}
     if row_number is not None:
         payload["rowNumber"] = row_number
     if action == "add" and tab_name in CRITICAL_ALERT_SHEETS:
@@ -1869,6 +1881,27 @@ def push_row_to_google(tab_name: str, action: str, data: dict, row_number: int =
     sess = _get_http_session()
     res = sess.post(WEB_APP_URL, json=payload, timeout=25, verify=False).json()
     if res.get("ok"):
+        # Optimistic instant RAM update (avoids waiting 3-5s for a full blocking pull_sheet_to_store after save!)
+        if action == "add" and isinstance(aligned_data, dict):
+            try:
+                cur_df = st.session_state.get(f"mem_df_{tab_name}")
+                cols = list(live_headers) if live_headers else (list(cur_df.columns) if isinstance(cur_df, pd.DataFrame) and not cur_df.empty else list(aligned_data.keys()))
+                new_row = {c: str(aligned_data.get(c, "")) for c in cols}
+                for ek, ev in aligned_data.items():
+                    if ek not in new_row:
+                        new_row[ek] = str(ev)
+                if isinstance(cur_df, pd.DataFrame) and not cur_df.empty:
+                    new_df = pd.concat([cur_df, pd.DataFrame([new_row])], ignore_index=True)
+                else:
+                    new_df = pd.DataFrame([new_row])
+                now_ts = time.time()
+                st.session_state[f"mem_df_{tab_name}"] = new_df
+                st.session_state[f"last_sync_{tab_name}"] = now_ts
+                bus = _get_shared_erp_bus()
+                with bus["lock"]:
+                    bus["tables"][tab_name] = (new_df, list(new_df.columns), now_ts)
+            except Exception:
+                pass
         log_audit(f"SHEET_{action.upper()}", f"Row {row_number or 'new'}", sheet=tab_name)
         _record_shared_activity(tab_name, action)
         _trigger_async_tab_refresh(tab_name)
@@ -1892,7 +1925,7 @@ def load_local_df(tab_name: str, auto_pull_if_missing: bool = True) -> pd.DataFr
             st.session_state[f"headers_{tab_name}"] = hdr_sh
             st.session_state[f"last_sync_{tab_name}"] = upd_ts
             return df_sh
-    if k in st.session_state and not st.session_state[k].empty:
+    if k in st.session_state:
         return st.session_state[k]
     if auto_pull_if_missing:
         try:
@@ -3413,6 +3446,14 @@ def _get_employee_code_name_options() -> list:
 
 
 def get_store_stock_map() -> dict:
+    cache_sig = (
+        float(st.session_state.get("last_sync_Items_Master", 0.0)),
+        float(st.session_state.get("last_sync_Store_Stock", 0.0)),
+        float(st.session_state.get("last_sync_Stock_Adjustment_Master", 0.0)),
+    )
+    memo = st.session_state.get("_memo_store_stock_map")
+    if memo and memo[0] == cache_sig:
+        return memo[1]
     stock = {}
     for tab in ("Items_Master", "Store_Stock", "Stock_Adjustment_Master"):
         df_s = load_local_df(tab, auto_pull_if_missing=False)
@@ -3425,6 +3466,7 @@ def get_store_stock_map() -> dict:
                 k = normalize_text_key(r.get(ic_col, ""))
                 if k:
                     stock[k] = _safe_float(r.get(q_col, 0.0), 0.0)
+    st.session_state["_memo_store_stock_map"] = (cache_sig, stock)
     return stock
 
 
@@ -3580,6 +3622,135 @@ def _get_wo_records_map() -> dict:
     return res
 
 
+def _get_wo_all_rows() -> list:
+    """Return ALL Work_Order_Master rows (never collapses duplicate WO_IDs shared by parent + BOM child items!)."""
+    df_wo = load_local_df("Work_Order_Master", auto_pull_if_missing=True)
+    rows = []
+    if df_wo.empty:
+        return rows
+    wo_c = _find_col(df_wo, ["wo_id", "work_order_no"])
+    dt_c = _find_col(df_wo, ["wo_date"])
+    tp_c = _find_col(df_wo, ["wo_type"])
+    mp_c = _find_col(df_wo, ["motor_part_number", "part_number"])
+    pi_c = _find_col(df_wo, ["process_items", "bom_items", "selected_items"])
+    tq_c = _find_col(df_wo, ["target_qty"])
+    dd_c = _find_col(df_wo, ["due_date"])
+    st_c = _find_col(df_wo, ["status"])
+    for idx, r in df_wo.iterrows():
+        wo_id = normalize_text_display(r.get(wo_c, "")) if wo_c else ""
+        if not wo_id:
+            continue
+        mp_raw = normalize_text_display(r.get(mp_c, "")) if mp_c else ""
+        pn = _extract_part_number(mp_raw)
+        pname = mp_raw.split(" - ", 1)[1].strip() if " - " in mp_raw else pn
+        rows.append({
+            "row_number": int(idx) + 2,
+            "key": f"{wo_id}||{pn}||{int(idx) + 2}",
+            "wo_id": wo_id,
+            "wo_date": normalize_text_display(r.get(dt_c, "")) if dt_c else "",
+            "wo_type": normalize_text_display(r.get(tp_c, "")) if tp_c else "",
+            "motor_part_number_raw": mp_raw,
+            "part_number": pn,
+            "part_name": pname,
+            "process_items": normalize_text_display(r.get(pi_c, "")) if pi_c else "",
+            "target_qty": _safe_float(r.get(tq_c, 0.0), 0.0) if tq_c else 0.0,
+            "due_date": normalize_text_display(r.get(dd_c, "")) if dd_c else "",
+            "status": normalize_text_display(r.get(st_c, "Pending")) or "Pending",
+        })
+    return rows
+
+
+def _format_wo_label(wo_id: str, wo_map: dict) -> str:
+    """Display Work Order ID together with Part Number, Part Name & Target Qty for easy selection."""
+    info = wo_map.get(wo_id) if isinstance(wo_map, dict) else None
+    if not info:
+        return str(wo_id)
+    part_raw = str(info.get("motor_part_number_raw", "") or "").strip()
+    qty = info.get("target_qty", 0)
+    qty_txt = f"{float(qty):g}" if qty else "0"
+    if part_raw:
+        return f"{wo_id} — {part_raw} (Qty: {qty_txt})"
+    return f"{wo_id} (Qty: {qty_txt})"
+
+
+def _get_process_master_part_options() -> list:
+    """Return ONLY unique 'Part Number - Part Name' items defined in Process_Master."""
+    memo = st.session_state.get("_memo_pm_part_opts")
+    if memo is not None:
+        return memo
+    df_pm = load_local_df("Process_Master", auto_pull_if_missing=True)
+    if df_pm is None or df_pm.empty:
+        return []
+    pn_col = _find_col(df_pm, ["part_number", "part_no", "item_code"])
+    nm_col = _find_col(df_pm, ["part_name", "item_name", "description"])
+    if not pn_col:
+        return []
+    seen = {}
+    for _, r in df_pm.iterrows():
+        pn = normalize_text_display(r.get(pn_col, ""))
+        if not pn:
+            continue
+        k = normalize_text_key(pn)
+        if k not in seen:
+            nm = normalize_text_display(r.get(nm_col, "")) if nm_col else ""
+            seen[k] = f"{pn} - {nm}" if nm else pn
+    opts = sorted(seen.values(), key=str.lower)
+    st.session_state["_memo_pm_part_opts"] = opts
+    return opts
+
+
+def _collect_recursive_bom_process_items(root_pn: str, max_depth: int = 8) -> list:
+    """Recursively walk ALL levels of BOM (L1 -> L2 -> L3 -> ...) and return every linked item in Process_Master."""
+    root_clean = _extract_part_number(root_pn)
+    root_key = normalize_text_key(root_clean)
+    if not root_key:
+        return []
+
+    found = {}  # key -> row dict
+    order = []
+
+    def _walk(parent_pn: str, parent_mult: float, depth: int, path_keys: set):
+        if depth > max_depth:
+            return
+        children = get_bom_items_for_part(parent_pn)
+        if not children:
+            return
+        for b in children:
+            b_code = str(b.get("item_code", "")).strip()
+            b_key = normalize_text_key(b_code)
+            if not b_key or b_key == root_key or b_key in path_keys:
+                continue
+            b_qty = float(b.get("bom_qty", 1.0) or 1.0)
+            cum_qty = round(parent_mult * b_qty, 6)
+            ch_procs = _get_processes_for_part(b_code)
+            if ch_procs:
+                if b_key not in found:
+                    found[b_key] = {
+                        "Tick": True,
+                        "Level": f"L{depth}",
+                        "Parent": parent_pn,
+                        "Part Number": b_code,
+                        "Part Name": str(b.get("item_name", "")).strip(),
+                        "BOM Qty / Unit": cum_qty,
+                        "UOM": str(b.get("uom", "Nos")).strip(),
+                        "Process Steps": len(ch_procs),
+                        "_depth": depth,
+                        "_proc_labels": [pr["label"] for pr in ch_procs],
+                    }
+                    order.append(b_key)
+                else:
+                    found[b_key]["BOM Qty / Unit"] = round(float(found[b_key]["BOM Qty / Unit"]) + cum_qty, 6)
+                    if depth < found[b_key]["_depth"]:
+                        found[b_key]["_depth"] = depth
+                        found[b_key]["Level"] = f"L{depth}"
+                        found[b_key]["Parent"] = parent_pn
+            # Always recurse deeper even if intermediate sub-assembly has no direct Process_Master row
+            _walk(b_code, cum_qty, depth + 1, path_keys | {b_key})
+
+    _walk(root_clean, 1.0, 1, {root_key})
+    return [{k: v for k, v in found[k].items() if k != "_depth"} for k in order]
+
+
 def render_work_order_master_page(lookups: dict):
     tab_name = "Work_Order_Master"
     df_wo = load_local_df(tab_name, auto_pull_if_missing=True)
@@ -3691,7 +3862,7 @@ def render_work_order_master_page(lookups: dict):
             st.dataframe(style_erp_dataframe(df_tracker), use_container_width=True, hide_index=True, height=400)
             st.markdown('<div class="screen-heading">🖨️ Printable Work Order Job Card (PDF-Ready with Code Bars)</div>', unsafe_allow_html=True)
             jc1, jc2 = st.columns([3.5, 2.0])
-            sel_jc_wo = jc1.selectbox("Select Work Order for Job Card", list(wo_map.keys()), key="wo_jc_pick")
+            sel_jc_wo = jc1.selectbox("Select Work Order for Job Card", list(wo_map.keys()), format_func=lambda w: _format_wo_label(w, wo_map), key="wo_jc_pick")
             jc_html = _build_wo_job_card_html(wo_map[sel_jc_wo])
             jc2.markdown("<div style='padding-top:22px;'></div>", unsafe_allow_html=True)
             jc2.download_button(
@@ -3706,80 +3877,147 @@ def render_work_order_master_page(lookups: dict):
     t_idx = 2
     if has_action("add"):
         with t_objs[t_idx]:
+            if st.session_state.get("wo_last_saved_msg"):
+                st.success(st.session_state.pop("wo_last_saved_msg"))
+            _wo_ver = int(st.session_state.get("wo_form_ver", 0))
             auto_wo_id = generate_next_wo_id()
-            item_opts = _get_items_master_part_options()
+            pm_opts = _get_process_master_part_options()
+            sel_placeholder = "-- Select Process Item --"
+            dd_opts = [sel_placeholder] + pm_opts if pm_opts else ["No Process_Master items found"]
             c1, c2 = st.columns(2)
-            wo_date_val = c2.date_input("WO_Date", value=date.today(), key="wo_add_date")
-            c1.text_input("WO_ID (Auto)", value=auto_wo_id, disabled=True, key="wo_add_id")
+            wo_date_val = c2.date_input("WO_Date", value=date.today(), key=f"wo_add_date_{_wo_ver}")
+            c1.text_input("WO_ID (Auto)", value=auto_wo_id, disabled=True, key=f"wo_add_id_{_wo_ver}")
             c3, c4 = st.columns(2)
-            wo_type_val = c3.selectbox("WO_Type", ["Inventory WO Order", "SO WO Order", "Labour Work Order"], key="wo_add_type")
+            wo_type_val = c3.selectbox("WO_Type", ["Inventory WO Order", "SO WO Order", "Labour Work Order"], key=f"wo_add_type_{_wo_ver}")
             motor_val = c4.selectbox(
-                "Item Part Number (Items Master)",
-                item_opts if item_opts else ["No Items_Master items found"],
-                key="wo_add_motor",
+                "Item Part Number (Process Master Only)",
+                dd_opts,
+                index=0,
+                key=f"wo_add_motor_{_wo_ver}",
             )
 
-            sel_pn_clean = _extract_part_number(motor_val)
-            wo_choices, proc_rows, bom_items = _build_wo_item_process_bom_choices(motor_val)
-            if proc_rows or bom_items:
-                st.caption(
-                    f"Matched for **{sel_pn_clean}**: **{len(proc_rows)}** Process_Master step(s) • **{len(bom_items)}** BOM item(s)"
+            is_valid_sel = motor_val not in (sel_placeholder, "No Process_Master items found", "")
+            sel_pn_clean = _extract_part_number(motor_val) if is_valid_sel else ""
+            if is_valid_sel:
+                wo_choices, proc_rows, bom_items = _build_wo_item_process_bom_choices(motor_val)
+                if proc_rows or bom_items:
+                    st.caption(
+                        f"Matched for **{sel_pn_clean}**: **{len(proc_rows)}** Process_Master step(s) • **{len(bom_items)}** BOM item(s)"
+                    )
+                else:
+                    st.info(f"No Process_Master steps or BOM items found for **{sel_pn_clean}**.")
+                select_all_bom = st.checkbox(
+                    "Select All Process / BOM Items for this Part Number",
+                    value=True,
+                    key=f"wo_add_sel_all_{_wo_ver}_{_lp_norm_key(sel_pn_clean)}",
+                )
+                selected_process_items = st.multiselect(
+                    "Process / BOM Items to Include in Work Order (Only Selected Item's Process Master & BOM)",
+                    wo_choices,
+                    default=wo_choices if select_all_bom else [],
+                    key=f"wo_add_proc_items_{_wo_ver}_{_lp_norm_key(sel_pn_clean)}_{int(select_all_bom)}",
                 )
             else:
-                st.info(f"No Process_Master steps or BOM items found for **{sel_pn_clean}**. Add rows in Process_Master / BOM sheets to auto-list them here.")
-            select_all_bom = st.checkbox(
-                "Select All Process / BOM Items for this Part Number",
-                value=True,
-                key=f"wo_add_sel_all_{_lp_norm_key(sel_pn_clean)}",
-            )
-            selected_process_items = st.multiselect(
-                "Process / BOM Items to Include in Work Order (Only Selected Item's Process Master & BOM)",
-                wo_choices,
-                default=wo_choices if select_all_bom else [],
-                key=f"wo_add_proc_items_{_lp_norm_key(sel_pn_clean)}_{int(select_all_bom)}",
-            )
+                wo_choices, proc_rows, bom_items, selected_process_items = [], [], [], []
+                st.caption("Select a Part Number from **Process_Master** above to load its Process steps & BOM items.")
 
-            with st.form("wo_master_add_form"):
+            # Auto-detect ALL multi-level BOM Child items (L1 -> L2 -> L3 -> ...) that exist in Process_Master (SAME WO ID release!)
+            child_proc_rows = _collect_recursive_bom_process_items(sel_pn_clean) if is_valid_sel else []
+
+            ticked_child_rows = []
+            if child_proc_rows:
+                st.markdown(
+                    f'<div style="background:#eff6ff;border:1.5px solid #93c5fd;border-left:5px solid #1d4ed8;border-radius:9px;padding:7px 12px;margin:8px 0 4px 0;font-size:0.82rem;font-weight:800;color:#1e3a8a;">'
+                    f'🔗 Found <b>{len(child_proc_rows)}</b> Multi-Level BOM Process Item(s) (L1, L2, L3…) — Tick the items to auto-release with the <b>SAME Work Order ID</b>!'
+                    f'</div>',
+                    unsafe_allow_html=True,
+                )
+                df_ch_edit = pd.DataFrame([
+                    {k: v for k, v in r.items() if k != "_proc_labels"} for r in child_proc_rows
+                ])
+                edited_ch = st.data_editor(
+                    df_ch_edit,
+                    use_container_width=True,
+                    hide_index=True,
+                    disabled=["Level", "Parent", "Part Number", "Part Name", "BOM Qty / Unit", "UOM", "Process Steps"],
+                    column_config={"Tick": st.column_config.CheckboxColumn("Release?", default=True)},
+                    key=f"wo_child_proc_tbl_{_wo_ver}_{_lp_norm_key(sel_pn_clean)}",
+                    height=min(320, 48 + 35 * len(df_ch_edit)),
+                )
+                for i_c, r_ed in edited_ch.iterrows():
+                    if bool(r_ed.get("Tick", False)):
+                        ticked_child_rows.append(child_proc_rows[i_c])
+            elif is_valid_sel:
+                st.caption("ℹ️ No linked child process items in BOM — saving will release **only** this single Work Order.")
+
+            with st.form(f"wo_master_add_form_{_wo_ver}"):
                 c5, c6 = st.columns(2)
                 target_qty_val = c5.number_input("Target_Qty", min_value=1.0, step=1.0, value=10.0)
                 due_date_val = c6.date_input("Due_Date", value=date.today())
                 st.text_input("Status (Auto - Locked)", value="Pending", disabled=True)
                 submitted = st.form_submit_button("Save Entry", type="primary")
             if submitted:
-                final_wo_id = generate_next_wo_id(wo_date_val)
-                proc_joined = " | ".join(selected_process_items) if selected_process_items else "All BOM Items"
-                row_data = {
-                    "WO_ID": final_wo_id,
-                    "WO_Date": wo_date_val.strftime("%d/%m/%Y"),
-                    "WO_Type": wo_type_val,
-                    "Motor_Part_Number": motor_val,
-                    "Process_Items": proc_joined,
-                    "Process_Count": str(len(selected_process_items)),
-                    "Target_Qty": str(target_qty_val),
-                    "Due_Date": due_date_val.strftime("%d/%m/%Y"),
-                    "Status": "Pending",
-                }
-                res = push_row_to_google(tab_name, "add", row_data)
-                if res.get("ok"):
-                    pull_sheet_to_store(tab_name, force_refresh=True)
-                    st.success(f"Work Order {final_wo_id} saved with {len(selected_process_items)} process item(s).")
-                    st.rerun()
+                if not is_valid_sel:
+                    st.error("Please select a valid Part Number from Process_Master first.")
+                else:
+                    final_wo_id = generate_next_wo_id(wo_date_val)
+                    proc_joined = " | ".join(selected_process_items) if selected_process_items else "All BOM Items"
+                    row_data = {
+                        "WO_ID": final_wo_id,
+                        "WO_Date": wo_date_val.strftime("%d/%m/%Y"),
+                        "WO_Type": wo_type_val,
+                        "Motor_Part_Number": motor_val,
+                        "Process_Items": proc_joined,
+                        "Process_Count": str(len(selected_process_items)),
+                        "Target_Qty": str(target_qty_val),
+                        "Due_Date": due_date_val.strftime("%d/%m/%Y"),
+                        "Status": "Pending",
+                    }
+                    res = push_row_to_google(tab_name, "add", row_data)
+                    if res.get("ok"):
+                        released_children = 0
+                        for ch in ticked_child_rows:
+                            ch_qty = max(1.0, round(float(target_qty_val) * float(ch.get("BOM Qty / Unit", 1.0) or 1.0), 3))
+                            ch_part_raw = f"{ch['Part Number']} - {ch['Part Name']}" if ch.get("Part Name") else ch["Part Number"]
+                            ch_procs = ch.get("_proc_labels") or []
+                            ch_row = {
+                                "WO_ID": final_wo_id,
+                                "WO_Date": wo_date_val.strftime("%d/%m/%Y"),
+                                "WO_Type": wo_type_val,
+                                "Motor_Part_Number": ch_part_raw,
+                                "Process_Items": " | ".join(ch_procs) if ch_procs else "All BOM Items",
+                                "Process_Count": str(len(ch_procs)),
+                                "Target_Qty": f"{ch_qty:g}",
+                                "Due_Date": due_date_val.strftime("%d/%m/%Y"),
+                                "Status": "Pending",
+                            }
+                            try:
+                                r_ch = push_row_to_google(tab_name, "add", ch_row)
+                                if r_ch.get("ok"):
+                                    released_children += 1
+                            except Exception:
+                                pass
+                        pull_sheet_to_store(tab_name, force_refresh=True)
+                        st.session_state["wo_form_ver"] = _wo_ver + 1
+                        extra = f" + {released_children} linked BOM process item(s) released with same WO ID!" if released_children else ""
+                        st.session_state["wo_last_saved_msg"] = f"Work Order {final_wo_id} saved for {sel_pn_clean}{extra} Form reset for next entry."
+                        st.rerun()
         t_idx += 1
 
     if has_action("edit") and not df_wo.empty:
         with t_objs[t_idx]:
             wo_ids = list(wo_map.keys())
-            sel_wo = st.selectbox("Select WO_ID to Edit", wo_ids, key="wo_edit_sel")
+            sel_wo = st.selectbox("Select WO_ID to Edit", wo_ids, format_func=lambda w: _format_wo_label(w, wo_map), key="wo_edit_sel")
             info = wo_map[sel_wo]
             if info["status"].strip().lower() == "completed":
                 st.error(f"Work Order {sel_wo} is COMPLETED. Status is locked and cannot be edited.")
             else:
-                item_opts = _get_items_master_part_options()
+                item_opts = _get_process_master_part_options()
                 if info["motor_part_number_raw"] and info["motor_part_number_raw"] not in item_opts:
                     item_opts = [info["motor_part_number_raw"]] + item_opts
                 def_m_idx = item_opts.index(info["motor_part_number_raw"]) if info["motor_part_number_raw"] in item_opts else 0
                 ed_motor = st.selectbox(
-                    "Item Part Number (Items Master)",
+                    "Item Part Number (Process Master Only)",
                     item_opts if item_opts else [info["motor_part_number_raw"]],
                     index=def_m_idx if item_opts else 0,
                     key=f"wo_ed_motor_{sel_wo}",
@@ -3836,6 +4074,14 @@ def render_wo_material_issue_page(lookups: dict):
     tab_labels = ["List / View"] + (["Add Record (BOM Tick & Issue)"] if has_action("add") else [])
     t_objs = st.tabs(tab_labels)
 
+    if st.session_state.get("last_issue_slip_html"):
+        st.download_button(
+            f"🖨️ Print Last Issue Slip ({st.session_state.get('last_issue_slip_id', 'SLIP')})",
+            data=st.session_state["last_issue_slip_html"].encode("utf-8"),
+            file_name=f"IssueSlip_{st.session_state.get('last_issue_slip_id', 'SLIP')}.html",
+            mime="text/html",
+            key="dl_last_iss_slip_top",
+        )
     with t_objs[0]:
         disp = prepare_display_dataframe(df_iss, lookups, tab_name)
         if not disp.empty and has_action("export"):
@@ -3848,27 +4094,39 @@ def render_wo_material_issue_page(lookups: dict):
                 st.warning("Create a Work Order in Master Planning → Work Order Master first.")
                 return
 
-            # Filter dropdown to show ONLY Work Orders that are NOT yet fully issued
-            pending_wo_ids = []
-            for wid, winfo in wo_map.items():
+            # Build Pending & Partial list across ALL Work Order rows (parent + ALL BOM child process items!)
+            all_wo_rows = _get_wo_all_rows()
+            pending_wo_map = {}
+            pending_wo_keys = []
+            for winfo in all_wo_rows:
                 if str(winfo.get("status", "")).strip().lower() == "completed":
                     continue
+                wid = winfo["wo_id"]
                 bom_ok, _missing = check_wo_material_issue_complete(wid, winfo["part_number"], winfo["target_qty"])
                 issued_sum = sum(get_wo_issued_totals(wid).values())
-                # Show only WOs that still have BOM items pending issue (or 0 issued if no BOM)
                 if not bom_ok or issued_sum <= 0:
-                    pending_wo_ids.append(wid)
+                    k_row = winfo["key"]
+                    pending_wo_map[k_row] = winfo
+                    pending_wo_keys.append(k_row)
 
-            if not pending_wo_ids:
+            if not pending_wo_keys:
                 st.success("All Work Orders have their materials issued! You can track every Work Order in **Master Planning → Work Order Master → Status Tracker**.")
                 return
 
-            sel_wo = st.selectbox(
-                f"Select Pending Work Order to Issue ({len(pending_wo_ids)} pending)",
-                pending_wo_ids,
+            def _fmt_pending_wo(k_row: str) -> str:
+                wi = pending_wo_map[k_row]
+                q_txt = f"{float(wi['target_qty']):g}" if wi.get("target_qty") else "0"
+                st_lbl = str(wi.get("status", "Pending")).upper()
+                return f"{wi['wo_id']} — {wi['motor_part_number_raw']} (Qty: {q_txt}) [{st_lbl}]"
+
+            sel_wo_key = st.selectbox(
+                f"Select Pending / Partial Work Order to Issue ({len(pending_wo_keys)} item(s))",
+                pending_wo_keys,
+                format_func=_fmt_pending_wo,
                 key="wo_iss_wo_sel",
             )
-            wo_info = wo_map[sel_wo]
+            wo_info = pending_wo_map[sel_wo_key]
+            sel_wo = wo_info["wo_id"]
             st.markdown(
                 f"""
                 <div style="background:linear-gradient(120deg,#1e3a8a,#0f766e);color:#fff;padding:12px 16px;border-radius:12px;margin-bottom:12px;">
@@ -4068,15 +4326,93 @@ def render_wo_material_issue_page(lookups: dict):
                         if res.get("ok"):
                             deduct_store_stock_local(item_code_val, issued_qty)
                             pull_sheet_to_store(tab_name, force_refresh=True)
-                            st.success(f"Issued {issued_qty:g} of {item_code_val} against {sel_wo}.")
+                            dest_lbl = "Assembly Stock" if normalize_text_key(item_code_val) == normalize_text_key(wo_info.get("part_number", "")) else "Machine Shop"
+                            slip_html = _build_issue_slip_html(
+                                issue_id.strip(), sel_wo, wo_info["motor_part_number_raw"],
+                                [{"item_code": item_code_val, "item_name": item_code_val, "qty": f"{issued_qty:g}", "dest": dest_lbl}],
+                                issued_date.strftime("%d/%m/%Y"), store_keeper.strip(), receiver_name.strip()
+                            )
+                            st.session_state["last_issue_slip_html"] = slip_html
+                            st.session_state["last_issue_slip_id"] = issue_id.strip()
+                            st.success(f"Issued {issued_qty:g} of {item_code_val} → {dest_lbl} against {sel_wo}.")
                             st.rerun()
+
+def _expand_plan_process_range(part_procs: list, proc_from: str, proc_to: str) -> list:
+    """Return ordered list of process names covered by (proc_from -> proc_to)."""
+    pf = normalize_text_display(proc_from or "")
+    pt = normalize_text_display(proc_to or "")
+    if not pf and not pt:
+        return []
+    if not pt or normalize_text_key(pf) == normalize_text_key(pt):
+        return [pf or pt]
+    if not pf:
+        return [pt]
+    norm_list = [normalize_text_key(p) for p in part_procs]
+    k_f = normalize_text_key(pf)
+    k_t = normalize_text_key(pt)
+    if k_f in norm_list and k_t in norm_list:
+        i_f = norm_list.index(k_f)
+        i_t = norm_list.index(k_t)
+        lo, hi = (i_f, i_t) if i_f <= i_t else (i_t, i_f)
+        return part_procs[lo : hi + 1]
+    return [pf, pt]
+
+
+def _get_planned_by_wo_part_proc(df_plan: pd.DataFrame) -> tuple:
+    """Return (planned_qty_map, planned_machines_map, total_qty_by_wo_part).
+    Keys:
+      planned_qty_map[(wo_key, part_key, proc_key)] = float
+      planned_machines_map[(wo_key, part_key, proc_key)] = set[str]
+      total_qty_by_wo_part[(wo_key, part_key)] = float  (fallback when part has no Process_Master rows)
+    """
+    qty_map = {}
+    mc_map = {}
+    tot_map = {}
+    if df_plan is None or df_plan.empty:
+        return qty_map, mc_map, tot_map
+    wo_c = _find_col(df_plan, ["work_order_no", "wo_id"])
+    pn_c = _find_col(df_plan, ["part_number"])
+    pf_c = _find_col(df_plan, ["process_name_from"])
+    pt_c = _find_col(df_plan, ["process_name_to"])
+    mc_c = _find_col(df_plan, ["machine_name"])
+    pq_c = _find_col(df_plan, ["plan_qty"])
+    if not (wo_c and pq_c):
+        return qty_map, mc_map, tot_map
+
+    proc_cache = {}
+    for _, pr in df_plan.iterrows():
+        wk = _lp_norm_key(pr.get(wo_c, ""))
+        if not wk:
+            continue
+        pn_raw = normalize_text_display(pr.get(pn_c, "")) if pn_c else ""
+        pk = _lp_norm_key(_extract_part_number(pn_raw)) if pn_raw else ""
+        q = _safe_float(pr.get(pq_c, 0.0), 0.0)
+        if q <= 0:
+            continue
+        tot_map[(wk, pk)] = tot_map.get((wk, pk), 0.0) + q
+        if pk not in proc_cache:
+            proc_cache[pk] = [p["process_name"] for p in _get_processes_for_part(pn_raw)] if pn_raw else []
+        p_from = normalize_text_display(pr.get(pf_c, "")) if pf_c else ""
+        p_to = normalize_text_display(pr.get(pt_c, "")) if pt_c else ""
+        mc_nm = normalize_text_display(pr.get(mc_c, "")) if mc_c else ""
+        covered = _expand_plan_process_range(proc_cache[pk], p_from, p_to)
+        for pnm in covered:
+            prk = _lp_norm_key(pnm)
+            if not prk:
+                continue
+            key3 = (wk, pk, prk)
+            qty_map[key3] = round(qty_map.get(key3, 0.0) + q, 4)
+            if mc_nm:
+                mc_map.setdefault(key3, set()).add(mc_nm)
+    return qty_map, mc_map, tot_map
+
 
 def render_production_plan_page(lookups: dict):
     tab_name = "Production_Plan"
     df_p = load_local_df(tab_name, auto_pull_if_missing=True)
     render_colorful_screen_dashboard(df_p, tab_name, lookups)
     render_color_legend()
-    wo_map = _get_wo_records_map()
+    wo_rows_all = _get_wo_all_rows()
 
     tabs, headers = render_add_edit_tabs(tab_name, df_p, lookups)
     with tabs[0]:
@@ -4087,85 +4423,150 @@ def render_production_plan_page(lookups: dict):
 
     if has_action("add") and headers:
         with tabs[1]:
-            if not wo_map:
+            if not wo_rows_all:
                 st.warning("Create a Work Order in Master Planning → Work Order Master first.")
             else:
-                # Precompute already-planned totals per WO
-                planned_by_wo = {}
-                if not df_p.empty:
-                    pp_wo_c = _find_col(df_p, ["work_order_no", "wo_id"])
-                    pp_q_c = _find_col(df_p, ["plan_qty"])
-                    if pp_wo_c and pp_q_c:
-                        for _, pr in df_p.iterrows():
-                            wk = _lp_norm_key(pr.get(pp_wo_c, ""))
-                            if wk:
-                                planned_by_wo[wk] = planned_by_wo.get(wk, 0.0) + _safe_float(pr.get(pp_q_c, 0.0), 0.0)
+                # Always ensure WO_Material_Issue is loaded in RAM (fixes false "waiting for Issue Slip" after refresh!)
+                load_local_df("WO_Material_Issue", auto_pull_if_missing=True)
+                planned_qty_map, planned_mc_map, planned_tot_map = _get_planned_by_wo_part_proc(df_p)
 
-                # Filter Work Orders: ONLY show WOs WITH a Material Issue Slip AND Remaining Plan Qty > 0
-                eligible_wos = []
+                # Filter Work Order + Part rows:
+                # 1) Must have Material Issued (for its BOM items, max_buildable > 0; or WO has issue slip if no BOM)
+                # 2) Must have at least ONE Process_Master step with Balance Qty > 0 (or target balance > 0 if no Process_Master rows)
+                eligible_keys = []
+                wo_item_map = {}
+                wo_eval_cache = {}
                 blocked_no_issue = []
                 blocked_fully_planned = []
-                wo_eval_cache = {}
-                for w_id, w_info in wo_map.items():
+
+                for w_info in wo_rows_all:
+                    w_id = w_info["wo_id"]
+                    w_pn = w_info["part_number"]
+                    wk = _lp_norm_key(w_id)
+                    pk = _lp_norm_key(w_pn)
+                    uniq_k = f"{w_id}||{w_pn}||{w_info.get('row_number', '')}"
                     issued_totals = get_wo_issued_totals(w_id)
                     total_issued = sum(float(v or 0.0) for v in issued_totals.values())
-                    if total_issued <= 0:
-                        blocked_no_issue.append(w_id)
+                    b_items = get_bom_items_for_part(w_pn)
+                    mb, b_desc, r_rows = compute_wo_max_buildable_qty(w_id, w_pn, w_info["target_qty"])
+
+                    lbl_short = f"{w_id} — {w_pn}"
+                    if (total_issued <= 0) or (b_items and mb <= 0):
+                        blocked_no_issue.append(lbl_short)
                         continue
-                    b_items = get_bom_items_for_part(w_info["part_number"])
-                    mb, b_desc, r_rows = compute_wo_max_buildable_qty(
-                        w_id, w_info["part_number"], w_info["target_qty"]
-                    )
-                    ap = planned_by_wo.get(_lp_norm_key(w_id), 0.0)
-                    rem_tgt = max(0.0, round(w_info["target_qty"] - ap, 4))
-                    cap_now = max(0.0, round(min(rem_tgt, mb - ap), 4)) if b_items else rem_tgt
-                    if cap_now <= 0:
-                        blocked_fully_planned.append(w_id)
-                        continue
-                    eligible_wos.append(w_id)
-                    wo_eval_cache[w_id] = (b_items, mb, b_desc, r_rows, ap, rem_tgt, cap_now)
+
+                    part_proc_rows = _get_processes_for_part(w_pn)
+                    if part_proc_rows:
+                        proc_status_rows = []
+                        pending_procs = []
+                        for pr in part_proc_rows:
+                            pr_nm = pr["process_name"]
+                            prk = _lp_norm_key(pr_nm)
+                            pl_q = planned_qty_map.get((wk, pk, prk), 0.0)
+                            bal_q = max(0.0, round(w_info["target_qty"] - pl_q, 4))
+                            mcs = ", ".join(sorted(planned_mc_map.get((wk, pk, prk), set()))) or "-"
+                            if bal_q <= 0:
+                                st_lbl = "PLANNED"
+                            elif pl_q > 0:
+                                st_lbl = "PARTIAL"
+                                pending_procs.append((pr_nm, pl_q, bal_q))
+                            else:
+                                st_lbl = "PENDING"
+                                pending_procs.append((pr_nm, pl_q, bal_q))
+                            proc_status_rows.append({
+                                "Seq": pr["seq_label"],
+                                "Process Name": pr_nm,
+                                "Target Qty": w_info["target_qty"],
+                                "Planned Qty": pl_q,
+                                "Balance Qty": bal_q,
+                                "Planned Machine(s)": mcs,
+                                "Status": st_lbl,
+                            })
+                        if not pending_procs:
+                            blocked_fully_planned.append(lbl_short)
+                            continue
+                        eligible_keys.append(uniq_k)
+                        wo_item_map[uniq_k] = w_info
+                        wo_eval_cache[uniq_k] = (b_items, mb, b_desc, r_rows, proc_status_rows, pending_procs, part_proc_rows)
+                    else:
+                        ap = planned_tot_map.get((wk, pk), 0.0)
+                        rem_tgt = max(0.0, round(w_info["target_qty"] - ap, 4))
+                        cap_now = max(0.0, round(min(rem_tgt, mb - ap), 4)) if b_items else rem_tgt
+                        if cap_now <= 0:
+                            blocked_fully_planned.append(lbl_short)
+                            continue
+                        eligible_keys.append(uniq_k)
+                        wo_item_map[uniq_k] = w_info
+                        wo_eval_cache[uniq_k] = (b_items, mb, b_desc, r_rows, [], [], [])
 
                 if blocked_no_issue or blocked_fully_planned:
                     msg_parts = []
                     if blocked_no_issue:
-                        msg_parts.append(f"🔒 **{len(blocked_no_issue)} WO(s) hidden (Issue Slip podala):** " + ", ".join(blocked_no_issue[:8]) + ("..." if len(blocked_no_issue) > 8 else ""))
+                        msg_parts.append(f"🔒 **{len(blocked_no_issue)} item(s) waiting for Issue Slip:** " + ", ".join(blocked_no_issue[:6]) + ("..." if len(blocked_no_issue) > 6 else ""))
                     if blocked_fully_planned:
-                        msg_parts.append(f"✅ **{len(blocked_fully_planned)} WO(s) hidden (Already Planned):** " + ", ".join(blocked_fully_planned[:8]) + ("..." if len(blocked_fully_planned) > 8 else ""))
+                        msg_parts.append(f"✅ **{len(blocked_fully_planned)} item(s) fully planned (all processes):** " + ", ".join(blocked_fully_planned[:6]) + ("..." if len(blocked_fully_planned) > 6 else ""))
                     st.info(" | ".join(msg_parts))
 
-                if not eligible_wos:
-                    st.error("Production Plan Blocked: Material Issue Slip podama plan panna mudiyathu! Modhalla **Store → WO Material Issue** la issue slip podunga. (All issued WOs are already planned.)")
+                if not eligible_keys:
+                    st.error("Production Plan Blocked: No issued Work Order items have remaining unplanned processes. Issue material in **Store → WO Material Issue** first.")
                 else:
-                    sel_wo = st.selectbox("Work_Order_No (Issued & Pending Plan Only)", eligible_wos, key="pp_wo_sel")
-                    wo_info = wo_map[sel_wo]
-                    if wo_info.get("process_items"):
-                        st.info(f"WO Process Items: **{wo_info['process_items']}**")
+                    def _fmt_pp_wo_opt(k):
+                        wi = wo_item_map[k]
+                        _bi, _mb, _bd, _rr, ps_rows, pend_ps, _ppr = wo_eval_cache[k]
+                        proc_tag = f" • Pending: {len(pend_ps)}/{len(ps_rows)} Proc" if ps_rows else ""
+                        return f"{wi['wo_id']} — {wi['motor_part_number_raw']} (Target: {wi['target_qty']:g}{proc_tag})"
 
-                    bom_items, max_buildable, bottleneck_desc, readiness_rows, already_planned, rem_wo_qty, max_plan_allowed = wo_eval_cache[sel_wo]
+                    sel_wo_key = st.selectbox(
+                        f"Work_Order_No (Issued & Pending Processes Only — {len(eligible_keys)} item(s))",
+                        eligible_keys,
+                        format_func=_fmt_pp_wo_opt,
+                        key="pp_wo_sel",
+                    )
+                    wo_info = wo_item_map[sel_wo_key]
+                    sel_wo = wo_info["wo_id"]
+                    bom_items, max_buildable, bottleneck_desc, readiness_rows, proc_status_rows, pending_procs, part_proc_rows = wo_eval_cache[sel_wo_key]
+
+                    if proc_status_rows:
+                        st.markdown(
+                            '<div style="background:#eff6ff;border:1.5px solid #93c5fd;border-left:5px solid #1d4ed8;border-radius:9px;padding:7px 12px;margin:4px 0 6px 0;font-size:0.81rem;font-weight:800;color:#1e3a8a;">'
+                            '⚙️ Process-Wise Plan Tracker — Already planned processes are hidden from dropdown to avoid duplicates. '
+                            'Plan remaining processes on another machine anytime; shopfloor <b>Actual Entry</b> runs sequentially!'
+                            '</div>',
+                            unsafe_allow_html=True,
+                        )
+                        st.dataframe(style_erp_dataframe(pd.DataFrame(proc_status_rows)), use_container_width=True, hide_index=True, height=min(240, 46 + 34 * len(proc_status_rows)))
 
                     if bom_items:
                         st.markdown(
                             f"""
-                            <div style="background:linear-gradient(120deg,#1e293b,#1d4ed8,#059669);color:#fff;padding:12px 16px;border-radius:12px;margin-bottom:8px;">
-                                <div style="font-size:0.95rem;font-weight:800;">Material Readiness for {html.escape(str(sel_wo))} ({html.escape(str(wo_info['part_number']))})</div>
-                                <div style="font-size:0.84rem;margin-top:4px;">WO Target: <strong>{wo_info['target_qty']:g}</strong> | Max Buildable (Issued BOM): <strong>{max_buildable:g}</strong> | Already Planned: <strong>{already_planned:g}</strong> | Can Plan Now: <strong>{max_plan_allowed:g}</strong></div>
-                                <div style="font-size:0.78rem;opacity:0.92;margin-top:2px;">Bottleneck Child Part: {html.escape(bottleneck_desc)}</div>
+                            <div style="background:linear-gradient(120deg,#1e293b,#1d4ed8,#059669);color:#fff;padding:11px 16px;border-radius:12px;margin:6px 0 8px 0;">
+                                <div style="font-size:0.93rem;font-weight:800;">Material Readiness for {html.escape(str(sel_wo))} • {html.escape(str(wo_info['part_number']))}</div>
+                                <div style="font-size:0.83rem;margin-top:3px;">WO Target: <strong>{wo_info['target_qty']:g}</strong> | Max Buildable (Issued BOM): <strong>{max_buildable:g}</strong> | Pending Processes: <strong>{len(pending_procs) if proc_status_rows else '-'}</strong></div>
+                                <div style="font-size:0.76rem;opacity:0.92;margin-top:2px;">Bottleneck Child Part: {html.escape(bottleneck_desc)}</div>
                             </div>
                             """,
                             unsafe_allow_html=True,
                         )
                         if readiness_rows:
-                            st.dataframe(pd.DataFrame(readiness_rows), use_container_width=True, hide_index=True, height=190)
-                        if max_plan_allowed <= 0:
-                            st.error("Blocked: No issued material available to plan more units. Issue the bottleneck child part(s) in **Store → WO Material Issue** first.")
+                            st.dataframe(pd.DataFrame(readiness_rows), use_container_width=True, hide_index=True, height=160)
 
-                    wo_part_procs = [pr["process_name"] for pr in _get_processes_for_part(wo_info["part_number"])]
-                    all_proc_opts = _get_process_list_options()
-                    proc_opts = wo_part_procs + [p for p in all_proc_opts if p not in wo_part_procs] if wo_part_procs else all_proc_opts
+                    # ONLY show unplanned/partial processes so the SAME process cannot be double-planned!
+                    all_part_proc_names = [pr["process_name"] for pr in part_proc_rows]
+                    if pending_procs:
+                        avail_proc_opts = [p[0] for p in pending_procs]
+                        bal_by_proc_key = {_lp_norm_key(p[0]): p[2] for p in pending_procs}
+                    else:
+                        avail_proc_opts = _get_process_list_options()
+                        bal_by_proc_key = {}
+
                     machine_opts = _get_machine_code_name_options()
                     emp_opts = _get_employee_code_name_options()
 
-                    with st.form("pp_add_form"):
+                    wk_sel = _lp_norm_key(sel_wo)
+                    pk_sel = _lp_norm_key(wo_info["part_number"])
+                    max_build_cap = float(max_buildable) if bom_items else float(wo_info["target_qty"])
+
+                    with st.form(f"pp_add_form_{wk_sel}_{pk_sel}"):
                         c1, c2 = st.columns(2)
                         plan_id = c1.text_input("Plan_ID", value=f"PP-{int(time.time()) % 1000:03d}/{_get_fy_suffix()}")
                         plan_date = c2.date_input("Date", value=date.today())
@@ -4173,38 +4574,71 @@ def render_production_plan_page(lookups: dict):
                         part_no = c3.text_input("Part_Number", value=wo_info["part_number"], disabled=True)
                         part_name = c4.text_input("Part_Name", value=wo_info["part_name"], disabled=True)
                         c5, c6 = st.columns(2)
-                        proc_from = c5.selectbox("Process_Name_From (Process Master)", proc_opts, index=0)
-                        def_to = proc_opts.index("Store Inward") if "Store Inward" in proc_opts else min(1, len(proc_opts) - 1)
-                        proc_to = c6.selectbox("Process_Name_To (Process Master)", proc_opts, index=def_to)
+                        proc_from = c5.selectbox("Process_Name_From (Pending Only)", avail_proc_opts, index=0)
+                        proc_to = c6.selectbox("Process_Name_To (Pending Only)", avail_proc_opts, index=0)
                         c7, c8 = st.columns(2)
                         machine = c7.selectbox("Machine_Name (Code - Machine Name)", machine_opts)
-                        plan_qty = c8.number_input(f"Plan_Qty (Max {max_plan_allowed:g} based on Issued Materials)", min_value=0.0, max_value=max(0.0, max_plan_allowed), step=1.0, value=min(10.0, max_plan_allowed) if max_plan_allowed > 0 else 0.0)
+                        def_plan_qty = min(
+                            max_build_cap,
+                            bal_by_proc_key.get(_lp_norm_key(avail_proc_opts[0]), max_build_cap) if bal_by_proc_key else max_build_cap,
+                        )
+                        plan_qty = c8.number_input(
+                            f"Plan_Qty (Max Buildable: {max_build_cap:g})",
+                            min_value=0.0,
+                            max_value=max(0.0, max_build_cap),
+                            step=1.0,
+                            value=max(0.0, def_plan_qty),
+                        )
                         emp = st.selectbox("Planned_Employee (Code - Employee Name)", emp_opts)
                         save_pp = st.form_submit_button("Save Entry", type="primary")
                     if save_pp:
                         if plan_qty <= 0:
                             st.error("Plan_Qty must be greater than 0. Issue required child parts in Store → WO Material Issue first.")
-                        elif bom_items and plan_qty > max_plan_allowed + 1e-6:
-                            st.error(f"Blocked! Cannot plan {plan_qty:g} units. Issued child materials only support **{max_plan_allowed:g}** more unit(s). Bottleneck: {bottleneck_desc}")
+                        elif bom_items and plan_qty > max_build_cap + 1e-6:
+                            st.error(f"Blocked! Issued child materials only support **{max_build_cap:g}** unit(s). Bottleneck: {bottleneck_desc}")
                         else:
-                            row_data = {
-                                "Plan_ID": plan_id.strip(),
-                                "Date": plan_date.strftime("%d/%m/%Y"),
-                                "Work_Order_No": sel_wo,
-                                "Part_Number": part_no,
-                                "Part_Name": part_name,
-                                "Process_Name_From": proc_from,
-                                "Process_Name_To": proc_to,
-                                "Machine_Name": machine,
-                                "Planned_Employee": emp,
-                                "Plan_Qty": str(plan_qty),
-                                "Plan_Status (Normal/Contingency)": "Partial" if (bom_items and max_buildable < wo_info["target_qty"]) else "Normal",
-                                "Contingency_Reason": bottleneck_desc if (bom_items and max_buildable < wo_info["target_qty"]) else "",
-                            }
-                            res = push_row_to_google(tab_name, "add", row_data)
-                            if res.get("ok"):
-                                pull_sheet_to_store(tab_name, force_refresh=True)
-                                st.rerun()
+                            # Validate process sequence & duplicate block across full range [proc_from .. proc_to]
+                            dup_err = ""
+                            if all_part_proc_names:
+                                norm_all = [_lp_norm_key(x) for x in all_part_proc_names]
+                                kf = _lp_norm_key(proc_from)
+                                kt = _lp_norm_key(proc_to)
+                                if kf in norm_all and kt in norm_all and norm_all.index(kt) < norm_all.index(kf):
+                                    dup_err = f"Invalid sequence order: **{proc_to}** comes before **{proc_from}** in Process_Master! Select From → To in order."
+                                else:
+                                    covered_check = _expand_plan_process_range(all_part_proc_names, proc_from, proc_to)
+                                    for cp in covered_check:
+                                        cpk = _lp_norm_key(cp)
+                                        alr_q = planned_qty_map.get((wk_sel, pk_sel, cpk), 0.0)
+                                        rem_q = max(0.0, round(wo_info["target_qty"] - alr_q, 4))
+                                        if plan_qty > rem_q + 1e-6:
+                                            mcs_txt = ", ".join(sorted(planned_mc_map.get((wk_sel, pk_sel, cpk), set()))) or "existing plan"
+                                            dup_err = (
+                                                f"Duplicate Process Blocked! **{cp}** for `{sel_wo} / {wo_info['part_number']}` "
+                                                f"already has **{alr_q:g}** planned on **{mcs_txt}** (Balance left: **{rem_q:g}**)."
+                                            )
+                                            break
+                            if dup_err:
+                                st.error(dup_err)
+                            else:
+                                row_data = {
+                                    "Plan_ID": plan_id.strip(),
+                                    "Date": plan_date.strftime("%d/%m/%Y"),
+                                    "Work_Order_No": sel_wo,
+                                    "Part_Number": part_no,
+                                    "Part_Name": part_name,
+                                    "Process_Name_From": proc_from,
+                                    (_find_col(df_p, ["process_name_to"]) or "Process_Name_TO"): proc_to,
+                                    "Machine_Name": machine,
+                                    "Planned_Employee": emp,
+                                    "Plan_Qty": str(plan_qty),
+                                    "Plan_Status (Normal/Contingency)": "Partial" if (bom_items and max_buildable < wo_info["target_qty"]) else "Normal",
+                                    "Contingency_Reason": bottleneck_desc if (bom_items and max_buildable < wo_info["target_qty"]) else "",
+                                }
+                                res = push_row_to_google(tab_name, "add", row_data)
+                                if res.get("ok"):
+                                    st.success(f"Saved! {plan_id.strip()} planned ({proc_from} → {proc_to}, Qty {plan_qty:g}) on {machine}.")
+                                    st.rerun()
 
 
 def _build_plan_vs_actual_df(df_plan: pd.DataFrame, df_act: pd.DataFrame) -> pd.DataFrame:
@@ -4386,15 +4820,16 @@ def render_production_actual_page(lookups: dict):
                             if round(p_qty_tmp - done_tmp, 4) <= 0:
                                 completed_plan_count += 1
                                 continue
+                            _pf_raw = normalize_text_display(r.get(pf_c, "")) if pf_c else ""
+                            _pt_raw = normalize_text_display(r.get(pt_c, "")) if pt_c else ""
                             pending_plans_by_wo.setdefault(w_match, {})[pv] = {
                                 "plan_qty": p_qty_tmp,
                                 "machine": normalize_text_display(r.get(mc_c, "")) if mc_c else "-",
                                 "part_no": normalize_text_display(r.get(pn_c, "")) if pn_c else w_info_tmp["part_number"],
                                 "part_name": normalize_text_display(r.get(nm_c, "")) if nm_c else w_info_tmp["part_name"],
-                                "process": _lp_format_process(
-                                    normalize_text_display(r.get(pf_c, "")) if pf_c else "",
-                                    normalize_text_display(r.get(pt_c, "")) if pt_c else "",
-                                ) or "-",
+                                "proc_from": _pf_raw,
+                                "proc_to": _pt_raw,
+                                "process": _lp_format_process(_pf_raw, _pt_raw) or "-",
                             }
 
                 if completed_plan_count > 0:
@@ -4410,8 +4845,81 @@ def render_production_actual_page(lookups: dict):
                     if not plan_records:
                         st.warning("No pending Production_Plan found for this Work Order.")
                     else:
-                        plan_id_sel = st.selectbox("Select Plan_ID (Pending Only)", list(plan_records.keys()), key=f"pa_plan_sel_{sel_wo}")
+                        plan_id_sel = st.selectbox(
+                            "Select Plan_ID (Pending Only)",
+                            list(plan_records.keys()),
+                            format_func=lambda pid: f"{pid} — {plan_records[pid]['part_no']} | {plan_records[pid]['process']} | {plan_records[pid]['machine']}",
+                            key=f"pa_plan_sel_{sel_wo}",
+                        )
                         p_info = plan_records[plan_id_sel]
+
+                        # STRICT SEQUENTIAL PROCESS CHECK (Machine 2 actual ONLY after Machine 1 actual is logged!)
+                        seq_block_msg = ""
+                        seq_max_cap = None
+                        try:
+                            _part_procs_seq = _get_processes_for_part(p_info["part_no"])
+                            _p_names_seq = [pr["process_name"] for pr in _part_procs_seq]
+                            _norm_seq = [_lp_norm_key(x) for x in _p_names_seq]
+                            _cur_pf_k = _lp_norm_key(p_info.get("proc_from", ""))
+                            if _cur_pf_k and _norm_seq and _cur_pf_k in _norm_seq:
+                                _cur_idx = _norm_seq.index(_cur_pf_k)
+                                if _cur_idx > 0:
+                                    # Build actual good qty completed per (WO, Part, Process)
+                                    _done_by_proc = {}
+                                    if not df_p.empty and not df_a.empty:
+                                        _p_pid_c = _find_col(df_p, ["plan_id"])
+                                        _p_wo_c = _find_col(df_p, ["work_order_no", "wo_id"])
+                                        _p_pn_c = _find_col(df_p, ["part_number"])
+                                        _p_pf_c = _find_col(df_p, ["process_name_from"])
+                                        _p_pt_c = _find_col(df_p, ["process_name_to"])
+                                        _a_pid_c2 = _find_col(df_a, ["plan_id"])
+                                        _a_act_c2 = _find_col(df_a, ["actual_qty"])
+                                        _a_rej_c2 = _find_col(df_a, ["rejection_qty"])
+                                        if _p_pid_c and _a_pid_c2 and _a_act_c2:
+                                            _act_by_pid = {}
+                                            for _, _ar2 in df_a.iterrows():
+                                                _apk = normalize_text_key(_ar2.get(_a_pid_c2, ""))
+                                                if _apk:
+                                                    _act_by_pid[_apk] = _act_by_pid.get(_apk, 0.0) + _safe_float(_ar2.get(_a_act_c2, 0.0), 0.0)
+                                            _wk_cur = _lp_norm_key(sel_wo)
+                                            _pk_cur = _lp_norm_key(_extract_part_number(p_info["part_no"]))
+                                            for _, _pr2 in df_p.iterrows():
+                                                if _p_wo_c and _lp_norm_key(_pr2.get(_p_wo_c, "")) != _wk_cur:
+                                                    continue
+                                                if _p_pn_c and _lp_norm_key(_extract_part_number(str(_pr2.get(_p_pn_c, "")))) != _pk_cur:
+                                                    continue
+                                                _ppk = normalize_text_key(_pr2.get(_p_pid_c, ""))
+                                                _aq2 = _act_by_pid.get(_ppk, 0.0)
+                                                if _aq2 <= 0:
+                                                    continue
+                                                _cov2 = _expand_plan_process_range(
+                                                    _p_names_seq,
+                                                    normalize_text_display(_pr2.get(_p_pf_c, "")) if _p_pf_c else "",
+                                                    normalize_text_display(_pr2.get(_p_pt_c, "")) if _p_pt_c else "",
+                                                )
+                                                for _cnm in _cov2:
+                                                    _ck = _lp_norm_key(_cnm)
+                                                    _done_by_proc[_ck] = _done_by_proc.get(_ck, 0.0) + _aq2
+                                    _prev_proc_nm = _p_names_seq[_cur_idx - 1]
+                                    _prev_seq_lbl = _part_procs_seq[_cur_idx - 1]["seq_label"]
+                                    _cur_seq_lbl = _part_procs_seq[_cur_idx]["seq_label"]
+                                    _prev_done = _done_by_proc.get(_lp_norm_key(_prev_proc_nm), 0.0)
+                                    _cur_done_total = _done_by_proc.get(_cur_pf_k, 0.0)
+                                    _avail_from_prev = max(0.0, round(_prev_done - _cur_done_total, 4))
+                                    if _prev_done <= 0:
+                                        seq_block_msg = (
+                                            f"⛔ Previous Process Entry Required! Enter **Actual Qty** for "
+                                            f"**Seq {_prev_seq_lbl}: {_prev_proc_nm}** first before logging **Seq {_cur_seq_lbl}: {p_info.get('proc_from', '')}**."
+                                        )
+                                    elif _avail_from_prev <= 0:
+                                        seq_block_msg = (
+                                            f"⛔ Waiting for Previous Process Output! **Seq {_prev_seq_lbl}: {_prev_proc_nm}** completed qty is **{_prev_done:g}** "
+                                            f"(already transferred **{_cur_done_total:g}** to this process). Log more actual in **{_prev_proc_nm}** first."
+                                        )
+                                    else:
+                                        seq_max_cap = _avail_from_prev
+                        except Exception:
+                            pass
                         # Compute already logged Actual + Rejection against this Plan_ID
                         prev_act = 0.0
                         prev_rej = 0.0
@@ -4439,7 +4947,12 @@ def render_production_actual_page(lookups: dict):
                         )
                         if remaining_qty <= 0:
                             st.success(f"Plan {plan_id_sel} is already 100% logged ({prev_act:g} Actual + {prev_rej:g} Reject = {plan_qty_val:g}). Extra entry blocked.")
+                        elif seq_block_msg:
+                            st.error(seq_block_msg)
                         else:
+                            if seq_max_cap is not None:
+                                remaining_qty = min(remaining_qty, seq_max_cap)
+                                st.info(f"ℹ️ Previous process ready — You can log up to **{remaining_qty:g}** unit(s) now (matches previous process completed qty).")
                             with st.form("pa_add_form"):
                                 c1, c2 = st.columns(2)
                                 act_id = c1.text_input("Actual_ID", value=f"ACT-{int(time.time()) % 100000:05d}")
@@ -7785,6 +8298,252 @@ def render_erp_chatbot_panel(lookups: dict):
                 st.rerun()
 
 
+
+# ================= STORE STOCK SUMMARY (6-STAGE LEDGER & ITEM HISTORY) + PRINTABLE ISSUE SLIP =================
+def _build_issue_slip_html(issue_id: str, wo_id: str, motor_part: str, issued_rows: list, issued_date: str, store_keeper: str, receiver: str) -> str:
+    prof = get_company_profile()
+    logo_uri = _load_logo_data_uri()
+    iso_uri = _load_iso_logo_data_uri()
+    rows_html = ""
+    for i, r in enumerate(issued_rows, 1):
+        dest = str(r.get("dest", "Machine Shop"))
+        badge_bg = "#dbeafe" if dest == "Machine Shop" else "#ede9fe"
+        badge_fg = "#1d4ed8" if dest == "Machine Shop" else "#5b21b6"
+        rows_html += (
+            f"<tr><td>{i}</td><td><b>{escape(str(r.get('item_code', '-')))}</b></td>"
+            f"<td>{escape(str(r.get('item_name', '-')))}</td>"
+            f"<td style='text-align:center;font-weight:800'>{escape(str(r.get('qty', '0')))}</td>"
+            f"<td style='text-align:center'><span style='background:{badge_bg};color:{badge_fg};padding:2px 8px;border-radius:999px;font-weight:800;font-size:10px;'>{escape(dest)}</span></td></tr>"
+        )
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"/><title>Issue Slip {escape(issue_id)}</title>
+<style>
+body{{font-family:'Segoe UI',Arial,sans-serif;background:#f1f5f9;margin:0;padding:16px;color:#0f172a;}}
+.card{{max-width:820px;margin:0 auto;background:#fff;border-radius:10px;padding:18px 22px;border:2px solid #1d4ed8;}}
+.hdr{{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #1d4ed8;padding-bottom:10px;margin-bottom:12px;}}
+.meta{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:#eff6ff;padding:10px;border-radius:8px;font-size:12px;margin-bottom:12px;}}
+table{{width:100%;border-collapse:collapse;font-size:12px;}}
+th{{background:#0f172a;color:#fff;padding:7px;text-align:left;}}
+td{{border-bottom:1px solid #e2e8f0;padding:7px;}}
+.sign{{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:34px;text-align:center;font-size:12px;font-weight:700;}}
+.sline{{border-top:1px solid #475569;padding-top:6px;}}
+@media print{{body{{background:#fff;padding:0;}}.no-print{{display:none;}}.card{{border:1px solid #94a3b8;}}}}
+</style></head><body><div class="card">
+<div class="hdr">
+  <div style="display:flex;align-items:center;gap:10px;">
+    <img src="{logo_uri}" style="width:46px;height:52px;object-fit:cover;border-radius:6px;"/>
+    <div><div style="font-size:17px;font-weight:900;color:#091e3a;">{escape(prof['name'])}</div><div style="font-size:11px;font-weight:800;color:#0369a1;">STORE MATERIAL ISSUE SLIP</div></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <img src="{iso_uri}" style="height:40px;object-fit:contain;"/>
+    <button class="no-print" onclick="window.print()" style="background:#1d4ed8;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-weight:800;cursor:pointer;">🖨 Print Slip</button>
+  </div>
+</div>
+<div class="meta">
+  <div><b>Issue ID:</b> {escape(issue_id)}</div><div><b>Work Order:</b> {escape(wo_id)}</div><div><b>Date:</b> {escape(issued_date)}</div>
+  <div><b>Motor / Part:</b> {escape(motor_part)}</div><div><b>Store Keeper:</b> {escape(store_keeper)}</div><div><b>Receiver:</b> {escape(receiver)}</div>
+</div>
+<table><thead><tr><th>#</th><th>Item Code</th><th>Material Name</th><th style="text-align:center">Issued Qty</th><th style="text-align:center">Routed To</th></tr></thead><tbody>{rows_html}</tbody></table>
+<div class="sign"><div><div class="sline">Issued By ({escape(store_keeper)})</div></div><div><div class="sline">Received By ({escape(receiver)})</div></div></div>
+</div></body></html>"""
+
+
+def render_stock_summary_page(lookups: dict):
+    """Store → Stock Summary: Live 6-Stage Stock Ledger & Item-Wise Full Movement History."""
+    st.markdown(
+        '<div style="background:linear-gradient(120deg,#0f172a,#1d4ed8,#059669);color:#fff;padding:12px 18px;border-radius:12px;margin-bottom:10px;box-shadow:0 6px 18px rgba(15,23,42,0.18);">'
+        '<div style="font-size:1.15rem;font-weight:900;">📦 Store Stock Summary — All-Stage Live Ledger &amp; History</div>'
+        '<div style="font-size:0.78rem;opacity:0.92;font-weight:700;">Store RM &bull; Machine Shop WIP &bull; Assembly Stock &bull; Inspection Pending &bull; Accepted FG &bull; Rejection Stock</div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+    df_inw = load_local_df("Inward_Items", auto_pull_if_missing=True)
+    df_iss = load_local_df("WO_Material_Issue", auto_pull_if_missing=True)
+    df_wo = load_local_df("Work_Order_Master", auto_pull_if_missing=True)
+    df_pln = load_local_df("Production_Plan", auto_pull_if_missing=True)
+    df_act = load_local_df("Production_Actual", auto_pull_if_missing=True)
+    df_inp = load_local_df("QA_Inprocess_Inspection", auto_pull_if_missing=False)
+    df_fin = load_local_df("QA_Final_Inspection", auto_pull_if_missing=False)
+
+    # Identify final motor part numbers from Work_Order_Master
+    final_motor_parts = set()
+    if not df_wo.empty:
+        mp_c = _find_col(df_wo, ["motor_part_number", "part_number"])
+        if mp_c:
+            for v in df_wo[mp_c].tolist():
+                pn = _extract_part_number(str(v))
+                if pn:
+                    final_motor_parts.add(normalize_text_key(pn))
+
+    ledger = {}  # item_key -> dict
+    def _ensure_item(code_raw: str, name_raw: str = ""):
+        k = normalize_text_key(code_raw)
+        if not k:
+            return None
+        if k not in ledger:
+            ledger[k] = {
+                "Part Number": code_raw.strip(),
+                "Item Name": name_raw.strip() if name_raw else "",
+                "Store IN": 0.0,
+                "Machine Shop WIP": 0.0,
+                "Assembly Stock": 0.0,
+                "Produced OK": 0.0,
+                "Prod Rejection": 0.0,
+                "QC Accepted": 0.0,
+                "QC Rejection": 0.0,
+            }
+        elif name_raw and not ledger[k]["Item Name"]:
+            ledger[k]["Item Name"] = name_raw.strip()
+        return k
+
+    # 1. Store IN (Inward_Items)
+    if not df_inw.empty:
+        ic = _find_col(df_inw, ["item_code", "part_number", "part_no"])
+        nm = _find_col(df_inw, ["item_name", "part_name", "description"])
+        qc = _find_col(df_inw, ["received_qty", "inward_qty", "qty", "accepted_qty"])
+        if ic and qc:
+            for _, r in df_inw.iterrows():
+                k = _ensure_item(str(r.get(ic, "")), str(r.get(nm, "")) if nm else "")
+                if k:
+                    ledger[k]["Store IN"] += _safe_float(r.get(qc, 0.0), 0.0)
+
+    # 2. WO Material Issue (Store OUT -> Machine Shop WIP or Assembly Stock)
+    if not df_iss.empty:
+        ic = _find_col(df_iss, ["item_code", "part_number", "part_no"])
+        nm = _find_col(df_iss, ["item_name", "part_name"])
+        qc = _find_col(df_iss, ["issued_qty", "qty"])
+        if ic and qc:
+            for _, r in df_iss.iterrows():
+                c_raw = str(r.get(ic, "")).strip()
+                k = _ensure_item(c_raw, str(r.get(nm, "")) if nm else "")
+                if k:
+                    qv = _safe_float(r.get(qc, 0.0), 0.0)
+                    if k in final_motor_parts or c_raw.upper().startswith("FG"):
+                        ledger[k]["Assembly Stock"] += qv
+                    else:
+                        ledger[k]["Machine Shop WIP"] += qv
+
+    # 3. Production Actual (Produced / Rejection)
+    if not df_act.empty:
+        ic = _find_col(df_act, ["part_number", "item_code", "part_no"])
+        nm = _find_col(df_act, ["part_name", "item_name"])
+        aq = _find_col(df_act, ["actual_qty", "ok_qty", "produced_qty"])
+        rq = _find_col(df_act, ["rejection_qty", "rej_qty"])
+        if ic:
+            for _, r in df_act.iterrows():
+                k = _ensure_item(str(r.get(ic, "")), str(r.get(nm, "")) if nm else "")
+                if k:
+                    if aq:
+                        ledger[k]["Produced OK"] += _safe_float(r.get(aq, 0.0), 0.0)
+                    if rq:
+                        ledger[k]["Prod Rejection"] += _safe_float(r.get(rq, 0.0), 0.0)
+
+    # 4. Quality Inspection (In-Process & Final)
+    for df_q in (df_inp, df_fin):
+        if df_q is not None and not df_q.empty:
+            ic = _find_col(df_q, ["part_number", "item_code", "part_no"])
+            ac = _find_col(df_q, ["accepted_qty", "accept_qty", "ok_qty"])
+            rc = _find_col(df_q, ["rejected_qty", "reject_qty", "rej_qty"])
+            if ic:
+                for _, r in df_q.iterrows():
+                    k = _ensure_item(str(r.get(ic, "")))
+                    if k:
+                        if ac:
+                            ledger[k]["QC Accepted"] += _safe_float(r.get(ac, 0.0), 0.0)
+                        if rc:
+                            ledger[k]["QC Rejection"] += _safe_float(r.get(rc, 0.0), 0.0)
+
+    rows = []
+    tot_store = tot_ms = tot_assy = tot_insp = tot_acc = tot_rej = 0.0
+    for rec in ledger.values():
+        issued_total = rec["Machine Shop WIP"] + rec["Assembly Stock"]
+        store_bal = max(0.0, rec["Store IN"] - issued_total)
+        ms_bal = max(0.0, rec["Machine Shop WIP"] - rec["Produced OK"] - rec["Prod Rejection"])
+        insp_pend = max(0.0, rec["Produced OK"] - rec["QC Accepted"] - rec["QC Rejection"])
+        rej_tot = rec["Prod Rejection"] + rec["QC Rejection"]
+        tot_store += store_bal
+        tot_ms += ms_bal
+        tot_assy += rec["Assembly Stock"]
+        tot_insp += insp_pend
+        tot_acc += rec["QC Accepted"]
+        tot_rej += rej_tot
+        rows.append({
+            "Part Number": rec["Part Number"],
+            "Item Name": rec["Item Name"] or "-",
+            "Store IN": round(rec["Store IN"], 1),
+            "Store Balance": round(store_bal, 1),
+            "Machine Shop WIP": round(ms_bal, 1),
+            "Assembly Stock": round(rec["Assembly Stock"], 1),
+            "Inspection Pending": round(insp_pend, 1),
+            "Accepted FG": round(rec["QC Accepted"], 1),
+            "Rejection Stock": round(rej_tot, 1),
+        })
+
+    st.markdown(
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card kpi-blue"><div class="kpi-label">Store Balance</div><div class="kpi-val">{tot_store:,.0f}</div><div class="kpi-detail">Available RM / Parts</div></div>'
+        f'<div class="kpi-card kpi-amber"><div class="kpi-label">Machine Shop WIP</div><div class="kpi-val">{tot_ms:,.0f}</div><div class="kpi-detail">Issued, In Process</div></div>'
+        f'<div class="kpi-card kpi-purple"><div class="kpi-label">Assembly Stock</div><div class="kpi-val">{tot_assy:,.0f}</div><div class="kpi-detail">Final Motor Issues</div></div>'
+        f'<div class="kpi-card kpi-crimson"><div class="kpi-label">Rej / Insp Pend</div><div class="kpi-val">{tot_rej:,.0f} / {tot_insp:,.0f}</div><div class="kpi-detail">Rejection | Awaiting QC</div></div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    df_led = pd.DataFrame(rows)
+    if df_led.empty:
+        st.info("No stock movements found in loaded sheets yet. Open Inward Items, WO Material Issue or Production Actual once to populate.")
+        return
+
+    sq = st.text_input("🔎 Search Part Number or Item Name", placeholder="e.g., 22CMIDEAL, NW3235, 11CMIDEAL...", key="stk_sum_q").strip().lower()
+    if sq:
+        df_led = df_led[df_led["Part Number"].str.lower().str.contains(re.escape(sq), na=False) | df_led["Item Name"].str.lower().str.contains(re.escape(sq), na=False)].reset_index(drop=True)
+    df_led.insert(0, "Sl.No", range(1, len(df_led) + 1))
+
+    if has_action("export"):
+        _download_table_button("Export Stock Summary", df_led, "Stock_Summary", "Stock_Summary_All_Stages", "dl_stk_sum_xlsx")
+    st.dataframe(style_erp_dataframe(df_led), use_container_width=True, hide_index=True, height=340)
+
+    # Item-Wise Full Movement History Drill-Down
+    st.markdown('<div class="screen-heading">🕒 Item-Wise Full Stage Movement History</div>', unsafe_allow_html=True)
+    part_opts = sorted(df_led["Part Number"].dropna().unique().tolist())
+    sel_part = st.selectbox("Select Part Number to Trace Complete History", part_opts, key="stk_hist_part")
+    if sel_part:
+        pk = normalize_text_key(sel_part)
+        hist = []
+        for label_st, df_src, col_p, col_q, col_dt, col_ref in [
+            ("1. Store IN (Inward)", df_inw, ["item_code", "part_number"], ["received_qty", "qty"], ["date", "inward_date"], ["inward_id", "grn_no"]),
+            ("2. Work Order Released", df_wo, ["motor_part_number", "part_number"], ["target_qty"], ["wo_date"], ["wo_id", "work_order_no"]),
+            ("3. Material Issued (Store OUT)", df_iss, ["item_code", "part_number"], ["issued_qty"], ["issued_date"], ["issue_id", "wo_id"]),
+            ("4. Production Plan", df_pln, ["part_number", "item_code"], ["plan_qty"], ["date"], ["plan_id", "machine_name"]),
+            ("5. Production Actual", df_act, ["part_number", "item_code"], ["actual_qty"], ["date"], ["actual_id", "plan_id"]),
+            ("6. QA In-Process Insp", df_inp, ["part_number", "item_code"], ["accepted_qty", "ok_qty"], ["date"], ["inspection_id", "wo_id"]),
+            ("7. QA Final Insp", df_fin, ["part_number", "item_code"], ["accepted_qty", "ok_qty"], ["date"], ["inspection_id", "wo_id"]),
+        ]:
+            if df_src is None or df_src.empty:
+                continue
+            cp = _find_col(df_src, col_p)
+            if not cp:
+                continue
+            cq = _find_col(df_src, col_q)
+            cd = _find_col(df_src, col_dt)
+            cr = _find_col(df_src, col_ref)
+            for _, rw in df_src.iterrows():
+                if normalize_text_key(str(rw.get(cp, ""))) == pk:
+                    hist.append({
+                        "Stage": label_st,
+                        "Reference": str(rw.get(cr, "-")) if cr else "-",
+                        "Date": str(rw.get(cd, "-")) if cd else "-",
+                        "Qty": str(rw.get(cq, "-")) if cq else "-",
+                    })
+        if hist:
+            st.dataframe(style_erp_dataframe(pd.DataFrame(hist)), use_container_width=True, hide_index=True, height=260)
+        else:
+            st.info(f"No movement records found yet for `{sel_part}`.")
+
+
+
+
 # ================= 3D ANIMATED ERP PROCESS FLOW, HIGHLIGHTS & SAFETY GUIDE =================
 def render_erp_guide_3d_page():
     prof = get_company_profile()
@@ -8163,6 +8922,8 @@ def render_erp_guide_3d_page():
             highlights.append(("#9333ea", "🏷️ Barcode Job Card & Auto-Mail Hooks", "Printable SVG-barcode WO Job Cards, 1-click WhatsApp order summary copy, Purchase Priority aggregator & instant alert hooks (NC, Breakdown, Leave)."))
         if "render_walking_doctor_wellness" in _g:
             highlights.append(("#0891b2", "🩺 3D Wellness Doctor Companion (Every 10m)", "A friendly 3D doctor walks in from the right every 10 minutes (zero lag, click-through non-blocking) reminding staff to drink water, blink eyes, stretch & take short breaks."))
+        if "render_stock_summary_page" in _g:
+            highlights.append(("#0f766e", "📦 Store Stock Summary & Printable Issue Slip", "Live 6-stage stock ledger (Store RM → Machine Shop WIP → Assembly → Inspection → FG → Rejection) with item-wise full movement history & printable Issue Slips."))
         highlights.append(("#6d28d9", "🔄 Zero-Touch Auto-Updating Guide", "Reads live DEPARTMENTS, PAGE_LABELS, ROLE_PRESETS, ALL_ACTIONS, active feature hooks & app.py metadata — future code updates appear here automatically!"))
 
         st.markdown(
@@ -8332,17 +9093,31 @@ tb1.markdown(f'<div class="erp-screen-title">{escape(active_dept)} &rarr; {escap
 if tb2.button("Sync Sheet", use_container_width=True, disabled=not has_action("auto_sync")):
     try:
         if active_page not in VIRTUAL_SHEET_PAGES and not active_page.startswith("__"):
+            _bus = _get_shared_erp_bus()
+            with _bus["lock"]:
+                _bus["tables"].pop(active_page, None)
+            st.cache_data.clear()
+            st.session_state.pop(f"mem_df_{active_page}", None)
+            st.session_state.pop(f"last_sync_{active_page}", None)
+            if active_page == "Process_Master":
+                st.session_state.pop("_memo_pm_part_opts", None)
             pull_sheet_to_store(active_page, force_refresh=True)
         st.rerun()
     except Exception as e:
         st.error(str(e))
 if tb3.button("Reload All", use_container_width=True, disabled=not has_action("auto_sync")):
     st.cache_data.clear()
+    _bus = _get_shared_erp_bus()
+    with _bus["lock"]:
+        _bus["tables"].clear()
+        _bus["versions"].clear()
+        _bus["last_bg_sync_ts"] = 0.0
     st.session_state["masters_initialized"] = False
     st.session_state["cache_bust"] = int(st.session_state.get("cache_bust", 0)) + 1
     st.session_state.pop("_memo_items_opts", None)
+    st.session_state.pop("_memo_pm_part_opts", None)
     st.session_state.pop("_memo_proc_index", None)
-    for _k in [k for k in list(st.session_state.keys()) if k.startswith("cache_bust_") or k.startswith("mem_df_")]:
+    for _k in [k for k in list(st.session_state.keys()) if k.startswith("cache_bust_") or k.startswith("mem_df_") or k.startswith("last_sync_")]:
         st.session_state.pop(_k, None)
     st.rerun()
 if tb4.button("Logout", type="secondary", use_container_width=True):
@@ -8591,6 +9366,8 @@ elif active_page == "__LIVE_PRODUCTION__":
     )
 elif active_page == "__ERP_GUIDE__":
     render_erp_guide_3d_page()
+elif active_page == "__STOCK_SUMMARY__":
+    render_stock_summary_page(lookups)
 elif active_page == "__SO_360__":
     render_colorful_screen_dashboard(df_live, "__SO_360__", lookups)
     render_color_legend()
