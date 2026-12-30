@@ -4671,14 +4671,23 @@ def render_sale_order_detail_drawer(df_records: pd.DataFrame, lookups: dict, sta
     st.markdown('<div class="detail-drawer">', unsafe_allow_html=True)
     h1, h2, h3, h4 = st.columns([5.2, 1.3, 1.3, 1.4])
     h1.markdown(f'<div><span style="font-size:0.95rem;font-weight:900;color:#0f172a;">Order Full Details: {escape(so_no)}</span> <span style="font-size:0.80rem;font-weight:700;color:#0369a1;">&bull; {escape(cust_n)} ({idx + 1} / {len(df_records)})</span> {head_badge}</div>', unsafe_allow_html=True)
-    if h2.button("Prev", key=f"{state_key}_prev", disabled=(idx <= 0), use_container_width=True):
+    if h2.button("⬅ Prev", key=f"{state_key}_prev", disabled=(idx <= 0), use_container_width=True):
         st.session_state[state_key] = idx - 1
+        if state_key == "so_detail_idx":
+            st.session_state["so_tbl_ver"] = int(st.session_state.get("so_tbl_ver", 0)) + 1
+            st.session_state["_so_last_tbl_sel"] = None
         st.rerun()
-    if h3.button("Next", key=f"{state_key}_next", disabled=(idx >= len(df_records) - 1), use_container_width=True):
+    if h3.button("Next ➡", key=f"{state_key}_next", disabled=(idx >= len(df_records) - 1), use_container_width=True):
         st.session_state[state_key] = idx + 1
+        if state_key == "so_detail_idx":
+            st.session_state["so_tbl_ver"] = int(st.session_state.get("so_tbl_ver", 0)) + 1
+            st.session_state["_so_last_tbl_sel"] = None
         st.rerun()
     if h4.button("Hide / Close", key=f"{state_key}_close", type="primary", use_container_width=True):
         st.session_state[state_key] = None
+        if state_key == "so_detail_idx":
+            st.session_state["so_tbl_ver"] = int(st.session_state.get("so_tbl_ver", 0)) + 1
+            st.session_state["_so_last_tbl_sel"] = None
         st.rerun()
     cells_html = [f'<div class="detail-cell"><div class="detail-cell-lbl">{escape(str(col_lbl))}</div><div class="detail-cell-val">{escape(normalize_text_display(val) or "-")}</div></div>' for col_lbl, val in disp_row.items() if not str(col_lbl).startswith("_") and "shortage items" not in str(col_lbl).lower()]
     st.markdown(f'<div class="detail-grid">{"".join(cells_html)}</div>', unsafe_allow_html=True)
@@ -6685,91 +6694,242 @@ def _build_common_shortage_priority_df(df_sh_pending: pd.DataFrame) -> pd.DataFr
 
 
 def _build_md_morning_report_html(lookups: dict) -> str:
-    """Build a crisp printable (Save as PDF) HTML Morning Management Report from cached live data."""
+    """Comprehensive Executive Overall MD Report (printable HTML / Save as PDF, 100% offline-ready)."""
     prof = get_company_profile()
-    now_str = datetime.now(IST_TZ).strftime("%d %b %Y, %I:%M %p IST")
+    now_ist = datetime.now(IST_TZ)
+    now_str = now_ist.strftime("%d %b %Y, %I:%M %p IST")
+    logo_uri = _load_logo_data_uri()
+    iso_uri = _load_iso_logo_data_uri()
+
+    # --- 1. Live Sale Order & Shortage Metrics ---
     df_live = load_local_df("Live_Tracking", auto_pull_if_missing=False)
     df_open = _filter_live_sale_orders_open_partial_pending(df_live) if not df_live.empty else pd.DataFrame()
     df_mapped = apply_customer_name_mapping(df_open, lookups) if not df_open.empty else pd.DataFrame()
     del_col = next((c for c in df_mapped.columns if "delivery" in c and "date" in c), None) if not df_mapped.empty else None
     df_cat = attach_delivery_category_column(df_mapped, del_col) if not df_mapped.empty else pd.DataFrame()
+
     n_all = len(df_cat)
     n_cr = int((df_cat["_del_cat_code"] == "CROSSED").sum()) if n_all else 0
     n_7d = int((df_cat["_del_cat_code"] == "WITHIN_7_DAYS").sum()) if n_all else 0
     n_up = int((df_cat["_del_cat_code"] == "UPCOMING").sum()) if n_all else 0
+    cr_pct = round((n_cr / n_all) * 100, 1) if n_all else 0.0
 
     df_sh = _build_pending_so_shortage_materials_df(df_open, lookups) if not df_open.empty else pd.DataFrame()
     df_prio = _build_common_shortage_priority_df(df_sh)
     sh_col = next((c for c in df_open.columns if "shortage" in c and "item" in c), None) if not df_open.empty else None
+    pur_col = next((c for c in df_open.columns if "purchase" in c and "item" in c), None) if not df_open.empty else None
     sh_orders_cnt = int(df_open[sh_col].apply(lambda v: len(split_shortage_entries(v)) > 0).sum()) if (not df_open.empty and sh_col) else 0
     sh_pct = round((sh_orders_cnt / n_all) * 100, 1) if n_all else 0.0
 
+    # Purchase Pending: Orders with shortage items where Purchase Items is still blank
+    pur_pending_rows = []
+    if not df_open.empty and sh_col:
+        so_c0 = next((c for c in df_open.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
+        cu_c0 = next((c for c in df_open.columns if "customer" in c and "name" in c), None)
+        mot_c0 = next((c for c in df_open.columns if "motor" in c), None)
+        del_c0 = next((c for c in df_open.columns if "delivery" in c and "date" in c), None)
+        for _, rw in df_open.iterrows():
+            ents = split_shortage_entries(rw.get(sh_col, ""))
+            if not ents:
+                continue
+            pv = str(rw.get(pur_col, "")).strip() if pur_col else ""
+            if not pv or pv in ("-", "—", "nan", "None"):
+                pur_pending_rows.append((
+                    str(rw.get(so_c0, "-")).strip() if so_c0 else "-",
+                    str(rw.get(cu_c0, "-")).strip() if cu_c0 else "-",
+                    str(rw.get(mot_c0, "-")).strip() if mot_c0 else "-",
+                    str(rw.get(del_c0, "-")).strip() if del_c0 else "-",
+                    len(ents),
+                ))
+    n_pur_pend = len(pur_pending_rows)
+
+    # --- 2. Overdue Sale Orders Table (Top 25) ---
+    cr_rows_html = ""
+    if n_cr > 0:
+        so_c = next((c for c in df_cat.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
+        cu_c = next((c for c in df_cat.columns if "customer" in c and "name" in c), None)
+        mt_c = next((c for c in df_cat.columns if "motor" in c), None)
+        qt_c = next((c for c in df_cat.columns if "qty" in c or "quantity" in c), None)
+        sh_c = next((c for c in df_cat.columns if "shortage" in c and "item" in c), None)
+        sub_cr = df_cat[df_cat["_del_cat_code"] == "CROSSED"].head(25)
+        for i, (_, rw) in enumerate(sub_cr.iterrows(), 1):
+            sh_n = len(split_shortage_entries(rw.get(sh_c, ""))) if sh_c else 0
+            sh_badge = f'<span class="tag-red">{sh_n} Short</span>' if sh_n else '<span class="tag-ok">Ready</span>'
+            cr_rows_html += (
+                f"<tr><td>{i}</td>"
+                f"<td><b>{escape(str(rw.get(so_c, '-')))}</b></td>"
+                f"<td>{escape(str(rw.get(cu_c, '-')))}</td>"
+                f"<td>{escape(str(rw.get(mt_c, '-'))[:48])}</td>"
+                f"<td style='text-align:center'>{escape(str(rw.get(qt_c, '-')))}</td>"
+                f"<td style='color:#b91c1c;font-weight:700'>{escape(str(rw.get(del_col, '-')))}</td>"
+                f"<td style='text-align:center'>{sh_badge}</td></tr>"
+            )
+    else:
+        cr_rows_html = "<tr><td colspan='7' style='text-align:center;color:#059669;font-weight:700;'>No Date Crossed orders!</td></tr>"
+
+    # --- 3. Common Shortage / Purchase Priority Table (Top 20) ---
+    prio_html = ""
+    if not df_prio.empty:
+        for i, (_, rw) in enumerate(df_prio.head(20).iterrows(), 1):
+            vals = [escape(str(v)) for v in rw.tolist()]
+            prio_html += "<tr>" + "".join(f"<td>{v}</td>" for v in vals) + "</tr>"
+        prio_hdr = "<tr>" + "".join(f"<th>{escape(str(c))}</th>" for c in df_prio.columns) + "</tr>"
+    else:
+        prio_hdr = "<tr><th>Info</th></tr>"
+        prio_html = "<tr><td style='text-align:center;color:#059669;'>No pending shortage materials found in loaded cache.</td></tr>"
+
+    # --- 4. Purchase Pending Table (Top 15) ---
+    pur_html = ""
+    if pur_pending_rows:
+        for i, (so_v, cu_v, mt_v, dl_v, cnt_v) in enumerate(pur_pending_rows[:15], 1):
+            pur_html += (
+                f"<tr><td>{i}</td><td><b>{escape(so_v)}</b></td><td>{escape(cu_v)}</td>"
+                f"<td>{escape(mt_v[:44])}</td><td>{escape(dl_v)}</td>"
+                f"<td style='text-align:center'><span class='tag-amber'>{cnt_v} Pending</span></td></tr>"
+            )
+    else:
+        pur_html = "<tr><td colspan='6' style='text-align:center;color:#059669;font-weight:700;'>All shortage orders have Purchase updates!</td></tr>"
+
+    # --- 5. Production vs Rejection 30-Day Trend SVG Chart ---
+    df_act = st.session_state.get("mem_df_Production_Actual", pd.DataFrame())
+    trend_svg = "<div style='color:#64748b;font-size:12px;padding:12px;'>Open Production Actual once to populate the 30-day trend chart.</div>"
+    total_act_30 = total_rej_30 = 0
+    if df_act is not None and not df_act.empty:
+        dt_c = next((c for c in df_act.columns if "date" in c), None)
+        ac_c = next((c for c in df_act.columns if "actual" in c or "produced" in c or "ok_qty" in c or c == "qty"), None)
+        rj_c = next((c for c in df_act.columns if "reject" in c or "rej" in c), None)
+        if dt_c and ac_c:
+            tmp = df_act.copy()
+            tmp["_d"] = pd.to_datetime(tmp[dt_c], errors="coerce", dayfirst=True)
+            tmp["_a"] = pd.to_numeric(tmp[ac_c], errors="coerce").fillna(0)
+            tmp["_r"] = pd.to_numeric(tmp[rj_c], errors="coerce").fillna(0) if rj_c else 0
+            cutoff = pd.Timestamp.now() - pd.Timedelta(days=30)
+            tmp = tmp[tmp["_d"] >= cutoff]
+            if not tmp.empty:
+                grp = tmp.groupby(tmp["_d"].dt.strftime("%d %b"), sort=False)[["_a", "_r"]].sum().tail(15)
+                total_act_30 = int(grp["_a"].sum())
+                total_rej_30 = int(grp["_r"].sum())
+                max_v = max(1.0, float(grp["_a"].max()))
+                bw = max(14, int(580 / max(1, len(grp))) - 8)
+                bars = []
+                for idx_b, (lbl_b, rb) in enumerate(grp.iterrows()):
+                    x = 46 + idx_b * (bw + 8)
+                    h_a = int((float(rb["_a"]) / max_v) * 115)
+                    h_r = int((float(rb["_r"]) / max_v) * 115)
+                    bars.append(
+                        f'<rect x="{x}" y="{135 - h_a}" width="{bw}" height="{h_a}" rx="3" fill="#0284c7"/>'
+                        f'<rect x="{x + 2}" y="{135 - h_r}" width="{max(4, bw - 4)}" height="{h_r}" rx="2" fill="#dc2626"/>'
+                        f'<text x="{x + bw/2}" y="150" font-size="8.5" text-anchor="middle" fill="#334155">{escape(str(lbl_b))}</text>'
+                    )
+                trend_svg = (
+                    f'<svg viewBox="0 0 680 165" width="100%" style="max-height:175px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;">'
+                    f'<line x1="38" y1="20" x2="38" y2="136" stroke="#94a3b8"/>'
+                    f'<line x1="38" y1="136" x2="665" y2="136" stroke="#94a3b8"/>'
+                    + "".join(bars) +
+                    f'<text x="46" y="14" font-size="10" font-weight="bold" fill="#0284c7">■ Output: {total_act_30:,}</text>'
+                    f'<text x="175" y="14" font-size="10" font-weight="bold" fill="#dc2626">■ Rejection: {total_rej_30:,}</text>'
+                    f'</svg>'
+                )
+
+    # --- 6. Manpower / Leave & Quality NC & Breakdown Snapshot ---
+    df_lv = st.session_state.get("mem_df_Leave_Requests", pd.DataFrame())
     df_nc = st.session_state.get("mem_df_Customer NC Register", pd.DataFrame())
     df_bd = st.session_state.get("mem_df_Breakdown Register", pd.DataFrame())
-    nc_cnt = len(df_nc) if df_nc is not None else 0
-    bd_cnt = len(df_bd) if df_bd is not None else 0
+    n_lv = len(df_lv) if df_lv is not None else 0
+    n_nc = len(df_nc) if df_nc is not None else 0
+    n_bd = len(df_bd) if df_bd is not None else 0
 
-    prio_rows_html = ""
-    if not df_prio.empty:
-        for _, r in df_prio.head(12).iterrows():
-            prio_rows_html += (
-                f"<tr><td>{r['Priority Rank']}</td><td><b>{escape(str(r['Item Code']))}</b></td>"
-                f"<td>{escape(str(r['Shortage Material']))}</td><td style='text-align:center;'><b>{r['Affected SO Count']}</b></td>"
-                f"<td style='text-align:right;'><b>{r['Total Shortage Qty']}</b></td><td>{escape(str(r['Affected Customers']))}</td></tr>"
-            )
-    else:
-        prio_rows_html = "<tr><td colspan='6' style='text-align:center;color:#64748b;'>No pending shortage items.</td></tr>"
+    lv_pend = 0
+    if df_lv is not None and not df_lv.empty:
+        st_c = next((c for c in df_lv.columns if "status" in c), None)
+        if st_c:
+            lv_pend = int(df_lv[st_c].astype(str).str.lower().str.contains("pend|open|wait", na=False).sum())
 
-    cr_rows_html = ""
-    if not df_cat.empty and n_cr > 0:
-        so_c = next((c for c in df_cat.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
-        cust_c = next((c for c in df_cat.columns if "customer" in c and "name" in c), None)
-        mot_c = next((c for c in df_cat.columns if "motor_name" in c or "motor" in c), None)
-        for idx, (_, r) in enumerate(df_cat[df_cat["_del_cat_code"] == "CROSSED"].head(15).iterrows(), 1):
-            cr_rows_html += (
-                f"<tr><td>{idx}</td><td><b>{escape(str(r.get(so_c, '-')) if so_c else '-')}</b></td>"
-                f"<td>{escape(str(r.get(cust_c, '-')) if cust_c else '-')}</td>"
-                f"<td>{escape(str(r.get(mot_c, '-')) if mot_c else '-')}</td>"
-                f"<td style='color:#b91c1c;font-weight:bold;'>{escape(str(r.get(del_col, '-')) if del_col else '-')}</td></tr>"
-            )
-    else:
-        cr_rows_html = "<tr><td colspan='5' style='text-align:center;color:#64748b;'>No overdue orders.</td></tr>"
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"/><title>Kalpana Overall MD Report - {escape(now_str)}</title>
+<style>
+@page {{ size: A4 landscape; margin: 10mm; }}
+body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 14px; }}
+.sheet {{ max-width: 1120px; margin: 0 auto; background: #ffffff; border-radius: 12px; padding: 18px 22px; box-shadow: 0 10px 28px rgba(15,23,42,0.12); }}
+.hdr {{ display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #1d4ed8; padding-bottom: 10px; margin-bottom: 14px; }}
+.hdr-left {{ display: flex; align-items: center; gap: 12px; }}
+.hdr-logo {{ width: 52px; height: 60px; object-fit: cover; border-radius: 7px; border: 1.5px solid #1e3a8a; }}
+.hdr-iso {{ height: 48px; width: auto; object-fit: contain; }}
+.h1 {{ font-size: 20px; font-weight: 900; color: #091e3a; margin: 0; }}
+.sub {{ font-size: 11.5px; color: #0369a1; font-weight: 700; margin-top: 2px; }}
+.kpis {{ display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 14px; }}
+.kpi {{ border-radius: 9px; padding: 10px; color: #ffffff; box-shadow: 0 3px 10px rgba(15,23,42,0.12); }}
+.k-lbl {{ font-size: 9.5px; font-weight: 800; opacity: 0.92; text-transform: uppercase; }}
+.k-val {{ font-size: 20px; font-weight: 900; margin: 3px 0 1px 0; }}
+.k-sub {{ font-size: 9.5px; opacity: 0.9; font-weight: 600; }}
+h2 {{ font-size: 13.5px; font-weight: 900; color: #091e3a; background: #eff6ff; border-left: 5px solid #1d4ed8; padding: 5px 10px; border-radius: 5px; margin: 14px 0 6px 0; }}
+table {{ width: 100%; border-collapse: collapse; font-size: 10.5px; }}
+th {{ background: #0f172a; color: #ffffff; padding: 5px 6px; text-align: left; font-weight: 800; }}
+td {{ border-bottom: 1px solid #e2e8f0; padding: 4px 6px; vertical-align: top; }}
+tr:nth-child(even) td {{ background: #f8fafc; }}
+.tag-red {{ background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 1px 6px; border-radius: 999px; font-weight: 800; font-size: 9.5px; }}
+.tag-amber {{ background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 1px 6px; border-radius: 999px; font-weight: 800; font-size: 9.5px; }}
+.tag-ok {{ background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 1px 6px; border-radius: 999px; font-weight: 800; font-size: 9.5px; }}
+.two-col {{ display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; }}
+.sign-row {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 22px; padding-top: 12px; border-top: 1.5px dashed #cbd5e1; text-align: center; font-size: 11px; font-weight: 800; color: #334155; }}
+.sign-box {{ padding-top: 24px; border-top: 1px solid #64748b; margin: 0 24px; }}
+@media print {{ body {{ background: #ffffff; padding: 0; }} .sheet {{ box-shadow: none; padding: 8px; }} .no-print {{ display: none; }} }}
+</style></head><body>
+<div class="sheet">
+<div class="hdr">
+  <div class="hdr-left">
+    <img class="hdr-logo" src="{logo_uri}" alt="Logo"/>
+    <div>
+      <div class="h1">{escape(prof["name"])} — OVERALL MANAGEMENT (MD) REPORT</div>
+      <div class="sub">Sale Orders &bull; Shortages &bull; Purchase Pending &bull; Overdue &bull; Production Trend &bull; Manpower / Quality &bull; Generated: {escape(now_str)}</div>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px;">
+    <img class="hdr-iso" src="{iso_uri}" alt="ISO"/>
+    <button class="no-print" onclick="window.print()" style="background:#1d4ed8;color:#fff;border:none;border-radius:7px;padding:7px 14px;font-weight:800;cursor:pointer;">🖨 Print / Save PDF</button>
+  </div>
+</div>
 
-    return (
-        "<!DOCTYPE html><html><head><meta charset='utf-8'/>"
-        f"<title>{escape(prof['erp_title'])} - Daily MD Report</title>"
-        "<style>"
-        "body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#0f172a;background:#fff;}"
-        ".hdr{background:linear-gradient(120deg,#091e3a,#1d4ed8,#0284c7);color:#fff;padding:18px 22px;border-radius:12px;margin-bottom:16px;}"
-        ".hdr h1{margin:0;font-size:22px;} .hdr p{margin:4px 0 0 0;font-size:12px;opacity:.92;}"
-        ".kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;}"
-        ".kpi{border-radius:10px;padding:12px;color:#fff;}"
-        ".kpi .v{font-size:22px;font-weight:800;} .kpi .l{font-size:11px;font-weight:700;text-transform:uppercase;}"
-        "h2{font-size:15px;border-left:4px solid #1d4ed8;padding-left:8px;margin:18px 0 8px 0;color:#1e3a8a;}"
-        "table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px;}"
-        "th{background:#0f172a;color:#fff;padding:7px 8px;text-align:left;} td{border:1px solid #cbd5e1;padding:6px 8px;}"
-        "tr:nth-child(even){background:#f8fafc;}"
-        ".noprint{margin-bottom:12px;} @media print{.noprint{display:none;}}"
-        "</style></head><body>"
-        "<div class='noprint'><button onclick='window.print()' style='background:#1d4ed8;color:#fff;border:none;padding:9px 18px;border-radius:8px;font-weight:700;cursor:pointer;'>Print / Save as PDF</button></div>"
-        f"<div class='hdr'><h1>{escape(prof['name'])} — Morning Executive Report</h1>"
-        f"<p>{escape(prof['erp_title'])} &bull; Generated: {escape(now_str)} &bull; Open NC Records: {nc_cnt} &bull; Breakdown Records: {bd_cnt}</p></div>"
-        "<div class='kpis'>"
-        f"<div class='kpi' style='background:#1d4ed8;'><div class='l'>Live Open Sale Orders</div><div class='v'>{n_all}</div></div>"
-        f"<div class='kpi' style='background:#d97706;'><div class='l'>Pending Shortage Items</div><div class='v'>{len(df_sh)}</div></div>"
-        f"<div class='kpi' style='background:#dc2626;'><div class='l'>Date Crossed (Overdue)</div><div class='v'>{n_cr}</div></div>"
-        f"<div class='kpi' style='background:#7c3aed;'><div class='l'>Orders With Shortage</div><div class='v'>{sh_orders_cnt} ({sh_pct}%)</div></div>"
-        "</div>"
-        "<h2>Top Priority Common Shortage Materials (Purchase Action List)</h2>"
-        "<table><thead><tr><th>#</th><th>Item Code</th><th>Material</th><th>SO Count</th><th>Total Qty</th><th>Customers</th></tr></thead>"
-        f"<tbody>{prio_rows_html}</tbody></table>"
-        f"<h2>Overdue / Date Crossed Sale Orders (Top 15 of {n_cr} &bull; Due ≤7d: {n_7d} &bull; Upcoming: {n_up})</h2>"
-        "<table><thead><tr><th>#</th><th>SO Number</th><th>Customer</th><th>Motor / Item</th><th>Delivery Date</th></tr></thead>"
-        f"<tbody>{cr_rows_html}</tbody></table>"
-        f"<div style='font-size:11px;color:#475569;margin-top:16px;text-align:center;'>{escape(prof['name'])} &bull; {escape(prof['since_text'])}</div>"
-        "</body></html>"
-    )
+<div class="kpis">
+  <div class="kpi" style="background:linear-gradient(135deg,#0284c7,#1d4ed8);"><div class="k-lbl">Open Sale Orders</div><div class="k-val">{n_all:,}</div><div class="k-sub">{n_7d} Due ≤7d &bull; {n_up} Upcoming</div></div>
+  <div class="kpi" style="background:linear-gradient(135deg,#dc2626,#991b1b);"><div class="k-lbl">Date Crossed</div><div class="k-val">{n_cr:,}</div><div class="k-sub">{cr_pct}% of Open Orders</div></div>
+  <div class="kpi" style="background:linear-gradient(135deg,#d97706,#b45309);"><div class="k-lbl">Shortage Materials</div><div class="k-val">{len(df_sh):,}</div><div class="k-sub">Across {sh_orders_cnt} SOs ({sh_pct}%)</div></div>
+  <div class="kpi" style="background:linear-gradient(135deg,#7c3aed,#5b21b6);"><div class="k-lbl">Purchase Pending</div><div class="k-val">{n_pur_pend:,}</div><div class="k-sub">Shortage SOs w/o PO Update</div></div>
+  <div class="kpi" style="background:linear-gradient(135deg,#059669,#047857);"><div class="k-lbl">Manpower / Leave</div><div class="k-val">{lv_pend or n_lv:,}</div><div class="k-sub">{lv_pend} Pending / {n_lv} Total</div></div>
+  <div class="kpi" style="background:linear-gradient(135deg,#be123c,#881337);"><div class="k-lbl">Quality &amp; Breakdown</div><div class="k-val">{n_nc} / {n_bd}</div><div class="k-sub">NC Records / Breakdowns</div></div>
+</div>
 
+<h2>1. Date Crossed (Overdue) Sale Orders — Top 25 Priority</h2>
+<table><thead><tr><th>#</th><th>SO Number</th><th>Customer</th><th>Motor</th><th style="text-align:center">Qty</th><th>Delivery Date</th><th style="text-align:center">Shortage</th></tr></thead><tbody>{cr_rows_html}</tbody></table>
+
+<div class="two-col">
+  <div>
+    <h2>2. 30-Day Production Output vs Rejection Trend</h2>
+    {trend_svg}
+  </div>
+  <div>
+    <h2>3. Manpower, Quality &amp; Maintenance Snapshot</h2>
+    <table><thead><tr><th>Area</th><th>Count</th><th>Status / Action</th></tr></thead><tbody>
+      <tr><td><b>Leave / Manpower Requests</b></td><td><b>{n_lv}</b> ({lv_pend} pending)</td><td>Re-balance operators for overdue SOs</td></tr>
+      <tr><td><b>Customer NC Register</b></td><td><b>{n_nc}</b></td><td>Review CAPA &amp; root cause</td></tr>
+      <tr><td><b>Machine Breakdown Register</b></td><td><b>{n_bd}</b></td><td>Verify PM closure &amp; downtime</td></tr>
+      <tr><td><b>Purchase Pending SOs</b></td><td><b>{n_pur_pend}</b></td><td>Escalate to Purchase immediately</td></tr>
+    </tbody></table>
+  </div>
+</div>
+
+<h2>4. Common Shortage Materials — Purchase Priority Aggregator (Top 20)</h2>
+<table><thead>{prio_hdr}</thead><tbody>{prio_html}</tbody></table>
+
+<h2>5. Purchase Pending — Shortage SOs Awaiting Purchase Update (Top 15)</h2>
+<table><thead><tr><th>#</th><th>SO Number</th><th>Customer</th><th>Motor</th><th>Delivery Date</th><th style="text-align:center">Items</th></tr></thead><tbody>{pur_html}</tbody></table>
+
+<div class="sign-row">
+  <div><div class="sign-box">Prepared By (ERP / PPC)</div></div>
+  <div><div class="sign-box">Production &amp; Purchase Head</div></div>
+  <div><div class="sign-box">MD Review &amp; Sign-Off</div></div>
+</div>
+</div></body></html>"""
 
 def _build_wo_job_card_html(wo_info: dict) -> str:
     """Build a crisp printable HTML Shopfloor Job Card with inline SVG code bars (no external packages)."""
@@ -8372,19 +8532,38 @@ elif active_page == "__DASHBOARD__":
                     pass
                 if has_action("export"):
                     _download_table_button(f"Export {tag.upper()}", disp, "Live_SO", f"Live_SO_{tag}", f"dl_live_{tag}")
+                _tbl_ver = int(st.session_state.get("so_tbl_ver", 0))
+                _active_idx = st.session_state.get("so_detail_idx")
+                _active_tag = st.session_state.get("so_detail_tag")
+                _styled_disp = style_erp_dataframe(disp)
+                if _active_idx is not None and _active_tag == tag and 0 <= int(_active_idx) < len(disp):
+                    _pos = int(_active_idx)
+                    def _hl_active_so_row(row):
+                        if row.name == disp.index[_pos]:
+                            return ["background-color: #bfdbfe; color: #091e3a; font-weight: 800;"] * len(row)
+                        return [""] * len(row)
+                    try:
+                        _styled_disp = _styled_disp.apply(_hl_active_so_row, axis=1)
+                    except Exception:
+                        pass
                 ev = st.dataframe(
-                    style_erp_dataframe(disp),
+                    _styled_disp,
                     use_container_width=True,
                     hide_index=True,
                     height=360,
-                    key=f"live_so_tbl_{tag}_{filter_sig}",
+                    key=f"live_so_tbl_{tag}_{filter_sig}_{_tbl_ver}",
                     on_select="rerun",
                     selection_mode="single-row",
                 )
                 sel_rows = (ev.selection.rows if ev and getattr(ev, "selection", None) else [])
                 if sel_rows:
-                    st.session_state["so_detail_idx"] = int(sel_rows[0])
-                    st.session_state["live_so_drawer_df"] = sub
+                    new_sel = (tag, int(sel_rows[0]))
+                    if st.session_state.get("_so_last_tbl_sel") != new_sel:
+                        st.session_state["_so_last_tbl_sel"] = new_sel
+                        st.session_state["so_detail_idx"] = int(sel_rows[0])
+                        st.session_state["so_detail_tag"] = tag
+                        st.session_state["live_so_drawer_df"] = sub
+                        st.rerun()
 
     # Moved outside the tab loop to prevent StreamlitDuplicateElementKey
     if st.session_state.get("so_detail_idx") is not None and st.session_state.get("live_so_drawer_df") is not None:
