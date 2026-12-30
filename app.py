@@ -16,6 +16,7 @@ from xml.sax.saxutils import escape
 import pandas as pd
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 import urllib3
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -527,13 +528,20 @@ st.markdown(
     }
     
     /* ===== FULL-WIDTH EDGE-TO-EDGE DESKTOP + ZERO WASTED SPACE + MOBILE RESPONSIVE ===== */
-    .main .block-container, div[data-testid="stAppViewBlockContainer"], section.main > div.block-container {
+    .main .block-container,
+    div[data-testid="stAppViewBlockContainer"],
+    div[data-testid="stMainBlockContainer"],
+    .stMainBlockContainer,
+    section[data-testid="stMain"] > div,
+    section.main > div.block-container {
         max-width: 100% !important;
         width: 100% !important;
-        padding-left: 0.65rem !important;
-        padding-right: 0.65rem !important;
-        padding-top: 0.42rem !important;
-        padding-bottom: 0.65rem !important;
+        padding-left: 0.55rem !important;
+        padding-right: 0.55rem !important;
+        padding-top: 0.35rem !important;
+        padding-bottom: 0.60rem !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
     }
     header[data-testid="stHeader"] { height: 0.4rem !important; min-height: 0.4rem !important; background: transparent !important; }
     .erp-banner { padding: 7px 14px !important; margin-bottom: 4px !important; gap: 8px !important; flex-wrap: wrap !important; }
@@ -6850,25 +6858,233 @@ def _live_sync_and_presence_badges_html() -> str:
     return sync_badge
 
 
+_BUILTIN_DOCTOR_3D_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUEBAQEAwUEBAQGBQUGCA0ICAcHCBALDAkNExAUExIQEhIUFx0ZFBYcFhISGiMaHB4fISEhFBkkJyQgJh0gISD/2wBDAQUGBggHCA8ICA8gFRIVICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICD/wAARCADcANwDASIAAhEBAxEB/8QAHQABAAEFAQEBAAAAAAAAAAAAAAcBBAUGCAIDCf/EAEQQAAEDAwIDBQYDBQUGBwAAAAEAAgMEBREGIRIxQQcTUWFxFCIygZGxCEKhFSNScsFDU2KC4RYYJJLC0SUmNESi8PH/xAAaAQEAAgMBAAAAAAAAAAAAAAAAAQMCBAUG/8QAKBEAAgIBBAICAQUBAQAAAAAAAAECAxEEEiExE0EiUYEyYXGx8MHh/9oADAMBAAIRAxEAPwDstECIAiIgCIiAIiIAiIgCIiAIiIAiIgCIiAIiIAiIgCIiAIiIAqFVVEBVERAEREAREQBERAEREAWEv+rdNaWo31eoL3R2+NgziaUBzvIN+Jx8gFiO0XtBs/ZxpSS93UmWV5MdLTNOHTyY2bnoOpPQfRfn9r/Wt619qOTUd5mjErx3bQw922GMcmNHPG/XcrFywZKOTpTVn4trdQ1T6XSum31zRs2qrZTE13mI2gux6kKMKz8UvaZU1TnwzUlFGTsyCgBA+bySoDNW0ktg91nXHM+pWVoPZ+HvHTNjA/M5nEPuFU22XKMTpHTf4lNdMaJ7lFQXeL80boe4fjyczYfMFT3oDti0xryUUULnW+6YyaKoI48+R5OHgR88HZfns/U76cuijjYD0fH1Hjvy9Fdaf1TX2vUNHeaeYxVdHMydj2nGcEH/AEPkUUmg4xfR+pCKGuz78QmlNcV1PbqikmstZUnhp2zvD2TO/hDhjB8jzUy8xturk8lDWOwiIpICIiAIiIAiIgCoqqiAqEREAREQBERAEREAREPJAcNfif1g66dpFRaWzu9ktETaVmDs2VwDpHDz3a3/ACrnilpqyvLoqVvfBpy5+Nm+ZJ5KT+3OljZ2uarZGHe7cZHcT3ZPvAOP6n6YC89mtDEbFUVc7WsjdMTxv2HCAATk9Oa1bbNkXI26KvJNRZgLB2b3O7RCaUvjY45B+EkeK29nYS6pYDFcHxSY58wfVb3Q6w0fSkQyXynyOfAHOA+YC33T93s14YXWq5QVYZjiDDu3PLIXHlqL856R3I6fTpbeGyGKT8O072B1bfSCOkUOf1KtLr2DV1HSVEtuu4qJWM/dwyR8PH4jIP0XTgMccYMj2Nb4uOB+qxteGvjL4y148WHP2WMtTcuckx01L42nHja1tttraNneU1dBJ7w4sOhkacg+R6g/NfoV2T6tk1t2V2O/1LgaySHuqrG376Mljz8yM/NcM9s1kjtmraW7UrQ0V0RdKwfxNOM/qupfwrxV8fZDUuqYy2mkuUr6cnq3hYHY8uIH9V2tPPfFS+zh6mvxycfonlERbRphERAEREAREQBUVVRAVREQBERAEREAREQBCiwGtaqootB32qpSRNHRSlhHMHhO6xk8JsyjHdJR+zhb8RcNKztbvlRaKmOpgrTHJxxniaJC0NkbkdQ4fql1sNNDY6Gzvqn09DTxh07IzwmQgcnO6DmVZ3SjfX1lBbS107jWQEuxktaXji+WFIjLWypvBq3QNqjBUCQQP+F/CdgR18ceS5Vl+6Kk+Du16bxzlBckUy0WlGVLaJ1PFDVOALI5nStc4EZG5GN1vvZ/7LaKyemoqXuJKgDiPEXE46b+q+dT2f3Gu7U5dSx3OWkoquoE1UHNy/h4w8sAI33aANwNh6LZ7db6aPtEkqKeEQ0r53vii/haSSB8lr3yg4fGWS/Txlu+UEj6a8xddPC21c08WXtkBhOHZGcevNRpb7De7dMH2m/1dJIT7vfMcweQ4m7fUKWe0GyVV0t90NukMU4gPdcJweLbYfLK0nso0dVTaVv41JQstj4Yh+z6rLmyyVPE48j8TCOFrm44Tt1yVGnTcH8hqHFTWYZ/c1XtFdc7rZdN1N4iMVxhqJ6SoaBs8tDHte3GxBG+3mu5ezGwyaZ7LNO2SdvBNT0bTK3+F7svcPkXELmC90QZrDRIroTK2gmmuEkDRxh/dtjw3zBO3ouwbTcI7rZqO5RNLWVUTZQ09MjOF0NHOLjt9/8Apy9dXJS3eus/gvURF0DmhERAEREAREQBUVVRAVREQBERAEREAREQBfCtpIa+gqKKpbxQ1EbopG+LXDB/Qr7og6OKr3pes0X2iihuJLWiQNieRgTsJ9x4P388hXNPWdxeJW8WBxZXX1ytVBdaV0FdSxTAtc1rnxhxZkYy0nkfRcZ3mmmtmqJ6KpaWPglMUg8wcFcbU6fZHC6PQ6TV+SWZLk3Z16p4qNxkkHutJO61+yVkFTqCOqlqGN7wZAz8IWu1kFVbZnuaH1lFOAcx7vZ45B5j0VhRWqglre+ZdH28+E0Lm5/oueqljs6XkeeicBNS/tCRhlZLE7bI6r7SRWyBpkgiYHeQWj2k2ajz7FWS3Cslbw5995d5AcgvpDU3CEyRVgLMn3WuILgPA422VWGuEZ5TfJl5qFtffKaqia587YX07G42PG4HbzJaF0dZ6EWyx0VvH/t4WRnHiBv+q0vRWhhQGlvNymEs5jbJFBwYEJI5k53cM+WFIS7uiolWnKfbPO6/UxtahDpf2ERF0TlhERAEREAREQBUVVQoCqIiAIiIAiIgCIiAIiIAoM7cdGUfsY1dSuEVRxsiqGY2kzs148xjB8RjwUtXzU1m077Iy51gjnrZe5poGjiknf4NaNzjmTyA5lc39qGqLzqC61UBkPc2+ZwipBsHRuYN/N3mfRYzrc4tJFlVihNNvBpdvn74ezVBwRyytkttuvEbwaCvDWfwu3Cixt0c1+WOJDTyOxafD/RbBbtcVMBbEyKR7uWwXn5V85R6SNrSwSee8o2GSolD5sbuCz+gNIT6nvDLzXxFtpp38QLh/wCoeDs0eLQeZ+XjjRtO1sl0vtuddqYuon1DBJCTvIM7j6LrCk9lFKxlEI2wMAa1sYAa0Y2AA5bdFs6TTKT8kvRp63VSj8F2z7+SIi7JwwiIgCxGor7T6dsslxqGmTDmxxxg4L3uOAPufQFZdRN2o3ITXm32YRvfHTxmql4ckBxy1mceQd9VRfZ463JGzpalbaovr2bRctbxUOk6S7tgaZ6yXuYoicgkE8TvHAAJ+iztluzbnaqWql4IpZ2lwjzguAJGQOeNlC1+kbVamt+nYwe4tkTKNjiTjvnYMrs+RIH+UrM6TqpL3rya5Rv9ntdKAYuJwAbBGOGMZPLPxH1K046iXkw+el+fbOhPSV+LcuO3+PS/JMiLyxzHsa9jg5pGQ4HIK9LpnGCoqqiAqiIgCIiAIiIAiKzrbjT0QDXnikdyYOfqfAIC8VhWXampAQMzSfws/qVipK2prDhzjGz+Fu2UZTt4HZG5HCPIKcAheOefWfbHer3Ps20U7KOmjByIg7JcR5nB+qtdeackZBBfadhy13s9SB4H4XfI5HzWU0aKe29rWr7XNIxjqlkdQzicBnBwR/8AJSe+001dS1FHUNDqeqjLHY3xnqPMbFbEntmn6wv6KUt0Wv5OWZdHUt1k43ZhlP8AaM2J9fFG6WksEgfcHQ9yQXNk4gMgcyQdx9lJE1pkt1yqKCrb3VXSuw7HJ7T8L2+LSN/qOYXP2qbvc7h2kVcd9gMIY/uaaN2/BEPh+Z5nzKnUaOq/l8P7RlptbbQ8LlfTOiNNWeKGliucz4pe8aDB3bg5rWnqCNiSOo6LP1Fbfbfp21dounC6Z0FOI7rbs+5WwMJaXAdJGAHDuePEDCinsluFypg+03Jjo7ZVl09sefhcWuIlYPDlxAfzFdB6Epgzs+tzJA0tcJHEO5Yc9xI9N1Lqhp4KMFwjF2zvm5TfJtViv9s1FZaS7WyoElNVRiRhOx8wfMHII8QsooV0EYdL6+v+gGzsloXn9pW3heHcLHfGzbw2/wCXPVSvHNLEcB3G3+FyosiovjozhLK57Mmtd1pV3C3aUqbjbpzE6lLZpcDd0QPvgeBxv8ln4pGyxh7evQ9F8q6khuFuqaGobxQ1ETonjxa4YP3VMlui0XQltkpMwelL+69UUjZpGvnhweIfmaeRI8dioyqq79r6tud2ZLG6EzgMYdu8jjIAGfPB+qx+kq64Uum56OhnayqfE6kc87lozgn12OPVfU2dtHTtbSDAaMFo2B9PArh23ucIxfaPR1aeFdkprp9f9MTU/tFkbRWgv9qe90tRGduJ2eLfpsXfVfYSS01rprHanudVV0zKiQdTENoY/mSX+nCvtHNJFIyOoHeQnYg8nZ6HwW46C0/FNfZrlLmaGiOYnP3PeOH/AEt+48FVSnZLavf+ZdfKNUN76X+RJFpojbrPSUTn8b4Yw1zvF3U/XKvUReiSSWEeUbbeWFRVRSQEREAREQBERAeXvbGxz3nDWjJPgFHkle+qvUlU4+692AD4dB9FtGqKz2W0GJhw+c8A9OZ/++a06hj46nuXcy3KlEGysc2PD/ynA+q83u60dhstVda5xFPTxmR3DzPgB5k4A9VZSSO/Zcn8cYLT9x/X6rT+1yrfL2UioiyeJ8TnY8AQT9lnFZkkyJPCbNGn092gXy/y6/tFJbrc6oZmKKoIdxMx/CQQc+JxnmABhbp2b6sq6+6XLTuo7TDatQ0mHvbCzgZOwbZA6EZ6bHOeizun6Kg1No61Vtxi75k9K0MjLjwxgDhwAOu3NaFW2au0921aekp+/npN4jKfeLIT0cfAe9v0VznveyS/gqUdq3Jkk6utEVZBDe2wh1TSAxvPXgJ5/I/dcr9r1PSy65tsQgb3rqdz3ux8WcgLs9rG8LopW8UcgLXNPUFcgdt1sktXafTQSEnFIDG49W8bsH6KzTzz8WYWxw9yNw7LK6Cr0S23VbI3TWZ4DQQPdbguY4eB+IfJdAaTg7nRdphe0HNMwuBHPIz/AFXI3Z/cnUmpK6j4jm40boWjxfkcP3K7PpYBTUkFM34YmNYPkMKNV6RNK7ZFevKeOwdqGjdUxhsbJZzQTY2y1wx9nH6KTXy8DvQ4Uc9swhqtEw10MrXPoK6GbLTnA4uEn6lbk24QVUcckUrXd6xsgAPiM/1VEuYRf8lsf1MzdDVtEwYTs/8AQ5WWWhx1hZLjO2wW50M/tNGyQnJ5H1VJYQPq2ifo3tElMbSy23QmpgPRr8/vG/U59HBZllbDVwB8ZGT0CtO3+7VBoaCy0tI2Ytd7VI4DMgx7uGeeDxEdQoosuoKylo2PilM2Pyk81xNXS65ZXTPQ6O5Www+0S1+5pRJUT4JxyxzUq6XthtWnaeCRnBNJmaUeDnb4+QwPkoj7L5KbWGoaqSveWutQjm9kcPjc7PC53kOHOOpx0U7rZ0VLivJL30aevuUn44vrsIiLpHKCoVVU+aAqiIgCIiAIioSA0knAHNAaTqaY1WoKejactiaMjzO/2wsYP+Fu8Lz8PFwleoZzV6jkqH/2jyR6dP0VxdqY575o3aQSsiD3en+xw1Lh8EsRcD5jdYCpZT3Ts6dTVLBK1rPhO/L/AEWV1RP/AOVJZOf7oub5EBa9ZKhtVp3DXZZJGHA+IIQk2HST+DTNJS902E0uYixgAAwfAeuVTUrP/FrDUtDeIVBjJIzs4YXwsszaebuDsKiMSN/mb7rv04Svve38dRbW8y2drv1AUA2RjvY3tgkdmnkdiJ5/IejCfsfl4KH/AMQ+kxcdLUerqeP/AIqzu7mfH5oHnn/lfj5OKmfhjnhfFKwPjeC1zTyIWJqqaG4UtXpa9Zlpa6B8LJXf2sZGC0/42jfzxnxWUJbJJmMllYOR+y2gfeO1vTcDRlsc5qJP5I2lx/UNHzXbOcEeK5p7BNKVlr7TNUSV7P3liYbbxEbGRz8uI/yMafRy6Pe7k7PNw+itvlumYVLESIu0+1RU+la2nZDTMqarghjkDiXd2Jw8OIDc7Dbn0We0maZ9op/Z6ygrXU8TYpZaWXjLXAYwRgY+aw/ahd5aWkrra2jdNNVPgkYG4BdCGua4N8SHbkeas9CuNXVmtpbQy3RUdG+CokD8mqc5wcwEdOHhd4HdV721hmW1J5Rtspd3RkHQ8/NZrTV8AcYZXZYTufA+K1aKa4+xZkaMluzOHAAWBp6+up7q6IzhrS0uIaOnL+qwwZl5qmnZqV1W6Z4jle/vIJP7tw2b8sbH18lHgs0kVaY7lQtbOd+IHh4/MOBAcPNSPI092XflBVrNEyphNPPE2eI7hrhyPiOoPmFZGUcbZrKMGpJ7oPDMJ2WSQUOu2VdsidHFc5f3uXl3G3HA07nYe6XAea6RUX6A0pbaGsjqaWkMbaaNrWl7y8jA4WgZ5bZUoKLHFv4LCJipY+TywiIqzIKhVUQBERAEREAWOvdT7LZamTOHFvAPU7LIrT9a3GSA0VFAzvHvcZXNxzA2H3P0QGsQVbKeqjc4YwdytuqAH07ZQO8icNyFjoKGmr6ISTU3cSOGHNPRX9uZ7DTGme/vIx8OdzjwUg1DWlUyk0bO/PuRnB9CCsHphpgsFJEdi2njGP8AKF67TLjBW2GS20cT4nzTRteHDGweM/plfWhaY4I2tH5QFkCyptW2KqulZZ4q9sFytsziO+w1oe3mM5+E5xvjyV/Dqekr7rTSPY9rISTIGtLwHN5NaRs7ffPLCuZIG8XGIYhK8Yc/gHE4eBOMlZuhtcRhaHj3efD0SWPRCz7LbSl31jcr3c5L1ZoLfZm7UREgMjyHYycHJBG+SBjkAtxqqWG50TqeRxY7ZzHtOHMcOTgfEK2gjawBjQAAOS+7yYoZJmnBY0u+gyok8sJYMRpymjgNyr5IomVNfUd5UyRjAmexoiDvmGDZZziLyD0yFj7VTSfs+mBZgd2HlxGziRk/dZF44ADjIG5AWJJjLxYLXfoGQ3OkZUNjPEwu5tPkeixtwpKKxaZqoLfTsp4IYJHBrBjfhO/mfNbG+RgaA1w365VjPTU1xa6gny6OoPdPwcHhPPBUgjK0yz1kUEU0j3kgc3ZGAPBeKKAvuFdNMAJJXcHCOTGt5D9cnzKzc9jqtNXSOmqffpyeGGdowHt8/A+IWHg4qcyyyZJFXKx3lk5CkGUpQJIZoXH3gMhWlI0mr7pwzgo15p6s75BGx8llrDQmuvDGt/Mdz4DqVg2CRNO03s9nYcYMhLj9v6LLrzGxsUTY2DDWjAC9KQEREAVFVUQFUREAREQBRzq2uldfnR0r2ROY1sPev3OeeAPmFIyinV1PDbNZSXGoDjHM1skYHjjB/UfqgLm32uUlwqq+uq5DvxOk7uJno1pBP1Ky7bLJFiWmutRH/glIkafkdx9VrduvElXWsLjwMJzjxAW2x1zA0kEOceQU5Bpmp7V3tqrLjW0zW1bKiJoka7LXMw7cDpvjK8UDWuax3TAW+VEVBU2+SCtgZUxvHv8AecitcqdOzUzWy2oh8BGe6e/3m+hPP57qcgteEOl8gs7Sn92PRYWAOYS2ZjmP6tcMFZWmf7gUgyMT/wB40Kz1Lfbdp7T1TcrnMIqdrS0nruOg6r1HKO/DQQSDyzuucO3LWxu+pBpujlzRW44lLTs+Xr9P6KYR3SwYye1ZJLg/EBoiClihENwcI2NZkQ4zgY5ZWI/3ibW58pfbpGN7xwj4Y3OyzoSSR73iANlzZ0R3EWhpJ4QcgZ2BW54IfRreWR0FF2+0sddPLJFLNTv+CM07RwemN/qSr6m/ENZI6gPqrRWOdG4OaGtDOnXJK5rIXprXyPAaHPe44AG5ceg8yp8EPojyS+zsDS/a3Y+029DSbbBXxvmjfL7RhpbCGjZxOcjc4z4kDqrm86duds9o7+mdUU0u5nhGRkcnEcwVfdjXZ23Q2kRPXwgXy4hstWTuYh+WIH/DnfxcT4BSctKzbu+PRtQzj5EBxSid7IM8bwcNDdyfLCljStjdbKP2ipZw1Mo+E82N8PVZ9tNTtlMrYI2yH84aAfqvqqjIIiKQEREAVFVUPNAVREQBERAFgNU6ejv9tDGkMqoSXROPLzafIrPogIJldNZKx8E9K9tSzYtkGMf9x5rJUF3fLK11Q8MaT05BSldrJb71TdzWwhzh8Ejdns9D/Tkorv8Apa52WQycJno87TsHL+YdPso6BtLqyGcBscge3/Cc5V7BWtxuOXQqMqbv45A6OUsd5FXWoNRVdr0pVTSAd84Nhjk5HLzw/XGVmvk8EN4WT1q7tCjheKejERJz3Zc3OQNi4+WeQWlO13cqnEdRVGKEkDgh9wH1PP8AVRhqC7y1GqahrHkxRRxRtHh7vEf1cvNPUxGVntRd3eRxEHOFy9ZbJ2OEXhI7ehpgq4ykstkl3KqrhBx2qqhimIJDZXHd2NjxD/sonOgtW1kstS+pt8sj3Fz3Gd2XE7k/CtwuH+zT4Y3Q3qspXAfHE7GfUEEFfGiZQyF0UN7u1aOfDCQ0n/lb/Vaen1NlCez3+x0L9NVe1v8ARpdZpm8WamFRXmnfC5/dh8MnFh2M4wQFj3MW53a6U8NBNbIaQPMww507+8kiwdjnfDlq3d52AXp9HZZZWpWLk8praqq7XGp8GOc3dTj2BaB/amoIdYXaDNBRy8NGx42mmHN/ozp/i/lUd6R0dWaw1TTWelJijd+8qJwMiGIfE716DxJC7LsdBR2imt9st0DaekpQ2KKMflaNvmepPUkq26zC2o1q4ZeWbaERFom0EREAREQBERAFRVVEBVERAEREAREQBUIDmkOAIOxB6qqICK9c22goLnE+jgEHeR8b2s+HOcbDoo51XT11409HSUDjI+KobI5gGTgNcPuVJmuy2e/dy/kyFvI4xzKj99ve55dHUPB8x/8AilcPI7IxGjaWe9C43KOWGpDQx7YpC0SAcuIK0q9N1lLO59EPaI85a38w+XVSa60VD3+69hz4ghfemsNR3w4zG4dcZyqba1bzIvpulV+k0GJ2o6iGNlHC1kgGC32UjHzJAWWi0Zqy60JbVXQ0jn7uEY5jwznZSdb7RG0B3AtgjpWtjIDRsCqatJCt7uzZu11lkdvSIYoexh1RTRzSXZ/vtDsBo6hZq3ditr9oayuq6x7DzdFI1v8A0qVbQxv7FonkbuhZ9llGxtBBAW/5ZfZzNkfowmmNG2HRlDPBZYZe9qnAyzTv45H45DOBgDJ2A6rY2yCF7JHAkMIccDJOFRgaX4djYZC9SEYIA6LBvPLMksdG0A5GR1ReIjmCMjq0fZe1BIREQBERAUAVURAFRVVEBVERAEREAREQBERARRq1/e6nrHfw4Z9GhYCGHicPNZjUZJv9wJ/vnD7KzpGjIKARUD+MO6LJx0Tg/jHgrunaOEbK7wAMAID4QQBjQAFcuYGwvPg0/ZUG2ML1KT7PJ/KfsgPlYqfvbJbpy7LXU7Pd8CBhZV2GkBo2Cx+md9KW4n+5H3KyEg3UA9sw4nbOy9E4aV84fiPoqzcgpBs1IeKigPiwfZfZW1v3t0H8gVygCIiAIiIAiIgCIiA//9k="
+
+
+def render_walking_doctor_wellness():
+    """Zero-lag client-side 3D Doctor walking in every 10 mins (right -> center pause -> right).
+    Attaches directly to parent.document.body with pointer-events:none so it NEVER disturbs work."""
+    if st.session_state.get("_doc_wellness_injected"):
+        return
+    st.session_state["_doc_wellness_injected"] = True
+    html_js = r"""
+    <script>
+    (function() {
+        try {
+            const P = window.parent;
+            const D = P.document;
+            if (P.__kalpanaDocInstalled) return;
+            P.__kalpanaDocInstalled = true;
+
+            if (!D.getElementById("kalpana-doc-styles")) {
+                const st = D.createElement("style");
+                st.id = "kalpana-doc-styles";
+                st.textContent = `
+                    @keyframes docWalkStroll {
+                        0%   { transform: translate(-50%, 0) translateX(100vw); opacity: 0; }
+                        4%   { opacity: 1; }
+                        20%  { transform: translate(-50%, 0) translateX(0vw); opacity: 1; }
+                        78%  { transform: translate(-50%, 0) translateX(0vw); opacity: 1; }
+                        95%  { opacity: 1; }
+                        100% { transform: translate(-50%, 0) translateX(100vw); opacity: 0; }
+                    }
+                    @keyframes docStepBob {
+                        0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+                        50%      { transform: translateY(-7px) rotate(1.5deg); }
+                    }
+                    @keyframes docBubbleGlow {
+                        0%, 100% { box-shadow: 0 12px 30px rgba(14, 116, 144, 0.28); }
+                        50%      { box-shadow: 0 16px 38px rgba(16, 185, 129, 0.42); }
+                    }
+                    #kalpana-doc-walker {
+                        position: fixed;
+                        bottom: 18px;
+                        left: 50%;
+                        z-index: 99998;
+                        display: none;
+                        align-items: flex-end;
+                        gap: 12px;
+                        pointer-events: none;
+                        max-width: 92vw;
+                    }
+                    #kalpana-doc-walker.active {
+                        display: flex;
+                        animation: docWalkStroll 15s cubic-bezier(0.25, 0.85, 0.35, 1) forwards;
+                    }
+                    #kalpana-doc-walker .doc-fig {
+                        width: 112px;
+                        height: 112px;
+                        border-radius: 50%;
+                        object-fit: cover;
+                        object-position: top center;
+                        border: 3px solid #0ea5e9;
+                        background: #ffffff;
+                        box-shadow: 0 10px 26px rgba(15, 23, 42, 0.26);
+                        animation: docStepBob 0.72s ease-in-out infinite;
+                        flex-shrink: 0;
+                    }
+                    #kalpana-doc-walker .doc-bubble {
+                        background: linear-gradient(135deg, #ffffff 0%, #ecfeff 60%, #ecfdf5 100%);
+                        border: 2.5px solid #0284c7;
+                        border-radius: 18px 18px 18px 4px;
+                        padding: 12px 18px;
+                        max-width: 390px;
+                        animation: docBubbleGlow 2.4s ease-in-out infinite;
+                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                    }
+                    #kalpana-doc-walker .doc-ttl {
+                        font-size: 14px;
+                        font-weight: 900;
+                        color: #0369a1;
+                        margin-bottom: 3px;
+                    }
+                    #kalpana-doc-walker .doc-msg {
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: #0f172a;
+                        line-height: 1.42;
+                    }
+                    #kalpana-doc-walker .doc-sub {
+                        font-size: 11px;
+                        font-weight: 800;
+                        color: #059669;
+                        margin-top: 5px;
+                    }
+                `;
+                D.head.appendChild(st);
+            }
+
+            let box = D.getElementById("kalpana-doc-walker");
+            if (!box) {
+                box = D.createElement("div");
+                box.id = "kalpana-doc-walker";
+                box.innerHTML = `
+                    <div class="doc-bubble">
+                        <div class="doc-ttl" id="kdoc-ttl"></div>
+                        <div class="doc-msg" id="kdoc-msg"></div>
+                        <div class="doc-sub">🩺 Dr. Kalpana Wellness Buddy &bull; Every 10 mins</div>
+                    </div>
+                    <img class="doc-fig" src="__DOC_URI__" alt="Smart Doctor Wellness Buddy"/>
+                `;
+                D.body.appendChild(box);
+            }
+
+            const tips = [
+                { t: "💧 Hydration Check!", m: "Have you had a glass of water recently? Take a quick sip to stay fresh & focused!" },
+                { t: "👀 Eye Care Break!", m: "Blink 10 times gently and look at something 20 feet away for 20 seconds." },
+                { t: "🧘 Stretch & Relax!", m: "Roll your shoulders back, loosen your neck, and take 3 slow deep breaths." },
+                { t: "🚶 Quick Break Reminder!", m: "Need a restroom break or a 1-minute walk? Stepping away boosts focus & energy!" },
+                { t: "🪑 Posture Check!", m: "Sit upright with relaxed shoulders and keep your screen comfortably at eye level." },
+                { t: "😊 Wellness Check-In!", m: "Great work today! Drink water, blink your eyes, and smile — your health comes first." }
+            ];
+
+            function triggerWalk() {
+                const idx = parseInt(P.localStorage.getItem("kalpana_doc_idx") || "0", 10) % tips.length;
+                P.localStorage.setItem("kalpana_doc_idx", String((idx + 1) % tips.length));
+                P.localStorage.setItem("kalpana_doc_last_ts", String(Date.now()));
+                const elT = D.getElementById("kdoc-ttl");
+                const elM = D.getElementById("kdoc-msg");
+                if (elT) elT.textContent = tips[idx].t;
+                if (elM) elM.textContent = tips[idx].m;
+                box.classList.remove("active");
+                void box.offsetWidth;
+                box.classList.add("active");
+                setTimeout(() => box.classList.remove("active"), 15400);
+            }
+
+            const TEN_MIN = 10 * 60 * 1000;
+            const last = parseInt(P.localStorage.getItem("kalpana_doc_last_ts") || "0", 10);
+            const elapsed = Date.now() - last;
+            if (!last || elapsed >= TEN_MIN) {
+                setTimeout(triggerWalk, 10000);
+            }
+            P.__kalpanaDocInterval = setInterval(triggerWalk, TEN_MIN);
+        } catch (e) {}
+    })();
+    </script>
+    """.replace("__DOC_URI__", _BUILTIN_DOCTOR_3D_URI)
+    components.html(html_js, height=0, width=0)
+
+
+def _get_ist_greeting_and_shift() -> tuple:
+    now_ist = datetime.now(IST_TZ)
+    hr = now_ist.hour
+    if 5 <= hr < 12:
+        greet, icon, shift = "Good Morning! Have a Nice Day!", "🌅", "Morning Shift"
+    elif 12 <= hr < 17:
+        greet, icon, shift = "Good Afternoon! Have a Productive Day!", "☀️", "General Shift"
+    elif 17 <= hr < 21:
+        greet, icon, shift = "Good Evening! Wrap Up Strong!", "🌆", "Evening Shift"
+    else:
+        greet, icon, shift = "Good Night! Stay Safe & Sharp!", "🌙", "Night Shift"
+    return greet, icon, shift, now_ist.strftime("%I:%M %p IST")
+
+
 def render_broadcast_notice_banner():
-    """Show live Admin Flash Announcement across ALL online LAN PCs (shared RAM, 0 lag)."""
+    """3D Glowing Auto Time-Greeting + Live Shift + Highlighted Admin Flash Notice across ALL LAN PCs."""
     bus = _get_shared_erp_bus()
     with bus["lock"]:
         bc = bus.get("broadcast")
-    if not bc or not bc.get("msg"):
-        return
-    lvl = str(bc.get("level", "info"))
-    bg, bdr, fg, icon = {
-        "urgent": ("linear-gradient(90deg,#fef2f2,#fee2e2)", "#ef4444", "#991b1b", "🚨"),
-        "warning": ("linear-gradient(90deg,#fffbeb,#fef3c7)", "#f59e0b", "#92400e", "⚠️"),
-        "success": ("linear-gradient(90deg,#ecfdf5,#d1fae5)", "#10b981", "#065f46", "🎉"),
-    }.get(lvl, ("linear-gradient(90deg,#eff6ff,#dbeafe)", "#3b82f6", "#1e3a8a", "📢"))
+    greet, g_icon, shift_lbl, time_lbl = _get_ist_greeting_and_shift()
+
+    has_msg = bool(bc and str(bc.get("msg", "")).strip())
+    lvl = str(bc.get("level", "info")) if has_msg else "default"
+
+    themes = {
+        "urgent":  ("linear-gradient(120deg,#991b1b,#dc2626,#ef4444,#b91c1c)", "#fde047", "rgba(220,38,38,0.42)", "🚨"),
+        "warning": ("linear-gradient(120deg,#92400e,#d97706,#f59e0b,#b45309)", "#fef9c3", "rgba(217,119,6,0.42)", "⚠️"),
+        "success": ("linear-gradient(120deg,#065f46,#059669,#10b981,#047857)", "#fef08a", "rgba(5,150,105,0.40)", "🎉"),
+        "info":    ("linear-gradient(120deg,#1e3a8a,#1d4ed8,#0284c7,#4f46e5)", "#fde047", "rgba(29,78,216,0.42)", "📢"),
+        "default": ("linear-gradient(120deg,#0f172a,#1e3a8a,#0369a1,#0f766e)", "#fde047", "rgba(14,165,233,0.32)", g_icon),
+    }
+    bg, accent, glow, badge_icon = themes.get(lvl, themes["info"])
+
+    if has_msg:
+        notice_html = (
+            f'<span style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,0.16);'
+            f'border:1px solid {accent};border-radius:999px;padding:2px 11px;margin-left:8px;font-weight:900;color:#ffffff;">'
+            f'{badge_icon} <span style="color:{accent};">ADMIN NOTICE:</span> {escape(str(bc["msg"]))}'
+            f'</span>'
+        )
+        right_txt = f'— {escape(str(bc.get("by", "Admin")))} &bull; {shift_lbl} &bull; {time_lbl}'
+    else:
+        notice_html = ""
+        right_txt = f'🕒 {shift_lbl} &bull; {time_lbl}'
+
     st.markdown(
-        f'<div style="background:{bg};border:1.5px solid {bdr};border-left:6px solid {bdr};border-radius:10px;'
-        f'padding:6px 14px;margin:4px 0 6px 0;color:{fg};font-size:0.84rem;font-weight:800;'
-        f'display:flex;align-items:center;justify-content:space-between;box-shadow:0 3px 10px rgba(15,23,42,0.08);">'
-        f'<span>{icon} ADMIN NOTICE: {escape(str(bc["msg"]))}</span>'
-        f'<span style="font-size:0.72rem;opacity:0.8;">— {escape(str(bc.get("by", "Admin")))}</span></div>',
+        f"""
+        <style>
+        @keyframes noticeShimmer3D {{
+            0% {{ background-position: 0% 50%; }}
+            50% {{ background-position: 100% 50%; }}
+            100% {{ background-position: 0% 50%; }}
+        }}
+        @keyframes noticePulseGlow {{
+            0%, 100% {{ box-shadow: 0 7px 18px {glow}, inset 0 1px 0 rgba(255,255,255,0.35); transform: perspective(900px) translateY(0px); }}
+            50% {{ box-shadow: 0 11px 26px {glow}, inset 0 1px 0 rgba(255,255,255,0.5); transform: perspective(900px) translateY(-1px); }}
+        }}
+        .erp-notice-3d {{
+            background: {bg};
+            background-size: 260% 260%;
+            animation: noticeShimmer3D 9s ease infinite, noticePulseGlow 3.2s ease-in-out infinite;
+            color: #ffffff;
+            border: 1.5px solid {accent};
+            border-bottom: 3.5px solid {accent};
+            border-radius: 12px;
+            padding: 8px 15px;
+            margin: 3px 0 5px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            font-size: 0.88rem;
+            font-weight: 800;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.28);
+        }}
+        </style>
+<div class="erp-notice-3d"><div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;"><span style="color:{accent};font-weight:900;">{g_icon} {escape(greet)}</span>{notice_html}</div><div style="font-size:0.74rem;font-weight:800;background:rgba(15,23,42,0.32);border:1px solid rgba(255,255,255,0.25);padding:2px 9px;border-radius:999px;white-space:nowrap;">{right_txt}</div></div>
+        """,
         unsafe_allow_html=True,
     )
 
@@ -6940,7 +7156,7 @@ def render_team_live_pulse_expander():
         st.markdown("**📢 Broadcast Flash Notice to ALL Online PCs (Instant)**")
         with st.form("admin_broadcast_form", clear_on_submit=True):
             bc1, bc2, bc3 = st.columns([6.4, 2.0, 1.6])
-            bmsg = bc1.text_input("Notice", placeholder="e.g., Today 4:00 PM dispatch cut-off — prioritize overdue SOs!", label_visibility="collapsed")
+            bmsg = bc1.text_input("Notice", placeholder="Type message ONLY (Good Morning/Afternoon/Evening auto-added!) e.g., 4 PM dispatch cut-off!", label_visibility="collapsed")
             blvl = bc2.selectbox("Type", ["info", "warning", "urgent", "success"], label_visibility="collapsed")
             bsend = bc3.form_submit_button("📢 Send", type="primary", use_container_width=True)
         if bsend and bmsg.strip():
@@ -7785,6 +8001,8 @@ def render_erp_guide_3d_page():
             highlights.append(("#0369a1", "📥 MD Report & 10-Sec Fast Analytics", "1-click printable '📥 MD Rpt' download, 10-second Exception Report, 30-day Production vs Rejection trend chart & Daily Target Thermometer."))
         if "_build_wo_job_card_html" in _g or "CRITICAL_ALERT_SHEETS" in _g:
             highlights.append(("#9333ea", "🏷️ Barcode Job Card & Auto-Mail Hooks", "Printable SVG-barcode WO Job Cards, 1-click WhatsApp order summary copy, Purchase Priority aggregator & instant alert hooks (NC, Breakdown, Leave)."))
+        if "render_walking_doctor_wellness" in _g:
+            highlights.append(("#0891b2", "🩺 3D Wellness Doctor Companion (Every 10m)", "A friendly 3D doctor walks in from the right every 10 minutes (zero lag, click-through non-blocking) reminding staff to drink water, blink eyes, stretch & take short breaks."))
         highlights.append(("#6d28d9", "🔄 Zero-Touch Auto-Updating Guide", "Reads live DEPARTMENTS, PAGE_LABELS, ROLE_PRESETS, ALL_ACTIONS, active feature hooks & app.py metadata — future code updates appear here automatically!"))
 
         st.markdown(
@@ -7976,6 +8194,7 @@ _ensure_bg_sync_daemon()
 _record_user_presence(active_page)
 lookups = build_reference_lookups()
 render_motivation_toast()
+render_walking_doctor_wellness()
 if not st.session_state.get("lp_tv_kiosk_mode", False):
     render_broadcast_notice_banner()
     render_top_smart_bar(lookups, active_page, str(st.session_state.get("active_dept", "Live Center")))
@@ -8105,6 +8324,52 @@ elif active_page == "__DASHBOARD__":
                 st.info("No records in this delivery category.")
             else:
                 disp = prepare_display_dataframe(sub, lookups, "Live_Tracking")
+                # Prepend Motor Part Number to Motor Name (PART_NO - Motor Name) when available
+                try:
+                    m_disp_col = next((c for c in disp.columns if "motor" in c.lower() and "name" in c.lower()), None)
+                    if m_disp_col:
+                        # Build lookup maps from cached SO_Master and Items_Master (0 API calls)
+                        so_part_map = {}
+                        df_som = st.session_state.get("mem_df_SO_Master")
+                        if df_som is not None and not df_som.empty:
+                            som_so = next((c for c in df_som.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
+                            som_pn = next((c for c in df_som.columns if ("part" in c or "motor" in c or "item" in c) and ("no" in c or "num" in c or "code" in c)), None)
+                            if som_so and som_pn:
+                                for _, r_so in df_som.iterrows():
+                                    k_so = str(r_so.get(som_so, "")).strip()
+                                    v_pn = str(r_so.get(som_pn, "")).strip()
+                                    if k_so and v_pn and k_so not in so_part_map:
+                                        so_part_map[k_so] = v_pn
+                        item_name_to_code = {}
+                        df_itm = st.session_state.get("mem_df_Items_Master")
+                        if df_itm is not None and not df_itm.empty:
+                            ic_col = next((c for c in df_itm.columns if "item" in c and "code" in c), None) or next((c for c in df_itm.columns if "part" in c and ("no" in c or "code" in c)), None)
+                            in_col = next((c for c in df_itm.columns if "item" in c and "name" in c), None) or next((c for c in df_itm.columns if "motor" in c and "name" in c), None)
+                            if ic_col and in_col:
+                                for _, r_it in df_itm.iterrows():
+                                    nm_k = str(r_it.get(in_col, "")).strip().lower()
+                                    cd_v = str(r_it.get(ic_col, "")).strip()
+                                    if nm_k and cd_v and nm_k not in item_name_to_code:
+                                        item_name_to_code[nm_k] = cd_v
+                        sub_pn_col = next((c for c in sub.columns if ("part" in c or "motor" in c or "item" in c) and ("no" in c or "num" in c or "code" in c)), None)
+                        sub_so_col = next((c for c in sub.columns if "so_number" in c or "so_no" in c or "sale_order" in c), None)
+                        new_names = []
+                        for idx_r in range(len(disp)):
+                            cur_nm = str(disp.iloc[idx_r][m_disp_col]).strip()
+                            pn = ""
+                            if sub_pn_col and idx_r < len(sub):
+                                pn = str(sub.iloc[idx_r].get(sub_pn_col, "")).strip()
+                            if not pn and sub_so_col and idx_r < len(sub):
+                                pn = so_part_map.get(str(sub.iloc[idx_r].get(sub_so_col, "")).strip(), "")
+                            if not pn and cur_nm:
+                                pn = item_name_to_code.get(cur_nm.lower(), "")
+                            if pn and cur_nm and not cur_nm.lower().startswith(pn.lower()):
+                                new_names.append(f"{pn} - {cur_nm}")
+                            else:
+                                new_names.append(cur_nm)
+                        disp[m_disp_col] = new_names
+                except Exception:
+                    pass
                 if has_action("export"):
                     _download_table_button(f"Export {tag.upper()}", disp, "Live_SO", f"Live_SO_{tag}", f"dl_live_{tag}")
                 ev = st.dataframe(
